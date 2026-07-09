@@ -1,0 +1,692 @@
+/**
+ * DineKit online ordering — scoped, self-contained. Premium, mobile-first.
+ */
+.dinekit-order {
+	--dko-accent: #4f46e5;
+	--dko-accent-dark: #4338ca;
+	--dko-accent-soft: #eef2ff;
+	--dko-ink: #0f172a;
+	--dko-ink2: #334155;
+	--dko-muted: #64748b;
+	--dko-border: #e6e8ee;
+	--dko-soft: #f8fafc;
+	--dko-red: #dc2626;
+	--dko-radius: 16px;
+	--dko-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px rgba(15, 23, 42, 0.06);
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+	color: var(--dko-ink);
+	max-width: 1040px;
+	margin: 0 auto;
+	line-height: 1.5;
+}
+.dinekit-order *,
+.dinekit-order *::before,
+.dinekit-order *::after {
+	box-sizing: border-box;
+}
+.dinekit-order__heading {
+	font-size: 30px;
+	font-weight: 800;
+	letter-spacing: -0.03em;
+	margin: 0 0 20px;
+}
+.dinekit-order__grid {
+	display: grid;
+	grid-template-columns: 1fr 340px;
+	gap: 28px;
+	align-items: start;
+}
+
+/* Menu */
+.dinekit-order__section {
+	font-size: 12px;
+	font-weight: 800;
+	text-transform: uppercase;
+	letter-spacing: 0.08em;
+	color: var(--dko-muted);
+	margin: 26px 0 12px;
+}
+.dinekit-order__section:first-child {
+	margin-top: 0;
+}
+.dinekit-order__item {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+	padding: 16px;
+	margin-bottom: 10px;
+	background: #fff;
+	border: 1px solid var(--dko-border);
+	border-radius: var(--dko-radius);
+	transition: box-shadow 0.15s ease, transform 0.15s ease, border-color 0.15s ease;
+}
+.dinekit-order__item:hover {
+	box-shadow: var(--dko-shadow);
+	border-color: #d7dbe6;
+	transform: translateY(-1px);
+}
+.dinekit-order__item-info {
+	flex: 1;
+	min-width: 0;
+}
+.dinekit-order__item-name {
+	font-weight: 700;
+	font-size: 16px;
+	letter-spacing: -0.01em;
+}
+.dinekit-order__item-desc {
+	font-size: 13.5px;
+	color: var(--dko-muted);
+	margin-top: 3px;
+}
+.dinekit-order__item-price {
+	font-size: 14px;
+	color: var(--dko-ink2);
+	font-weight: 700;
+	margin-top: 6px;
+}
+.dinekit-order__item-img {
+	flex-shrink: 0;
+	width: 84px;
+	height: 84px;
+	object-fit: cover;
+	border-radius: 12px;
+	background: var(--dko-soft);
+	order: -1;
+}
+.dinekit-order__add {
+	flex-shrink: 0;
+	border: 0;
+	background: var(--dko-accent-soft);
+	color: var(--dko-accent-dark);
+	font-weight: 700;
+	font-size: 14px;
+	padding: 10px 18px;
+	border-radius: 999px;
+	cursor: pointer;
+	transition: background 0.15s ease, color 0.15s ease;
+}
+.dinekit-order__add:hover {
+	background: var(--dko-accent);
+	color: #fff;
+}
+
+/* Cart */
+.dinekit-order__cart {
+	position: sticky;
+	top: 16px;
+	background: #fff;
+	border: 1px solid var(--dko-border);
+	border-radius: var(--dko-radius);
+	padding: 20px;
+	box-shadow: var(--dko-shadow);
+}
+.dinekit-order__cart-title {
+	margin: 0 0 14px;
+	font-size: 18px;
+	font-weight: 800;
+	letter-spacing: -0.01em;
+}
+.dinekit-order__cart-empty {
+	color: var(--dko-muted);
+	font-size: 14px;
+	margin: 0;
+	padding: 8px 0 4px;
+}
+.dinekit-order__cart-line,
+.dinekit-order__sum-line {
+	display: flex;
+	justify-content: space-between;
+	gap: 10px;
+	padding: 12px 0;
+	border-bottom: 1px solid var(--dko-soft);
+	font-size: 14px;
+}
+.dinekit-order__cart-name {
+	font-weight: 700;
+}
+.dinekit-order__cart-opts {
+	font-size: 12px;
+	color: var(--dko-muted);
+	margin: 2px 0 4px;
+}
+.dinekit-order__cart-price {
+	font-weight: 700;
+	white-space: nowrap;
+}
+.dinekit-order__qty {
+	display: inline-flex;
+	align-items: center;
+	gap: 10px;
+	margin-top: 6px;
+}
+.dinekit-order__qty button {
+	width: 28px;
+	height: 28px;
+	border: 1px solid var(--dko-border);
+	background: #fff;
+	border-radius: 8px;
+	font-size: 16px;
+	line-height: 1;
+	cursor: pointer;
+	color: var(--dko-ink2);
+	transition: border-color 0.15s ease, background 0.15s ease;
+}
+.dinekit-order__qty button:hover {
+	border-color: var(--dko-accent);
+	background: var(--dko-accent-soft);
+}
+.dinekit-order__qty span {
+	min-width: 18px;
+	text-align: center;
+	font-weight: 700;
+}
+.dinekit-order__subtotal {
+	display: flex;
+	justify-content: space-between;
+	font-size: 17px;
+	font-weight: 800;
+	padding: 14px 0;
+}
+.dinekit-order__checkout,
+.dinekit-order__place,
+.dinekit-order__modal-add {
+	width: 100%;
+	border: 0;
+	background: var(--dko-accent);
+	color: #fff;
+	font-size: 16px;
+	font-weight: 700;
+	padding: 14px 18px;
+	border-radius: 12px;
+	cursor: pointer;
+	transition: background 0.15s ease, box-shadow 0.15s ease, transform 0.05s ease;
+	box-shadow: 0 6px 16px rgba(79, 70, 229, 0.24);
+}
+.dinekit-order__checkout:hover,
+.dinekit-order__place:hover {
+	background: var(--dko-accent-dark);
+}
+.dinekit-order__checkout:active,
+.dinekit-order__place:active {
+	transform: translateY(1px);
+}
+.dinekit-order__checkout:disabled,
+.dinekit-order__place:disabled {
+	opacity: 0.55;
+	cursor: default;
+	background: var(--dko-muted);
+	box-shadow: none;
+}
+.dinekit-order__modal-add {
+	width: auto;
+	flex: 1;
+}
+
+/* Configurator modal */
+.dinekit-order__overlay {
+	/* The modal is appended to <body>, outside .dinekit-order, so it must carry
+	   its own palette or every var()-based style (incl. the Add button) breaks. */
+	--dko-accent: #4f46e5;
+	--dko-accent-dark: #4338ca;
+	--dko-accent-soft: #eef2ff;
+	--dko-ink: #0f172a;
+	--dko-muted: #64748b;
+	--dko-border: #e6e8ee;
+	--dko-soft: #f8fafc;
+	--dko-red: #dc2626;
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+	position: fixed;
+	inset: 0;
+	background: rgba( 15, 23, 42, 0.55 );
+	backdrop-filter: blur( 2px );
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 16px;
+	z-index: 100000;
+}
+.dinekit-order__modal {
+	position: relative;
+	background: #fff;
+	border-radius: 18px;
+	padding: 24px;
+	width: 100%;
+	max-width: 460px;
+	max-height: 88vh;
+	overflow-y: auto;
+	box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+}
+.dinekit-order__modal-img {
+	display: block;
+	width: calc( 100% + 48px );
+	margin: -24px -24px 16px;
+	height: 200px;
+	object-fit: cover;
+	border-radius: 18px 18px 0 0;
+	background: var(--dko-soft);
+}
+.dinekit-order__modal h3 {
+	margin: 0 8px 2px 0;
+	font-size: 21px;
+	font-weight: 800;
+	letter-spacing: -0.01em;
+}
+.dinekit-order__modal-desc {
+	color: var(--dko-muted);
+	font-size: 14px;
+	margin: 0 0 12px;
+}
+.dinekit-order__modal-close {
+	position: absolute;
+	top: 14px;
+	right: 14px;
+	border: 0;
+	background: var(--dko-soft);
+	width: 32px;
+	height: 32px;
+	border-radius: 50%;
+	font-size: 20px;
+	line-height: 1;
+	cursor: pointer;
+	color: var(--dko-muted);
+	transition: background 0.15s ease;
+}
+.dinekit-order__modal-close:hover {
+	background: var(--dko-border);
+}
+.dinekit-order__group {
+	border-top: 1px solid var(--dko-soft);
+	padding: 14px 0;
+}
+.dinekit-order__group-label {
+	font-size: 12px;
+	font-weight: 800;
+	text-transform: uppercase;
+	letter-spacing: 0.05em;
+	color: var(--dko-muted);
+	margin-bottom: 8px;
+}
+.dinekit-order__opt {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 9px 10px;
+	margin: 0 -10px;
+	font-size: 15px;
+	cursor: pointer;
+	border-radius: 10px;
+	transition: background 0.12s ease;
+}
+.dinekit-order__opt:hover {
+	background: var(--dko-soft);
+}
+.dinekit-order__opt input {
+	width: 18px;
+	height: 18px;
+	accent-color: var(--dko-accent);
+}
+.dinekit-order__modal-foot {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	margin-top: 16px;
+	border-top: 1px solid var(--dko-soft);
+	padding-top: 16px;
+}
+
+/* Checkout + payment */
+.dinekit-order__checkout-box,
+.dinekit-order__pay,
+.dinekit-order__done {
+	max-width: 560px;
+	margin: 0 auto;
+	background: #fff;
+	border: 1px solid var(--dko-border);
+	border-radius: var(--dko-radius);
+	box-shadow: var(--dko-shadow);
+	padding: 24px;
+}
+.dinekit-order__back {
+	border: 0;
+	background: none;
+	color: var(--dko-muted);
+	font-size: 14px;
+	font-weight: 600;
+	cursor: pointer;
+	padding: 0 0 14px;
+}
+.dinekit-order__back:hover {
+	color: var(--dko-ink);
+}
+.dinekit-order__form {
+	margin-top: 12px;
+}
+.dinekit-order__field {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+	margin-bottom: 14px;
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--dko-muted);
+}
+.dinekit-order__field input,
+.dinekit-order__field select,
+.dinekit-order__field textarea {
+	width: 100%;
+	padding: 11px 13px;
+	border: 1px solid var(--dko-border);
+	border-radius: 10px;
+	font-size: 15px;
+	font-family: inherit;
+	color: var(--dko-ink);
+	background: #fff;
+	transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.dinekit-order__field input:focus,
+.dinekit-order__field select:focus,
+.dinekit-order__field textarea:focus {
+	outline: none;
+	border-color: var(--dko-accent);
+	box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.15);
+}
+.dinekit-order__form-row {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 12px;
+}
+.dinekit-order__result {
+	margin: 12px 0 0;
+	font-size: 14px;
+	font-weight: 600;
+	text-align: center;
+}
+.dinekit-order__result.is-no {
+	color: var(--dko-red);
+}
+.dinekit-order__hp {
+	position: absolute;
+	left: -9999px;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+}
+
+/* Success / receipt */
+.dinekit-order__done {
+	text-align: center;
+	padding: 44px 24px;
+}
+.dinekit-order__done-title {
+	font-size: 24px;
+	font-weight: 800;
+	letter-spacing: -0.01em;
+	color: var(--dko-ink);
+}
+.dinekit-order__done-num {
+	font-size: 18px;
+	font-weight: 700;
+	margin: 10px 0;
+	color: var(--dko-accent-dark);
+}
+.dinekit-order--off p {
+	color: var(--dko-muted);
+}
+
+/* Fulfilment toggle (collection / delivery) */
+.dinekit-order__fulfil {
+	display: flex;
+	gap: 6px;
+	background: var(--dko-soft);
+	border-radius: 12px;
+	padding: 4px;
+	margin: 0 0 16px;
+}
+.dinekit-order__fulfil-btn {
+	flex: 1;
+	border: 0;
+	background: transparent;
+	color: var(--dko-muted);
+	font: inherit;
+	font-weight: 700;
+	font-size: 14px;
+	padding: 9px 12px;
+	border-radius: 9px;
+	cursor: pointer;
+	transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+.dinekit-order__fulfil-btn.is-active {
+	background: #fff;
+	color: var(--dko-ink);
+	box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+}
+
+/* Order payment step (Stripe Payment Element). */
+.dinekit-order__pay-element {
+	margin: 18px 0;
+}
+
+/* Mobile sticky "view order" bar — hidden on desktop; shown ≤720px. */
+.dinekit-order__bar {
+	display: none;
+	position: fixed;
+	left: 12px;
+	right: 12px;
+	bottom: 12px;
+	z-index: 90000;
+	align-items: center;
+	gap: 12px;
+	width: auto;
+	border: 0;
+	padding: 12px 16px;
+	border-radius: 999px;
+	background: var(--dko-accent);
+	color: #fff;
+	font-family: inherit;
+	font-weight: 700;
+	font-size: 15px;
+	cursor: pointer;
+	box-shadow: 0 8px 24px rgba(15, 23, 42, 0.28);
+}
+.dinekit-order__bar.is-min {
+	background: var(--dko-muted);
+	cursor: not-allowed;
+}
+.dinekit-order__bar-count {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 26px;
+	height: 26px;
+	padding: 0 7px;
+	border-radius: 999px;
+	background: rgba( 255, 255, 255, 0.22 );
+	font-size: 14px;
+}
+.dinekit-order__bar-label {
+	flex: 1;
+	text-align: center;
+}
+.dinekit-order__bar-total {
+	font-variant-numeric: tabular-nums;
+}
+
+@media ( max-width: 720px ) {
+	.dinekit-order__heading {
+		font-size: 24px;
+	}
+	.dinekit-order__grid {
+		grid-template-columns: 1fr;
+	}
+	.dinekit-order__cart {
+		position: static;
+	}
+	.dinekit-order__form-row {
+		grid-template-columns: 1fr;
+	}
+	/* Room so the fixed bar never hides the last item. */
+	.dinekit-order__app {
+		padding-bottom: 76px;
+	}
+	.dinekit-order__bar {
+		display: flex;
+	}
+}
+
+/* ============================================================
+ * Motion & micro-interactions (all opt-out via prefers-reduced-motion)
+ * ============================================================ */
+
+/* View enter (menu → checkout → pay → done). */
+@keyframes dinekit-order-enter {
+	from { opacity: 0; transform: translateY(8px); }
+	to   { opacity: 1; transform: translateY(0); }
+}
+.dinekit-order__enter {
+	animation: dinekit-order-enter 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Cart grew — pulse the total / sticky bar. */
+@keyframes dinekit-order-bump {
+	0% { transform: scale(1); }
+	35% { transform: scale(1.06); }
+	100% { transform: scale(1); }
+}
+.dinekit-order__subtotal.is-bump,
+.dinekit-order__bar.is-bump {
+	animation: dinekit-order-bump 0.34s ease;
+}
+
+/* Tactile button press. */
+.dinekit-order__add,
+.dinekit-order__checkout,
+.dinekit-order__place,
+.dinekit-order__modal-add,
+.dinekit-order__fulfil-btn,
+.dinekit-order__bar {
+	transition: transform 0.08s ease, background 0.15s ease, color 0.15s ease;
+}
+.dinekit-order__add:active,
+.dinekit-order__checkout:active,
+.dinekit-order__place:active,
+.dinekit-order__modal-add:active,
+.dinekit-order__bar:not(:disabled):active {
+	transform: scale(0.97);
+}
+
+/* Stripe.js loading skeleton (shimmer). */
+.dinekit-order__pay-skel {
+	margin: 18px 0;
+	display: grid;
+	gap: 12px;
+}
+.dinekit-order__skel-line {
+	height: 44px;
+	border-radius: 10px;
+	background: linear-gradient( 100deg, var(--dko-soft) 30%, #eef1f6 50%, var(--dko-soft) 70% );
+	background-size: 200% 100%;
+	animation: dinekit-order-shimmer 1.2s ease-in-out infinite;
+}
+.dinekit-order__skel-line--short {
+	width: 55%;
+}
+@keyframes dinekit-order-shimmer {
+	from { background-position: 200% 0; }
+	to   { background-position: -200% 0; }
+}
+
+/* Animated success tick on the receipt. */
+.dinekit-order__tick {
+	width: 64px;
+	height: 64px;
+	display: block;
+	margin: 0 auto 8px;
+}
+.dinekit-order__tick-circle {
+	fill: none;
+	stroke: var(--dko-accent);
+	stroke-width: 3;
+	stroke-dasharray: 151;
+	stroke-dashoffset: 151;
+	animation: dinekit-order-tick-circle 0.5s cubic-bezier(0.65, 0, 0.45, 1) forwards;
+}
+.dinekit-order__tick-check {
+	fill: none;
+	stroke: var(--dko-accent);
+	stroke-width: 4;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	stroke-dasharray: 40;
+	stroke-dashoffset: 40;
+	animation: dinekit-order-tick-check 0.35s cubic-bezier(0.65, 0, 0.45, 1) 0.45s forwards;
+}
+@keyframes dinekit-order-tick-circle { to { stroke-dashoffset: 0; } }
+@keyframes dinekit-order-tick-check { to { stroke-dashoffset: 0; } }
+
+@media ( prefers-reduced-motion: reduce ) {
+	.dinekit-order__enter,
+	.dinekit-order__subtotal.is-bump,
+	.dinekit-order__bar.is-bump,
+	.dinekit-order__skel-line,
+	.dinekit-order__tick-circle,
+	.dinekit-order__tick-check {
+		animation: none;
+	}
+	.dinekit-order__add:active,
+	.dinekit-order__checkout:active,
+	.dinekit-order__place:active,
+	.dinekit-order__modal-add:active,
+	.dinekit-order__bar:not(:disabled):active {
+		transform: none;
+	}
+	/* With motion off, don't leave the tick hidden by its dash offset. */
+	.dinekit-order__tick-circle,
+	.dinekit-order__tick-check {
+		stroke-dashoffset: 0;
+	}
+}
+
+/* ---- Accessibility ---- */
+/* Visually-hidden live region (screen-reader cart announcements). */
+.dinekit-order__sr {
+	position: absolute !important;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+	border: 0;
+}
+/* Clear keyboard focus ring on every interactive control (incl. the
+   body-appended configurator overlay, which carries its own palette). */
+.dinekit-order :focus-visible,
+.dinekit-order__overlay :focus-visible {
+	outline: 2px solid var(--dko-accent);
+	outline-offset: 2px;
+	border-radius: 4px;
+}
+
+/* 86%d item on the order page — visible (SEO) but not orderable. */
+.dinekit-order__item--off { opacity: 0.55; }
+.dinekit-order__item-off {
+	font-size: 12px;
+	font-weight: 700;
+	text-transform: uppercase;
+	letter-spacing: 0.02em;
+	color: #b91c1c;
+}
+
+/* Table QR ordering banner. */
+.dinekit-order__table-banner {
+	grid-column: 1 / -1;
+	font-weight: 700;
+	font-size: 15px;
+	color: #4338ca;
+	background: #eef2ff;
+	border-radius: 10px;
+	padding: 10px 14px;
+	margin-bottom: 12px;
+}

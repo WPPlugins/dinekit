@@ -124,9 +124,9 @@ function menu( $args = array() ) {
 		require_once DINEKIT_DIR . 'includes/menus.php';
 		$menu_status = \DineKit\Menus\status( (int) $args['menu'] );
 		if ( 'coming' === $menu_status['state'] ) {
-			$term   = get_term( (int) $args['menu'], 'dinekit_menu' );
-			$accent = isset( $args['accent'] ) && preg_match( '/^#[0-9a-fA-F]{6}$/', (string) $args['accent'] ) ? $args['accent'] : '';
-			return '<div class="dinekit-menu dinekit-coming"' . ( $accent ? ' style="--dinekit-accent:' . esc_attr( $accent ) . '"' : '' ) . '>' .
+			$term  = get_term( (int) $args['menu'], 'dinekit_menu' );
+			$style = \DineKit\Settings\menu_style_vars( isset( $args['accent'] ) ? (string) $args['accent'] : '' );
+			return '<div class="dinekit-menu dinekit-coming"' . ( $style ? ' style="' . esc_attr( $style ) . '"' : '' ) . '>' .
 				'<div class="dinekit-coming__card">' .
 				'<span class="dinekit-coming__badge">' . esc_html__( 'Coming soon', 'dinekit' ) . '</span>' .
 				'<h3 class="dinekit-coming__title">' . esc_html( $term ? $term->name : '' ) . '</h3>' .
@@ -146,6 +146,9 @@ function menu( $args = array() ) {
 	$layout       = in_array( $args['layout'], array( 'list', 'grid', 'chalkboard' ), true ) ? $args['layout'] : 'list';
 	$columns      = max( 0, min( 4, (int) $args['columns'] ) );
 	$col_class    = $columns > 0 ? ' dinekit-menu--cols-' . $columns : '';
+	$template     = ! empty( $args['template'] ) ? (string) $args['template'] : \DineKit\Settings\get()['template'];
+	$template     = in_array( $template, \DineKit\Settings\templates(), true ) ? $template : 'maison';
+	$tpl_class    = ' dinekit-menu--tpl-' . $template;
 
 	$groups = $structure['sections'];
 	if ( $structure['loose'] ) {
@@ -157,10 +160,10 @@ function menu( $args = array() ) {
 
 	ob_start();
 	?>
-	<?php $accent = isset( $args['accent'] ) && preg_match( '/^#[0-9a-fA-F]{6}$/', (string) $args['accent'] ) ? $args['accent'] : ''; ?>
+	<?php $style = \DineKit\Settings\menu_style_vars( isset( $args['accent'] ) ? (string) $args['accent'] : '' ); ?>
 	<div
-		class="dinekit-menu dinekit-menu--<?php echo esc_attr( $layout ); ?><?php echo esc_attr( $col_class ); ?>"
-		<?php echo $accent ? 'style="--dinekit-accent:' . esc_attr( $accent ) . '"' : ''; ?>
+		class="dinekit-menu dinekit-menu--<?php echo esc_attr( $layout ); ?><?php echo esc_attr( $col_class ); ?><?php echo esc_attr( $tpl_class ); ?>"
+		<?php echo $style ? 'style="' . esc_attr( $style ) . '"' : ''; ?>
 	>
 		<?php
 		if ( $args['show_filter'] ) {
@@ -219,6 +222,9 @@ function render_item( $post, $args, $allergen_map ) {
 	$prices = get_post_meta( $post->ID, 'dinekit_prices', true );
 	$prices = is_array( $prices ) ? $prices : array();
 	$badge  = (string) get_post_meta( $post->ID, 'dinekit_badge', true );
+	// 86'd / out of stock: keep the dish visible (SEO + popular items stay on the
+	// menu) but mark it so staff/diners know it can't be ordered right now.
+	$out = 'out' === (string) get_post_meta( $post->ID, 'dinekit_stock', true );
 
 	// Slugs used by the diner-facing filter (get_the_terms returns false, not
 	// an empty array, when there are none).
@@ -230,13 +236,22 @@ function render_item( $post, $args, $allergen_map ) {
 	ob_start();
 	?>
 	<li
-		class="dinekit-item"
+		class="dinekit-item<?php echo $out ? ' dinekit-item--unavailable' : ''; ?>"
 		data-dietary="<?php echo esc_attr( implode( ' ', $diet_slugs ) ); ?>"
 		data-allergens="<?php echo esc_attr( implode( ' ', $allergen_slugs ) ); ?>"
 	>
 		<?php if ( $args['show_images'] && has_post_thumbnail( $post ) ) : ?>
 			<div class="dinekit-item__media">
-				<?php echo get_the_post_thumbnail( $post, 'medium', array( 'loading' => 'lazy', 'class' => 'dinekit-item__img' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+				<?php
+				echo get_the_post_thumbnail(
+					$post,
+					'medium',
+					array(
+						'loading' => 'lazy',
+						'class'   => 'dinekit-item__img',
+					)
+				); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped 
+				?>
 			</div>
 		<?php endif; ?>
 
@@ -248,6 +263,9 @@ function render_item( $post, $args, $allergen_map ) {
 						<span class="dinekit-badge"><?php echo esc_html( $badge ); ?></span>
 					<?php endif; ?>
 				</h4>
+				<?php if ( $out ) : ?>
+					<span class="dinekit-item__unavailable"><?php esc_html_e( 'Currently unavailable', 'dinekit' ); ?></span>
+				<?php endif; ?>
 				<span class="dinekit-item__leader" aria-hidden="true"></span>
 				<?php if ( $prices ) : ?>
 					<span class="dinekit-item__prices">
@@ -390,8 +408,8 @@ function price_html( $prices, $currency, $position = 'before' ) {
 		} else {
 			$display = $amount;
 		}
-		$label   = isset( $row['label'] ) ? trim( (string) $row['label'] ) : '';
-		$out[]   = $label
+		$label = isset( $row['label'] ) ? trim( (string) $row['label'] ) : '';
+		$out[] = $label
 			? '<span class="dinekit-price"><span class="dinekit-price__label">' . esc_html( $label ) . '</span> ' . esc_html( $display ) . '</span>'
 			: '<span class="dinekit-price">' . esc_html( $display ) . '</span>';
 	}
@@ -413,7 +431,7 @@ function allergen_map() {
 	);
 	if ( is_array( $terms ) ) {
 		foreach ( $terms as $term ) {
-			$icon         = DINEKIT_DIR . 'assets/icons/' . $term->slug . '.svg';
+			$icon                  = DINEKIT_DIR . 'assets/icons/' . $term->slug . '.svg';
 			$map[ $term->term_id ] = array(
 				'name' => $term->name,
 				'slug' => $term->slug,
@@ -544,7 +562,7 @@ function schema_jsonld( $groups, $args ) {
 			'name'        => $group['term'] ? $group['term']->name : __( 'Menu', 'dinekit' ),
 			'hasMenuItem' => $items,
 		);
-		$sections[] = $section_node;
+		$sections[]   = $section_node;
 	}
 
 	$data = array(

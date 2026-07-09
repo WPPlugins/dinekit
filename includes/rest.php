@@ -61,11 +61,51 @@ function register_routes() {
 
 	register_rest_route(
 		'dinekit/v1',
+		'/dashboard',
+		array(
+			'methods'             => \WP_REST_Server::READABLE,
+			'callback'            => __NAMESPACE__ . '\\get_dashboard',
+			'permission_callback' => __NAMESPACE__ . '\\can_edit',
+		)
+	);
+
+	register_rest_route(
+		'dinekit/v1',
+		'/reports',
+		array(
+			'methods'             => \WP_REST_Server::READABLE,
+			'callback'            => __NAMESPACE__ . '\\get_reports',
+			'permission_callback' => __NAMESPACE__ . '\\can_edit',
+		)
+	);
+
+	register_rest_route(
+		'dinekit/v1',
+		'/reports/service-sheet',
+		array(
+			'methods'             => \WP_REST_Server::READABLE,
+			'callback'            => __NAMESPACE__ . '\\get_service_sheet',
+			'permission_callback' => __NAMESPACE__ . '\\can_edit',
+		)
+	);
+
+	register_rest_route(
+		'dinekit/v1',
+		'/guests/profile',
+		array(
+			'methods'             => \WP_REST_Server::CREATABLE,
+			'callback'            => __NAMESPACE__ . '\\save_guest_profile',
+			'permission_callback' => __NAMESPACE__ . '\\can_edit',
+		)
+	);
+
+	register_rest_route(
+		'dinekit/v1',
 		'/items',
 		array(
 			'methods'             => \WP_REST_Server::CREATABLE,
 			'callback'            => __NAMESPACE__ . '\\create_item',
-			'permission_callback' => __NAMESPACE__ . '\\can_edit',
+			'permission_callback' => __NAMESPACE__ . '\\can_menu',
 		)
 	);
 
@@ -139,7 +179,7 @@ function register_routes() {
 		array(
 			'methods'             => \WP_REST_Server::CREATABLE,
 			'callback'            => __NAMESPACE__ . '\\save_order',
-			'permission_callback' => __NAMESPACE__ . '\\can_edit',
+			'permission_callback' => __NAMESPACE__ . '\\can_menu',
 		)
 	);
 
@@ -192,6 +232,69 @@ function register_routes() {
 
 	register_rest_route(
 		'dinekit/v1',
+		'/integrations',
+		array(
+			array(
+				'methods'             => \WP_REST_Server::READABLE,
+				'callback'            => __NAMESPACE__ . '\\get_integrations',
+				'permission_callback' => __NAMESPACE__ . '\\can_manage_settings',
+			),
+			array(
+				'methods'             => \WP_REST_Server::CREATABLE,
+				'callback'            => __NAMESPACE__ . '\\save_integrations',
+				'permission_callback' => __NAMESPACE__ . '\\can_manage_settings',
+			),
+		)
+	);
+
+	register_rest_route(
+		'dinekit/v1',
+		'/integrations/test',
+		array(
+			'methods'             => \WP_REST_Server::CREATABLE,
+			'callback'            => __NAMESPACE__ . '\\test_integration',
+			'permission_callback' => __NAMESPACE__ . '\\can_manage_settings',
+		)
+	);
+
+	register_rest_route(
+		'dinekit/v1',
+		'/integrations/webhook',
+		array(
+			'methods'             => \WP_REST_Server::CREATABLE,
+			'callback'            => __NAMESPACE__ . '\\register_stripe_webhook',
+			'permission_callback' => __NAMESPACE__ . '\\can_manage_settings',
+		)
+	);
+
+	register_rest_route(
+		'dinekit/v1',
+		'/emails',
+		array(
+			array(
+				'methods'             => \WP_REST_Server::READABLE,
+				'callback'            => __NAMESPACE__ . '\\get_emails',
+				'permission_callback' => __NAMESPACE__ . '\\can_manage_settings',
+			),
+			array(
+				'methods'             => \WP_REST_Server::CREATABLE,
+				'callback'            => __NAMESPACE__ . '\\save_emails',
+				'permission_callback' => __NAMESPACE__ . '\\can_manage_settings',
+			),
+		)
+	);
+	register_rest_route(
+		'dinekit/v1',
+		'/emails/preview',
+		array(
+			'methods'             => \WP_REST_Server::CREATABLE,
+			'callback'            => __NAMESPACE__ . '\\preview_email',
+			'permission_callback' => __NAMESPACE__ . '\\can_manage_settings',
+		)
+	);
+
+	register_rest_route(
+		'dinekit/v1',
 		'/preview',
 		array(
 			'methods'             => \WP_REST_Server::READABLE,
@@ -212,6 +315,19 @@ function register_routes() {
 
 	register_rest_route(
 		'dinekit/v1',
+		'/setup-page',
+		array(
+			'methods'             => \WP_REST_Server::CREATABLE,
+			'callback'            => __NAMESPACE__ . '\\create_setup_page',
+			'permission_callback' => __NAMESPACE__ . '\\can_manage_settings',
+			'args'                => array(
+				'type' => array( 'type' => 'string' ),
+			),
+		)
+	);
+
+	register_rest_route(
+		'dinekit/v1',
 		'/setup',
 		array(
 			'methods'             => \WP_REST_Server::CREATABLE,
@@ -220,6 +336,16 @@ function register_routes() {
 			'args'                => array(
 				'name' => array( 'type' => 'string' ),
 			),
+		)
+	);
+
+	register_rest_route(
+		'dinekit/v1',
+		'/wizard',
+		array(
+			'methods'             => \WP_REST_Server::CREATABLE,
+			'callback'            => __NAMESPACE__ . '\\run_wizard',
+			'permission_callback' => __NAMESPACE__ . '\\can_manage_settings',
 		)
 	);
 
@@ -260,7 +386,8 @@ function register_routes() {
  * @return bool
  */
 function can_manage_settings() {
-	return current_user_can( 'manage_options' );
+	require_once DINEKIT_DIR . 'includes/access.php';
+	return \DineKit\Access\can( 'settings' );
 }
 
 /**
@@ -336,6 +463,91 @@ function save_settings( $request ) {
 }
 
 /**
+ * GET /integrations — bring-your-own-keys settings (secrets masked).
+ *
+ * @return \WP_REST_Response
+ */
+function get_integrations() {
+	require_once DINEKIT_DIR . 'includes/integrations.php';
+	return rest_ensure_response( \DineKit\Integrations\get_public() );
+}
+
+/**
+ * POST /integrations/test — validate the saved Stripe keys against the API.
+ *
+ * @return \WP_REST_Response
+ */
+function test_integration() {
+	require_once DINEKIT_DIR . 'includes/integrations.php';
+	return rest_ensure_response( \DineKit\Integrations\test_connection() );
+}
+
+/**
+ * POST /integrations/webhook — auto-create the Stripe webhook endpoint for the
+ * active mode and capture its signing secret. Returns the refreshed public
+ * settings so the UI reflects the new "webhook set" status.
+ *
+ * @return \WP_REST_Response
+ */
+function register_stripe_webhook() {
+	require_once DINEKIT_DIR . 'includes/integrations.php';
+	require_once DINEKIT_DIR . 'includes/activity.php';
+	$result             = \DineKit\Integrations\register_webhook();
+	$result['settings'] = \DineKit\Integrations\get_public();
+	if ( ! empty( $result['ok'] ) ) {
+		\DineKit\Activity\log( 'payments', __( 'Registered Stripe webhook & wallet domain', 'dinekit' ) );
+	}
+	return rest_ensure_response( $result );
+}
+
+/**
+ * GET /emails — branding + editable templates.
+ *
+ * @return \WP_REST_Response
+ */
+function get_emails() {
+	require_once DINEKIT_DIR . 'includes/emails.php';
+	return rest_ensure_response( \DineKit\Emails\get() );
+}
+
+/**
+ * POST /emails — save branding + templates.
+ *
+ * @param \WP_REST_Request $request Request.
+ * @return \WP_REST_Response
+ */
+function save_emails( $request ) {
+	require_once DINEKIT_DIR . 'includes/emails.php';
+	return rest_ensure_response( \DineKit\Emails\save( (array) $request->get_json_params() ) );
+}
+
+/**
+ * POST /emails/preview — rendered preview (subject + HTML) of one template.
+ *
+ * @param \WP_REST_Request $request Request.
+ * @return \WP_REST_Response
+ */
+function preview_email( $request ) {
+	require_once DINEKIT_DIR . 'includes/emails.php';
+	$key = sanitize_key( (string) $request->get_param( 'key' ) );
+	return rest_ensure_response( \DineKit\Emails\preview( $key ) );
+}
+
+/**
+ * POST /integrations — save integration keys.
+ *
+ * @param \WP_REST_Request $request Request.
+ * @return \WP_REST_Response
+ */
+function save_integrations( $request ) {
+	require_once DINEKIT_DIR . 'includes/integrations.php';
+	require_once DINEKIT_DIR . 'includes/activity.php';
+	$result = \DineKit\Integrations\save( (array) $request->get_json_params() );
+	\DineKit\Activity\log( 'payments', __( 'Updated Stripe settings', 'dinekit' ) );
+	return rest_ensure_response( $result );
+}
+
+/**
  * GET /preview — rendered menu HTML + stylesheet URL for the admin preview.
  *
  * @param \WP_REST_Request $request Request.
@@ -346,10 +558,11 @@ function get_preview( $request ) {
 	$truthy = static function ( $v ) {
 		return null === $v || in_array( (string) $v, array( '1', 'true', 'yes', 'on' ), true );
 	};
-	$html = \DineKit\Render\menu(
+	$html   = \DineKit\Render\menu(
 		array(
 			'layout'         => (string) $request->get_param( 'layout' ),
 			'columns'        => (int) $request->get_param( 'columns' ),
+			'template'       => sanitize_key( (string) $request->get_param( 'template' ) ),
 			'show_images'    => $truthy( $request->get_param( 'images' ) ),
 			'show_allergens' => $truthy( $request->get_param( 'allergens' ) ),
 			'show_dietary'   => $truthy( $request->get_param( 'dietary' ) ),
@@ -377,6 +590,22 @@ function create_menu_page() {
 }
 
 /**
+ * POST /setup-page — create (or find) a customer-facing page for a given
+ * DineKit surface (menu|order|booking) and return its link.
+ *
+ * @param \WP_REST_Request $request Request.
+ * @return \WP_REST_Response
+ */
+function create_setup_page( $request ) {
+	require_once DINEKIT_DIR . 'includes/sample.php';
+	$type = (string) $request->get_param( 'type' );
+	if ( ! in_array( $type, array( 'menu', 'order', 'booking' ), true ) ) {
+		$type = 'menu';
+	}
+	return rest_ensure_response( \DineKit\Sample\ensure_page( $type ) );
+}
+
+/**
  * POST /setup — first-run: set name, seed sample menu, ensure a menu page.
  *
  * @param \WP_REST_Request $request Request.
@@ -386,6 +615,65 @@ function run_setup( $request ) {
 	require_once DINEKIT_DIR . 'includes/sample.php';
 	$name   = sanitize_text_field( (string) $request->get_param( 'name' ) );
 	$result = \DineKit\Sample\run_setup( $name );
+	return rest_ensure_response( $result );
+}
+
+/**
+ * POST /wizard — guided first-run: store name + business type, optionally seed a
+ * sample menu, and (for dine-in) create a starter set of tables.
+ *
+ * @param \WP_REST_Request $request Request.
+ * @return \WP_REST_Response
+ */
+function run_wizard( $request ) {
+	require_once DINEKIT_DIR . 'includes/sample.php';
+	require_once DINEKIT_DIR . 'includes/settings.php';
+
+	$name = sanitize_text_field( (string) $request->get_param( 'name' ) );
+	$type = (string) $request->get_param( 'businessType' );
+	if ( ! in_array( $type, array( 'dinein', 'takeaway', 'both' ), true ) ) {
+		$type = 'both';
+	}
+	$seed   = (bool) $request->get_param( 'seedSample' );
+	$tables = min( 50, absint( $request->get_param( 'tables' ) ) );
+
+	// Persist the business type.
+	$settings                 = \DineKit\Settings\get();
+	$settings['businessType'] = $type;
+	\DineKit\Settings\save( $settings );
+
+	$result         = \DineKit\Sample\run_setup( $name, $seed );
+	$result['type'] = $type;
+
+	// Starter tables for dine-in venues.
+	if ( $tables > 0 && 'takeaway' !== $type ) {
+		$area    = wp_insert_term( __( 'Main Restaurant', 'dinekit' ), 'dinekit_area' );
+		$area_id = is_wp_error( $area ) ? 0 : (int) $area['term_id'];
+		for ( $i = 1; $i <= $tables; $i++ ) {
+			$table_id = wp_insert_post(
+				array(
+					'post_type'   => 'dinekit_table',
+					'post_status' => 'publish',
+					'post_title'  => 'T' . $i,
+					'menu_order'  => $i,
+				)
+			);
+			if ( is_wp_error( $table_id ) ) {
+				continue;
+			}
+			update_post_meta( $table_id, 'dinekit_seats', 2 );
+			update_post_meta( $table_id, 'dinekit_min_party', 1 );
+			update_post_meta( $table_id, 'dinekit_max_party', 2 );
+			update_post_meta( $table_id, 'dinekit_pos_x', 40 + ( ( $i - 1 ) % 6 ) * 80 );
+			update_post_meta( $table_id, 'dinekit_pos_y', 40 + intdiv( ( $i - 1 ) % 18, 6 ) * 90 );
+			update_post_meta( $table_id, 'dinekit_shape', 'round' );
+			if ( $area_id ) {
+				wp_set_object_terms( $table_id, array( $area_id ), 'dinekit_area' );
+			}
+		}
+		$result['tables'] = $tables;
+	}
+
 	return rest_ensure_response( $result );
 }
 
@@ -457,6 +745,17 @@ function save_hours( $request ) {
  * @return bool
  */
 function can_edit() {
+	require_once DINEKIT_DIR . 'includes/access.php';
+	return \DineKit\Access\can_access();
+}
+
+/**
+ * Editing the menu structure itself (create items, reorder) is an editor-level
+ * task — kept to full admins/editors, not general staff logins.
+ *
+ * @return bool
+ */
+function can_menu() {
 	return current_user_can( 'edit_others_posts' );
 }
 
@@ -603,6 +902,11 @@ function item_response( $post ) {
 		$prices = array();
 	}
 
+	$modifiers = get_post_meta( $post->ID, 'dinekit_modifiers', true );
+	if ( ! is_array( $modifiers ) ) {
+		$modifiers = array();
+	}
+
 	$term_ids = static function ( $taxonomy ) use ( $post ) {
 		$terms = get_the_terms( $post, $taxonomy );
 		if ( ! is_array( $terms ) ) {
@@ -633,7 +937,9 @@ function item_response( $post ) {
 		'status'      => $post->post_status,
 		'order'       => (int) $post->menu_order,
 		'prices'      => array_values( $prices ),
+		'modifiers'   => array_values( $modifiers ),
 		'badge'       => (string) get_post_meta( $post->ID, 'dinekit_badge', true ),
+		'station'     => 'bar' === get_post_meta( $post->ID, 'dinekit_station', true ) ? 'bar' : 'kitchen',
 		'sections'    => $term_ids( 'dinekit_section' ),
 		'menus'       => $term_ids( 'dinekit_menu' ),
 		'dietary'     => $term_ids( 'dinekit_dietary' ),
@@ -709,19 +1015,89 @@ function get_state() {
 	}
 
 	require_once DINEKIT_DIR . 'includes/sample.php';
+	require_once DINEKIT_DIR . 'includes/settings.php';
 	$menu_page = \DineKit\Sample\find_menu_page();
 
 	return rest_ensure_response(
 		array(
-			'menus'     => $menus,
-			'sections'  => $sections,
-			'dietary'   => $dietary,
-			'allergens' => $allergens,
-			'items'     => $items,
-			'menuPage'  => $menu_page,
-			'siteName'  => get_bloginfo( 'name' ),
+			'menus'        => $menus,
+			'sections'     => $sections,
+			'dietary'      => $dietary,
+			'allergens'    => $allergens,
+			'items'        => $items,
+			'menuPage'     => $menu_page,
+			'siteName'     => get_bloginfo( 'name' ),
+			'businessType' => \DineKit\Settings\get()['businessType'],
+			'onboarded'    => (bool) get_option( 'dinekit_onboarded' ),
 		)
 	);
+}
+
+/**
+ * GET /dashboard — the home overview aggregate.
+ *
+ * @return \WP_REST_Response
+ */
+function get_dashboard() {
+	require_once DINEKIT_DIR . 'includes/dashboard.php';
+	return rest_ensure_response( \DineKit\Dashboard\data() );
+}
+
+/**
+ * GET /reports?from&to — analytics aggregate over a date range. Defaults to the
+ * last 30 days when no range is supplied.
+ *
+ * @param \WP_REST_Request $request Request.
+ * @return \WP_REST_Response
+ */
+function get_reports( $request ) {
+	require_once DINEKIT_DIR . 'includes/reports.php';
+	$today = current_time( 'Y-m-d' );
+	$from  = sanitize_text_field( (string) $request->get_param( 'from' ) );
+	$to    = sanitize_text_field( (string) $request->get_param( 'to' ) );
+	if ( ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $from ) ) {
+		$from = gmdate( 'Y-m-d', (int) current_time( 'timestamp' ) - 29 * DAY_IN_SECONDS );
+	}
+	if ( ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $to ) ) {
+		$to = $today;
+	}
+	if ( $from > $to ) {
+		list( $from, $to ) = array( $to, $from );
+	}
+	return rest_ensure_response( \DineKit\Reports\range_data( $from, $to ) );
+}
+
+/**
+ * GET /reports/service-sheet?date — the pre-shift briefing for one day.
+ *
+ * @param \WP_REST_Request $request Request.
+ * @return \WP_REST_Response
+ */
+function get_service_sheet( $request ) {
+	require_once DINEKIT_DIR . 'includes/reports.php';
+	$date = sanitize_text_field( (string) $request->get_param( 'date' ) );
+	if ( ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $date ) ) {
+		$date = current_time( 'Y-m-d' );
+	}
+	return rest_ensure_response( \DineKit\Reports\service_sheet( $date ) );
+}
+
+/**
+ * POST /guests/profile — save a diner's VIP flag, tags, notes and allergies.
+ *
+ * @param \WP_REST_Request $request Request.
+ * @return \WP_REST_Response
+ */
+function save_guest_profile( $request ) {
+	require_once DINEKIT_DIR . 'includes/guests.php';
+	$body  = (array) $request->get_json_params();
+	$email = sanitize_email( (string) ( $body['email'] ?? '' ) );
+	$name  = sanitize_text_field( (string) ( $body['name'] ?? '' ) );
+	if ( '' === trim( $email ) && '' === trim( $name ) ) {
+		return new \WP_Error( 'dinekit_guest_id', __( 'A guest email or name is required.', 'dinekit' ), array( 'status' => 400 ) );
+	}
+	$profile = \DineKit\Guests\save_profile( $email, $name, $body );
+	return rest_ensure_response( $profile );
 }
 
 /**
@@ -756,8 +1132,14 @@ function apply_item_fields( $post_id, $request ) {
 	if ( null !== $request->get_param( 'prices' ) ) {
 		update_post_meta( $post_id, 'dinekit_prices', Meta\sanitize_prices( $request->get_param( 'prices' ) ) );
 	}
+	if ( null !== $request->get_param( 'modifiers' ) ) {
+		update_post_meta( $post_id, 'dinekit_modifiers', Meta\sanitize_modifiers( $request->get_param( 'modifiers' ) ) );
+	}
 	if ( null !== $request->get_param( 'badge' ) ) {
 		update_post_meta( $post_id, 'dinekit_badge', sanitize_text_field( (string) $request->get_param( 'badge' ) ) );
+	}
+	if ( null !== $request->get_param( 'station' ) ) {
+		update_post_meta( $post_id, 'dinekit_station', 'bar' === $request->get_param( 'station' ) ? 'bar' : 'kitchen' );
 	}
 
 	$taxonomy_params = array(
@@ -862,6 +1244,7 @@ function clone_item( $src_id, $section_override = null ) {
 	}
 
 	update_post_meta( $new_id, 'dinekit_prices', get_post_meta( $src_id, 'dinekit_prices', true ) );
+	update_post_meta( $new_id, 'dinekit_modifiers', get_post_meta( $src_id, 'dinekit_modifiers', true ) );
 	update_post_meta( $new_id, 'dinekit_badge', get_post_meta( $src_id, 'dinekit_badge', true ) );
 	$thumb = get_post_thumbnail_id( $src_id );
 	if ( $thumb ) {

@@ -28,26 +28,51 @@ delete_option( 'dinekit_delete_data_on_uninstall' );
 delete_option( 'dinekit_hours' );
 delete_option( 'dinekit_settings' );
 delete_option( 'dinekit_onboarded' );
+delete_option( 'dinekit_booking_settings' );
+delete_option( 'dinekit_integrations' );
+delete_option( 'dinekit_events_page' );
+delete_option( 'dinekit_order_settings' );
+delete_option( 'dinekit_order_counter' );
+delete_option( 'dinekit_guest_profiles' );
+delete_option( 'dinekit_secrets_encrypted' );
+delete_option( 'dinekit_stripe_events' );
+delete_option( 'dinekit_feedback_page' );
+delete_option( 'dinekit_reviews' );
+delete_option( 'dinekit_staff' );
+delete_option( 'dinekit_email' );
+delete_option( 'dinekit_access' );
+delete_option( 'dinekit_roles_ready' );
 
-// Remove per-item meta is handled by wp_delete_post below.
+// Remove the custom staff role + the DineKit page capability we granted.
+if ( function_exists( 'remove_role' ) ) {
+	remove_role( 'dinekit_staff' );
+}
+foreach ( array( 'administrator', 'editor' ) as $dinekit_role_name ) {
+	$dinekit_wp_role = get_role( $dinekit_role_name );
+	if ( $dinekit_wp_role ) {
+		$dinekit_wp_role->remove_cap( 'dinekit_access' );
+	}
+}
 
-// Delete all menu items.
-$dinekit_items = get_posts(
-	array(
-		'post_type'     => 'dinekit_menu_item',
-		'post_status'   => 'any',
-		'numberposts'   => -1,
-		'fields'        => 'ids',
-		'no_found_rows' => true,
-	)
-);
-foreach ( $dinekit_items as $dinekit_item_id ) {
-	wp_delete_post( $dinekit_item_id, true );
+// Delete all DineKit posts (menu items + bookings/floor + events/guests + orders).
+foreach ( array( 'dinekit_menu_item', 'dinekit_table', 'dinekit_booking', 'dinekit_table_combo', 'dinekit_event', 'dinekit_guest', 'dinekit_order', 'dinekit_staff', 'dinekit_shift', 'dinekit_leave', 'dinekit_activity' ) as $dinekit_pt ) {
+	$dinekit_posts = get_posts(
+		array(
+			'post_type'     => $dinekit_pt,
+			'post_status'   => 'any',
+			'numberposts'   => -1,
+			'fields'        => 'ids',
+			'no_found_rows' => true,
+		)
+	);
+	foreach ( $dinekit_posts as $dinekit_post_id ) {
+		wp_delete_post( $dinekit_post_id, true );
+	}
 }
 
 // Delete all terms in DineKit taxonomies. The plugin is not loaded during
 // uninstall, so register each taxonomy barebones first or get_terms() errors.
-foreach ( array( 'dinekit_menu', 'dinekit_section', 'dinekit_dietary', 'dinekit_allergen' ) as $dinekit_tax ) {
+foreach ( array( 'dinekit_menu', 'dinekit_section', 'dinekit_dietary', 'dinekit_allergen', 'dinekit_area' ) as $dinekit_tax ) {
 	if ( ! taxonomy_exists( $dinekit_tax ) ) {
 		register_taxonomy( $dinekit_tax, 'dinekit_menu_item' );
 	}

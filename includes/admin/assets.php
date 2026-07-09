@@ -56,6 +56,16 @@ function enqueue( $hook ) {
 	// The item editor uses the WP media library for photos.
 	wp_enqueue_media();
 
+	// Inter (variable) — the admin app's typeface. Bundled with the plugin,
+	// never fetched from a CDN.
+	wp_register_style( 'dinekit-inter', false, array(), DINEKIT_VERSION );
+	wp_enqueue_style( 'dinekit-inter' );
+	wp_add_inline_style(
+		'dinekit-inter',
+		'@font-face{font-family:"InterVariable";src:url(' . esc_url( DINEKIT_URL . 'assets/fonts/inter-var.woff2' ) . ') format("woff2");font-weight:100 900;font-style:normal;font-display:swap}' .
+		'#dinekit-root{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility;font-feature-settings:"cv11","ss01"}'
+	);
+
 	if ( is_dev() ) {
 		require_once __DIR__ . '/assets-dev.php';
 		\DineKit\Admin\AssetsDev\enqueue_vite( dev_origin() );
@@ -64,11 +74,11 @@ function enqueue( $hook ) {
 		if ( is_readable( $js ) ) {
 			// The Vite bundle is self-contained (its own React) — no wp-element
 			// dependency, which avoids loading a second React on the page.
-			wp_enqueue_script( 'dinekit-app', DINEKIT_URL . 'dist/main.js', array(), DINEKIT_VERSION, true );
+			wp_enqueue_script( 'dinekit-app', DINEKIT_URL . 'dist/main.js', array(), (string) filemtime( $js ), true );
 		}
 		$css = DINEKIT_DIR . 'dist/main.css';
 		if ( is_readable( $css ) ) {
-			wp_enqueue_style( 'dinekit-app', DINEKIT_URL . 'dist/main.css', array(), DINEKIT_VERSION );
+			wp_enqueue_style( 'dinekit-app', DINEKIT_URL . 'dist/main.css', array(), (string) filemtime( $css ) );
 		}
 	}
 
@@ -79,6 +89,17 @@ function enqueue( $hook ) {
 		'dinekit-admin-chrome',
 		'#wpcontent{padding-left:0}.dinekit-screen #wpbody-content>.wrap{margin:0}.dinekit-screen #wpfooter{display:none}.dinekit-screen #wpbody-content{padding-bottom:0}'
 	);
+
+	// Stripe mode (test/live) so the admin can deep-link to the right dashboard.
+	$stripe_mode = 'test';
+	if ( is_readable( DINEKIT_DIR . 'includes/integrations.php' ) ) {
+		require_once DINEKIT_DIR . 'includes/integrations.php';
+		$stripe_mode = 'live' === \DineKit\Integrations\raw()['stripe']['mode'] ? 'live' : 'test';
+	}
+
+	// The current user's effective DineKit permissions, so the SPA can hide nav
+	// it can't use (server-side checks still enforce everything).
+	require_once DINEKIT_DIR . 'includes/access.php';
 
 	// Config for the app (REST base + nonce + i18n locale).
 	wp_register_script( 'dinekit-config', false, array(), DINEKIT_VERSION, false );
@@ -94,6 +115,8 @@ function enqueue( $hook ) {
 				'pluginUrl'  => esc_url_raw( DINEKIT_URL ),
 				'version'    => DINEKIT_VERSION,
 				'canManage'  => current_user_can( 'manage_categories' ),
+				'stripeMode' => $stripe_mode,
+				'caps'       => \DineKit\Access\caps_for_spa(),
 			)
 		) . ';',
 		'before'
