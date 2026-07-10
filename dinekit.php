@@ -3,7 +3,7 @@
  * Plugin Name:       DineKit
  * Plugin URI:        https://weblevelup.co.uk/dinekit
  * Description:       Beautiful restaurant menus with UK allergen support (Natasha's Law), QR table cards and opening hours. No dependencies, works with any theme.
- * Version:           1.1.0
+ * Version:           1.2.2
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Web Level Up
@@ -21,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'DINEKIT_VERSION', '1.1.0' );
+define( 'DINEKIT_VERSION', '1.2.2' );
 define( 'DINEKIT_FILE', __FILE__ );
 define( 'DINEKIT_DIR', plugin_dir_path( __FILE__ ) );
 define( 'DINEKIT_URL', plugin_dir_url( __FILE__ ) );
@@ -92,6 +92,10 @@ register_activation_hook(
 			\DineKit\PostTypes\register();
 			\DineKit\PostTypes\seed_allergens();
 			\DineKit\PostTypes\seed_dietary();
+			// Opening Hours drive booking availability and the ordering cutoff, so
+			// every install starts with a real, visible week rather than a hidden one.
+			require_once DINEKIT_DIR . 'includes/hours.php';
+			\DineKit\Hours\seed();
 			require_once DINEKIT_DIR . 'includes/access.php';
 			\DineKit\Access\ensure_roles();
 			flush_rewrite_rules();
