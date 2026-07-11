@@ -4,7 +4,7 @@ Tags: restaurant menu, qr menu, food menu, allergen, restaurant
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.2.2
+Stable tag: 1.2.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -88,6 +88,13 @@ To build the admin app from source: `npm install` then `npm run build` (Vite). S
 8. Set-menu events with per-guest pre-orders via a share link, and a consolidated kitchen prep sheet.
 
 == Changelog ==
+
+= 1.2.3 =
+* Floor plan: deleting a zone now asks first and lets you move its tables to another zone (or remove them) — and if any of those tables have upcoming bookings, you can reassign each one to a free table before it goes.
+* Nothing is lost: deleted zones and tables now live in a new "History" tab on the floor plan, restorable with one click.
+* Joined tables are colour-matched on the plan so you can see your table groupings at a glance; a table shared by two joins blends both colours.
+* Tables show a small orientation marker, so you can tell which way one faces after rotating it.
+* Fixes: the "Out of service" toggle now responds wherever you click it; moving a table to another zone updates the plan straight away; the rotate button lines up with the zone selector; and the min/max party boxes are tidier.
 
 = 1.2.2 =
 * Smoother onboarding: the setup wizard now walks you through your opening hours, and you can skip ahead and pick up the rest from your dashboard whenever you like.
