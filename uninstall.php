@@ -17,6 +17,10 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 delete_option( 'dinekit_version' );
 delete_option( 'dinekit_activated_at' );
 
+// Always clear our cron regardless of the keep-data choice — an uninstalled
+// plugin must never leave a scheduled event behind.
+wp_clear_scheduled_hook( 'dinekit_review_cron' );
+
 if ( ! get_option( 'dinekit_delete_data_on_uninstall' ) ) {
 	// Keep data (default): leave CPT content, taxonomies and seed flag intact.
 	return;
@@ -42,6 +46,9 @@ delete_option( 'dinekit_staff' );
 delete_option( 'dinekit_email' );
 delete_option( 'dinekit_access' );
 delete_option( 'dinekit_roles_ready' );
+delete_option( 'dinekit_support_token' );
+delete_option( 'dinekit_support_identity' );
+delete_option( 'dinekit_review_ask' );
 
 // Remove the custom staff role + the DineKit page capability we granted.
 if ( function_exists( 'remove_role' ) ) {
