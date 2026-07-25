@@ -4,7 +4,7 @@ Tags: restaurant menu, qr menu, food menu, allergen, restaurant
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.2.6
+Stable tag: 1.2.7
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -125,6 +125,9 @@ To build the admin app from source: `npm install` then `npm run build` (Vite). S
 10. The drag-and-drop floor plan — zones, joinable tables and covers, driving live booking availability.
 
 == Changelog ==
+
+= 1.2.7 =
+* New: a notification bell in the top bar, on every screen, shows what needs your attention right now — orders to accept, bookings to confirm, your waitlist and pending holiday requests — and each one is a single click straight to where you deal with it. It only shows things you have permission to action.
 
 = 1.2.6 =
 * Support conversations now open at the newest message, so you don't have to scroll to see the latest reply.
