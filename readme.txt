@@ -4,7 +4,7 @@ Tags: restaurant menu, qr menu, food menu, allergen, restaurant
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.2.9
+Stable tag: 1.2.10
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -125,6 +125,9 @@ To build the admin app from source: `npm install` then `npm run build` (Vite). S
 10. The drag-and-drop floor plan — zones, joinable tables and covers, driving live booking availability.
 
 == Changelog ==
+
+= 1.2.10 =
+* New: Kitchen Display. A live kitchen board that shows incoming orders as they move through New → Preparing → Ready, with a timer on every ticket, clear item lists and kitchen notes, and one tap to move an order along. It auto-refreshes and has a full-screen mode, so you can run it on any tablet or a kitchen TV.
 
 = 1.2.9 =
 * New: attach screenshots to your support messages. Paste an image straight into the Support screen (or pick a file) and it's added to your request — so you can show us the problem, not just describe it. Images are saved to your own site's media library; we only receive the link.
