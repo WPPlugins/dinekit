@@ -194,8 +194,8 @@ function sanitize_time( $value ) {
  * @return array{open:bool,label:string,until:string,today_periods:array}
  */
 function status() {
-	$tz  = wp_timezone();
-	$now = new \DateTimeImmutable( 'now', $tz );
+	$tz   = wp_timezone();
+	$now  = new \DateTimeImmutable( 'now', $tz );
 	$data = get();
 
 	$day_key   = strtolower( $now->format( 'D' ) ); // mon, tue...
@@ -268,16 +268,16 @@ function format_period( $p ) {
  * @return string
  */
 function render( $args = array() ) {
-	$args = wp_parse_args(
+	$args  = wp_parse_args(
 		$args,
 		array(
 			'show_status' => true,
 			'title'       => '',
 		)
 	);
-	$data   = get();
-	$state  = status();
-	$today  = strtolower( substr( ( new \DateTimeImmutable( 'now', wp_timezone() ) )->format( 'D' ), 0, 3 ) );
+	$data  = get();
+	$state = status();
+	$today = strtolower( substr( ( new \DateTimeImmutable( 'now', wp_timezone() ) )->format( 'D' ), 0, 3 ) );
 
 	ob_start();
 	?>
@@ -358,15 +358,38 @@ function schema_jsonld( $data ) {
 			);
 		}
 	}
-	if ( empty( $spec ) ) {
+	// The restaurant's own address, region-aware, for local SEO.
+	require_once DINEKIT_DIR . 'includes/settings.php';
+	$s       = \DineKit\Settings\get();
+	$address = array_filter(
+		array(
+			'streetAddress'   => (string) $s['addr_street'],
+			'addressLocality' => (string) $s['addr_city'],
+			'addressRegion'   => (string) $s['addr_region'],
+			'postalCode'      => (string) $s['addr_postcode'],
+			'addressCountry'  => (string) $s['country'],
+		),
+		static function ( $v ) {
+			return '' !== $v;
+		}
+	);
+
+	// Emit the LocalBusiness node if we have EITHER opening hours or an address.
+	if ( empty( $spec ) && empty( $address ) ) {
 		return '';
 	}
+
 	$node = array(
-		'@context'                     => 'https://schema.org',
-		'@type'                        => 'LocalBusiness',
-		'name'                         => $data['name'] ? $data['name'] : get_bloginfo( 'name' ),
-		'openingHoursSpecification'    => $spec,
+		'@context' => 'https://schema.org',
+		'@type'    => 'LocalBusiness',
+		'name'     => $data['name'] ? $data['name'] : get_bloginfo( 'name' ),
 	);
+	if ( ! empty( $address ) ) {
+		$node['address'] = array_merge( array( '@type' => 'PostalAddress' ), $address );
+	}
+	if ( ! empty( $spec ) ) {
+		$node['openingHoursSpecification'] = $spec;
+	}
 	// JSON_HEX_TAG hex-escapes < and > so no stored value can break out of the
 	// <script> element.
 	return '<script type="application/ld+json">' .
