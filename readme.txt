@@ -4,7 +4,7 @@ Tags: restaurant menu, qr menu, food menu, allergen, restaurant
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.2.8
+Stable tag: 1.2.9
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -125,6 +125,9 @@ To build the admin app from source: `npm install` then `npm run build` (Vite). S
 10. The drag-and-drop floor plan — zones, joinable tables and covers, driving live booking availability.
 
 == Changelog ==
+
+= 1.2.9 =
+* New: attach screenshots to your support messages. Paste an image straight into the Support screen (or pick a file) and it's added to your request — so you can show us the problem, not just describe it. Images are saved to your own site's media library; we only receive the link.
 
 = 1.2.8 =
 * New: set your country and restaurant address in Settings. DineKit now speaks your local language for addresses — "ZIP code" and "State" in the US, "Postcode" and "County" in the UK, "Postal code" elsewhere — across the dashboard and your delivery form.
