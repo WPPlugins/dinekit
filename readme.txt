@@ -4,7 +4,7 @@ Tags: restaurant menu, qr menu, food menu, allergen, restaurant
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.2.11
+Stable tag: 1.2.12
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -34,6 +34,7 @@ DineKit turns WordPress into a complete, commission-free restaurant platform —
 **Point of sale — Take Order**
 
 * A real **POS for dine-in service**, in any browser on any tablet — no proprietary hardware, nothing to lease.
+* **Live floor plan** — Take Order opens on your real room layout, with every table colour-coded by how long it's been seated (turning green → amber → red against your table-turn time), free tables ready to seat and settled tables flagged for clearing; tap a table to open its tab.
 * **Tabs with coursing** — build each table's order, fire courses to the kitchen in rounds.
 * **Bill splitting** — evenly, by item, or partial payments; service charge and tips.
 * **Every tender** — cash with change calculation, card via a Stripe smart reader, pay-by-QR from the guest's phone, vouchers and comps; manager-gated voids.
@@ -125,11 +126,20 @@ To build the admin app from source: `npm install` then `npm run build` (Vite). S
 6. The public table-booking form — live availability, party size and deposits, as a block or shortcode.
 7. Reports — covers, revenue, no-show rate and your best-selling dishes.
 8. Set-menu events with per-guest pre-orders via a share link, and a consolidated kitchen prep sheet.
-9. Take Order — the built-in POS: tabs with coursing, fire rounds to the kitchen, split the bill, every tender from cash to smart reader.
+9. Take Order opens on your live floor plan — every table colour-coded by how long it's been seated (with a timer on each), free tables ready to seat and settled tables flagged for clearing. Tap a table to open its tab, course and fire to the kitchen, split the bill and take any payment.
 10. The drag-and-drop floor plan — zones, joinable tables and covers, driving live booking availability.
 11. Kitchen Display — a live New → Preparing → Ready board; every fired round is its own ticket with a wait timer, and a full-screen mode for a kitchen TV.
 
 == Changelog ==
+
+= 1.2.12 =
+* New: Take Order now opens on your live floor plan — the exact room layout you built in Floor Plan, colour-coded live (green just seated, amber nearing your table-turn time, red over it) with a timer on every occupied table, so you can see who's in, how long they've been sat and which tables are free to seat next. It scales to fit a phone, a tablet or a big screen.
+* New: Know which tables need clearing — once a bill is settled the table shows "needs bussing" on the floor; tap it when it's wiped down to mark it ready to seat again.
+* New: Tapping a table opens the order pad as a pop-up over the floor and closes straight back to it — a fast, till-like flow instead of jumping to a separate screen and back.
+* New: Live table timers on the open tab — how long it's been open, when it opened, how many rounds have gone to the kitchen and how long the current one's been cooking (or how long service took).
+* New: A table's order history — a history button shows that table's previous settled bills (date, items, how they paid, total; tap one to see the items), so you can answer "what did they have last time?" on the spot.
+* New: Live on-table timers in the booking diary too — a seated party's timer turns amber as it nears your turn time and red once it's over, so tables that need turning stand out at a glance.
+* Improved: The order pad's course tabs now filter the menu to that section (Starters, Mains, Desserts…), and a tab's timeline (opened / fired / served / time-to-serve) shows right on the order screen.
 
 = 1.2.11 =
 * New: Install DineKit as an app on any phone or tablet — it runs from a home-screen icon, separate from wp-admin, keeps loading through a dropped connection, and many tablets stay in sync automatically (an order or booking made on one appears on the others within seconds).
