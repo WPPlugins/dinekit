@@ -1,10 +1,10 @@
-=== DineKit ===
+=== DineKit – Restaurant Menu, Online Ordering, Table Reservations & POS ===
 Contributors: weblevelup
-Tags: restaurant menu, qr menu, food menu, allergen, restaurant
+Tags: restaurant menu, online ordering, restaurant reservations, qr menu, allergen
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.2.12
+Stable tag: 1.2.13
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -43,7 +43,7 @@ DineKit turns WordPress into a complete, commission-free restaurant platform —
 
 **Bookings & events**
 
-* **Commission-free table bookings** — a drag-and-drop floor plan with joinable tables, a public booking form (block + `[dinekit_booking]` shortcode) with live availability, waitlist and covers-per-hour pacing, deposits, and a booking diary with email notifications and printable slips.
+* **Commission-free table reservations** — take bookings on a drag-and-drop floor plan with joinable tables, via a public reservation form (block + `[dinekit_booking]` shortcode) with live availability, waitlist and covers-per-hour pacing, deposits, and a booking diary with email notifications and printable slips.
 * **Full-width service timeline** — the whole service at a glance; drag to move a booking, click to seat or edit.
 * **Set-menu events with per-guest pre-orders** via a share link — guests choose their courses and flag allergens; the kitchen gets a consolidated prep sheet.
 
@@ -71,6 +71,9 @@ Everything listed above is free — the menus, ordering, bookings, the POS, loya
 
 = Do I need special hardware for the POS? =
 No. Take Order runs in any browser on any tablet, laptop or phone. For card-present payments you can add any standard Stripe smart reader (bought outright from Stripe — no leases), and kitchen tickets can print via your browser or be emailed straight to a kitchen printer.
+
+= Does DineKit take table reservations? =
+Yes — commission-free table reservations with live availability, deposits, a waitlist and a booking diary. Diners book from a form on your own site (block or shortcode); no third-party reservation platform, no per-cover fees, and the guest list stays yours.
 
 = Does it work with my theme? =
 Yes. Menu output is self-contained with its own scoped styles, and works on both block and classic themes.
@@ -129,8 +132,18 @@ To build the admin app from source: `npm install` then `npm run build` (Vite). S
 9. Take Order opens on your live floor plan — every table colour-coded by how long it's been seated (with a timer on each), free tables ready to seat and settled tables flagged for clearing. Tap a table to open its tab, course and fire to the kitchen, split the bill and take any payment.
 10. The drag-and-drop floor plan — zones, joinable tables and covers, driving live booking availability.
 11. Kitchen Display — a live New → Preparing → Ready board; every fired round is its own ticket with a wait timer, and a full-screen mode for a kitchen TV.
+12. Staff rota — group the week by role in colour-coded bands, see each person's scheduled hours (with over-contract warnings), and approve holiday requests right on the rota.
 
 == Changelog ==
+
+= 1.2.13 =
+* New: the staff rota now groups by role — chefs, servers, bar and so on each get their own colour-coded band, so a busy week reads at a glance (switch back to a flat list any time).
+* New: build the rota faster — open a shift and copy its times onto any other days for that person in one go.
+* New: approve holiday right on the rota — pending time-off requests show above the grid with one-tap Approve / Decline, and an approved day immediately flags any shift that clashes with it.
+* New: contracted-hours guard — give a team member their contracted weekly hours and the rota shows each person's scheduled total, turning red when you've rota'd them over contract.
+* New: menu text size — a Compact / Normal / Large / X-large control scales your whole public menu's text for wall screens or phones.
+* New: choose how the menu filter and allergens display — filter as compact dropdowns instead of chips, and show each dish's allergens as icons, full text, or short codes.
+* Fixed: menu colours now apply consistently on every layout. The Chalkboard layout used to force its own dark palette and ignore your colour pickers (a background change did nothing); now every layout takes its colours from the chosen template plus your overrides, so the swatches always match what diners see.
 
 = 1.2.12 =
 * New: Take Order now opens on your live floor plan — the exact room layout you built in Floor Plan, colour-coded live (green just seated, amber nearing your table-turn time, red over it) with a timer on every occupied table, so you can see who's in, how long they've been sat and which tables are free to seat next. It scales to fit a phone, a tablet or a big screen.
