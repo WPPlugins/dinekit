@@ -142,6 +142,45 @@ function register_routes() {
 			'permission_callback' => '__return_true',
 		)
 	);
+
+	// Public: which fulfilment times are already full. Same naming rule as
+	// /checkout — anything starting "orders" inherits the admin permission.
+	register_rest_route(
+		$ns,
+		'/checkout-slots',
+		array(
+			'methods'             => \WP_REST_Server::READABLE,
+			'callback'            => __NAMESPACE__ . '\\checkout_slots',
+			'permission_callback' => '__return_true',
+		)
+	);
+}
+
+/**
+ * GET /checkout-slots?times=asap,19:00,19:15 — the subset that is at capacity.
+ *
+ * Public and read-only. It reveals only whether a slot is full (never counts or
+ * order details), which is the same thing the diner would learn by trying to
+ * check out. Input is capped and format-validated so it can't be used to make
+ * the site do arbitrary work.
+ *
+ * @param \WP_REST_Request $request Request.
+ * @return \WP_REST_Response
+ */
+function checkout_slots( $request ) {
+	$raw   = (string) $request->get_param( 'times' );
+	$times = array_filter(
+		array_map( 'trim', explode( ',', $raw ) ),
+		static function ( $t ) {
+			return 'asap' === $t || preg_match( '/^\d{1,2}:\d{2}$/', $t );
+		}
+	);
+	$times = array_slice( array_values( $times ), 0, 60 );
+	return rest_ensure_response(
+		array(
+			'full' => $times ? array_values( Ordering\full_slots( $times ) ) : array(),
+		)
+	);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -223,6 +262,17 @@ function order_response( $id ) {
  * @return \WP_REST_Response|\WP_Error
  */
 function create_order( $request ) {
+	// Idempotency: a client that queued this order offline sends a stable
+	// clientRef. If we've already created an order for that ref (e.g. the tablet
+	// reconnected and replayed the queue), return the existing one instead of
+	// minting a duplicate.
+	$client_ref = sanitize_text_field( (string) $request->get_param( 'clientRef' ) );
+	if ( '' !== $client_ref ) {
+		$existing = find_order_by_client_ref( $client_ref );
+		if ( $existing ) {
+			return rest_ensure_response( order_response( $existing ) );
+		}
+	}
 	$channel  = (string) $request->get_param( 'channel' );
 	$channel  = in_array( $channel, array( 'online', 'takeaway', 'dine_in', 'delivery' ), true ) ? $channel : 'takeaway';
 	$dine_in  = 'dine_in' === $channel;
@@ -273,9 +323,40 @@ function create_order( $request ) {
 	update_post_meta( $post_id, 'dinekit_order_when', $when );
 	update_post_meta( $post_id, 'dinekit_order_payment', $payment );
 	update_post_meta( $post_id, 'dinekit_order_source', 'staff' );
+	if ( '' !== $client_ref ) {
+		update_post_meta( $post_id, 'dinekit_order_client_ref', $client_ref );
+	}
 	Ordering\log_event( $post_id, __( 'Order created by staff', 'dinekit' ) );
 
 	return rest_ensure_response( order_response( $post_id ) );
+}
+
+/**
+ * Find an existing order by its client idempotency ref (offline-queue replay).
+ *
+ * @param string $ref Client-supplied stable ref.
+ * @return int Order post id, or 0 if none.
+ */
+function find_order_by_client_ref( $ref ) {
+	if ( '' === $ref ) {
+		return 0;
+	}
+	$ids = get_posts(
+		array(
+			'post_type'      => 'dinekit_order',
+			'post_status'    => 'any',
+			'posts_per_page' => 1,
+			'no_found_rows'  => true,
+			'fields'         => 'ids',
+			'meta_query'     => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+				array(
+					'key'   => 'dinekit_order_client_ref',
+					'value' => $ref,
+				),
+			),
+		)
+	);
+	return $ids ? (int) $ids[0] : 0;
 }
 
 /**
@@ -378,6 +459,22 @@ function update_order( $request ) {
 	}
 	$action   = (string) $request->get_param( 'action' );
 	$statuses = Ordering\statuses();
+
+	// Idempotency: a write queued while the tablet was offline carries a stable
+	// ref that was also sent on the original (unanswered) attempt. If we already
+	// applied that ref, return the order untouched rather than doing it twice —
+	// without this, replaying a `void_line` would remove a second line and a
+	// `fire` would open a second kitchen round.
+	$action_ref = sanitize_text_field( (string) $request->get_param( 'ref' ) );
+	if ( '' !== $action_ref ) {
+		$applied_refs = json_decode( (string) get_post_meta( $id, 'dinekit_order_applied_refs', true ), true );
+		$applied_refs = is_array( $applied_refs ) ? $applied_refs : array();
+		if ( in_array( $action_ref, $applied_refs, true ) ) {
+			return rest_ensure_response( order_response( $id ) );
+		}
+		$applied_refs[] = $action_ref;
+		update_post_meta( $id, 'dinekit_order_applied_refs', wp_json_encode( array_slice( $applied_refs, -200 ) ) );
+	}
 
 	// Rejecting or cancelling releases/refunds the payment — a sensitive action
 	// gated by its own permission (admins always pass).
@@ -547,7 +644,7 @@ function update_order( $request ) {
 			}
 		}
 		$amt = round( (float) $request->get_param( 'amount' ), 2 );
-		Ordering\add_tender( $id, $ttype, $amt );
+		Ordering\add_tender( $id, $ttype, $amt, '', sanitize_text_field( (string) $request->get_param( 'ref' ) ) );
 		require_once DINEKIT_DIR . 'includes/settings.php';
 		$sym = isset( \DineKit\Settings\get()['currency'] ) ? \DineKit\Settings\get()['currency'] : '£';
 		/* translators: 1: order number, 2: currency symbol, 3: amount, 4: tender type. */
@@ -597,13 +694,8 @@ function update_order( $request ) {
 	} elseif ( 'close' === $action ) {
 		update_post_meta( $id, 'dinekit_order_status', 'completed' );
 		Ordering\log_event( $id, __( 'Tab closed', 'dinekit' ) );
-		// A settled dine-in table is now empty and needs bussing — flag it on the
-		// live floor so staff know which tables to clear before re-seating.
-		$closed_chan  = (string) get_post_meta( $id, 'dinekit_order_channel', true );
-		$closed_table = (int) get_post_meta( $id, 'dinekit_order_table_id', true );
-		if ( 'dine_in' === $closed_chan && $closed_table && 'dinekit_table' === get_post_type( $closed_table ) ) {
-			update_post_meta( $closed_table, 'dinekit_cleaning', current_time( 'mysql' ) );
-		}
+		// Shared with the settle path in add_tender() so the two can't drift.
+		Ordering\flag_table_for_bussing( $id );
 	}
 
 	$status = (string) $request->get_param( 'status' );
@@ -731,6 +823,18 @@ function add_lines( $request ) {
 	if ( empty( $computed['items'] ) ) {
 		return new \WP_Error( 'dinekit_order_empty', __( 'Add at least one item.', 'dinekit' ), array( 'status' => 400 ) );
 	}
+	// Idempotency: a queued-offline batch carries a stable ref. If this batch was
+	// already applied (queue replayed), don't append the lines a second time.
+	$batch_ref = sanitize_text_field( (string) $request->get_param( 'ref' ) );
+	if ( '' !== $batch_ref ) {
+		$applied = json_decode( (string) get_post_meta( $id, 'dinekit_order_applied_refs', true ), true );
+		$applied = is_array( $applied ) ? $applied : array();
+		if ( in_array( $batch_ref, $applied, true ) ) {
+			return rest_ensure_response( order_response( $id ) );
+		}
+		$applied[] = $batch_ref;
+		update_post_meta( $id, 'dinekit_order_applied_refs', wp_json_encode( array_slice( $applied, -200 ) ) );
+	}
 	$existing = json_decode( (string) get_post_meta( $id, 'dinekit_order_items', true ), true );
 	$existing = is_array( $existing ) ? $existing : array();
 	$merged   = array_merge( $existing, $computed['items'] );
@@ -842,6 +946,13 @@ function place_order( $request ) {
 		$when = 'asap';
 	}
 
+	// Slot capacity: throttle how many orders target the same kitchen time slot so
+	// a rush doesn't swamp the pass. Rejected before any order/payment is created.
+	$slot = Ordering\slot_key( $when );
+	if ( (int) $settings['slot_max'] > 0 && Ordering\slot_count( $slot ) >= (int) $settings['slot_max'] ) {
+		return new \WP_Error( 'dinekit_slot_full', __( 'That time slot is fully booked — please choose another time.', 'dinekit' ), array( 'status' => 409 ) );
+	}
+
 	$number  = Ordering\next_number();
 	$post_id = wp_insert_post(
 		array(
@@ -868,6 +979,7 @@ function place_order( $request ) {
 	update_post_meta( $post_id, 'dinekit_order_phone', $phone );
 	update_post_meta( $post_id, 'dinekit_order_notes', sanitize_textarea_field( (string) $request->get_param( 'notes' ) ) );
 	update_post_meta( $post_id, 'dinekit_order_when', $when );
+	update_post_meta( $post_id, 'dinekit_order_slot', $slot );
 	update_post_meta( $post_id, 'dinekit_order_source', 'online' );
 	update_post_meta( $post_id, 'dinekit_order_fulfilment', $fulfilment );
 	update_post_meta( $post_id, 'dinekit_order_address', $address );

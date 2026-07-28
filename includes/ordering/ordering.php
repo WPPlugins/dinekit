@@ -218,6 +218,7 @@ function register() {
 		'dinekit_order_phone'        => 'string',
 		'dinekit_order_notes'        => 'string',
 		'dinekit_order_when'         => 'string',  // 'asap' or H:i.
+		'dinekit_order_slot'         => 'string',  // Kitchen capacity slot key (Y-m-d H:i bucket).
 		'dinekit_order_payment'      => 'string',  // unpaid | pending | authorized | paid | refunded | released | on_collection.
 		'dinekit_order_source'       => 'string',
 		'dinekit_order_pi'           => 'string',  // Stripe PaymentIntent id.
@@ -271,6 +272,8 @@ function get_settings() {
 		'last_orders_mins' => 0,     // Stop taking orders N mins before close (0 = until close).
 		'prep_mins'        => 30,    // Minimum lead time before collection.
 		'min_order'        => 0,     // Minimum order value (0 = none).
+		'slot_mins'        => 15,    // Kitchen time-slot length, minutes (for capacity throttling).
+		'slot_max'         => 0,     // Max orders per slot (0 = unlimited / off).
 		'emails_enabled'   => true,  // Send customer + kitchen order emails.
 		'notify_email'     => '',    // Kitchen recipient (empty = site admin).
 		'printer_email'    => '',    // Email-to-print device address (auto-print tickets).
@@ -347,6 +350,132 @@ function accepting_orders() {
 }
 
 /**
+ * The kitchen time-slot key for a requested fulfilment time. Orders are bucketed
+ * into slots of `slot_mins`; ASAP orders land in the slot `prep_mins` out (when
+ * the food will actually be ready). The returned key is a stable string used to
+ * count how many orders target the same slot.
+ *
+ * @param string $when 'asap' or 'HH:MM'.
+ * @return string Slot key, e.g. "2026-07-27 19:15".
+ */
+function slot_key( $when ) {
+	$s    = namespace\get_settings();
+	$mins = max( 5, (int) $s['slot_mins'] );
+	// phpcs:ignore WordPress.DateTime.CurrentTimeTimestamp.Requested -- relative slot bucketing, not an absolute/UTC time.
+	$now = current_time( 'timestamp' );
+	if ( 'asap' === $when || ! preg_match( '/^\d{1,2}:\d{2}$/', (string) $when ) ) {
+		$target = $now + ( (int) $s['prep_mins'] * 60 );
+	} else {
+		$target = strtotime( wp_date( 'Y-m-d' ) . ' ' . $when . ':00' );
+		if ( ! $target ) {
+			$target = $now;
+		}
+	}
+	$bucket = (int) floor( $target / ( $mins * 60 ) ) * ( $mins * 60 );
+	return gmdate( 'Y-m-d H:i', $bucket );
+}
+
+/**
+ * Which of the given fulfilment times are already at capacity.
+ *
+ * Answers the public order form's "don't offer a slot the kitchen can't take"
+ * question. The CLIENT sends its candidate times and we map them through
+ * slot_key() here — deliberately, so the bucketing rule lives in exactly one
+ * place. Duplicating it in JS would drift the moment slot_mins changed.
+ *
+ * One query for the whole day rather than one per slot: a public endpoint that
+ * fired 40 meta queries per checkout render would be a gift to anyone looking
+ * for a cheap way to load the site.
+ *
+ * @param string[] $times Candidate times ('asap' or 'HH:MM').
+ * @return string[] The subset that is full. Empty when the throttle is off.
+ */
+function full_slots( $times ) {
+	$s   = namespace\get_settings();
+	$max = (int) $s['slot_max'];
+	if ( $max <= 0 ) {
+		return array();
+	}
+	$counts = namespace\slot_counts_for_day();
+	$full   = array();
+	foreach ( (array) $times as $when ) {
+		$key = namespace\slot_key( $when );
+		if ( isset( $counts[ $key ] ) && $counts[ $key ] >= $max ) {
+			$full[] = $when;
+		}
+	}
+	return $full;
+}
+
+/**
+ * Live order counts per slot key for a day, as slot_key => count.
+ *
+ * @param string $date Y-m-d; defaults to today in site time.
+ * @return array<string,int>
+ */
+function slot_counts_for_day( $date = '' ) {
+	$date   = '' !== $date ? $date : wp_date( 'Y-m-d' );
+	$ids    = get_posts(
+		array(
+			'post_type'      => 'dinekit_order',
+			'post_status'    => 'publish',
+			'posts_per_page' => 500, // phpcs:ignore WordPress.WP.PostsPerPage.posts_per_page_posts_per_page -- one day's orders.
+			'no_found_rows'  => true,
+			'fields'         => 'ids',
+			'meta_query'     => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+				array(
+					'key'     => 'dinekit_order_slot',
+					'value'   => $date,
+					'compare' => 'LIKE',
+				),
+			),
+		)
+	);
+	$counts = array();
+	foreach ( $ids as $id ) {
+		if ( 'cancelled' === (string) get_post_meta( $id, 'dinekit_order_status', true ) ) {
+			continue;
+		}
+		$key = (string) get_post_meta( $id, 'dinekit_order_slot', true );
+		if ( '' !== $key ) {
+			$counts[ $key ] = isset( $counts[ $key ] ) ? $counts[ $key ] + 1 : 1;
+		}
+	}
+	return $counts;
+}
+
+/**
+ * How many live (non-cancelled) orders already target a given slot key.
+ *
+ * @param string $slot_key Slot key from slot_key().
+ * @return int
+ */
+function slot_count( $slot_key ) {
+	$ids = get_posts(
+		array(
+			'post_type'      => 'dinekit_order',
+			'post_status'    => 'publish',
+			'posts_per_page' => 200, // phpcs:ignore WordPress.WP.PostsPerPage.posts_per_page_posts_per_page -- one slot's orders.
+			'no_found_rows'  => true,
+			'fields'         => 'ids',
+			'meta_query'     => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+				array(
+					'key'   => 'dinekit_order_slot',
+					'value' => $slot_key,
+				),
+			),
+		)
+	);
+	$n   = 0;
+	foreach ( $ids as $id ) {
+		if ( 'cancelled' !== (string) get_post_meta( $id, 'dinekit_order_status', true ) ) {
+			++$n;
+		}
+	}
+	return $n;
+}
+
+/**
  * Save ordering settings.
  *
  * @param array<string,mixed> $data Incoming.
@@ -374,6 +503,12 @@ function save_settings( $data ) {
 	}
 	if ( isset( $data['min_order'] ) ) {
 		$current['min_order'] = max( 0, (float) $data['min_order'] );
+	}
+	if ( isset( $data['slot_mins'] ) ) {
+		$current['slot_mins'] = max( 5, min( 120, absint( $data['slot_mins'] ) ) );
+	}
+	if ( isset( $data['slot_max'] ) ) {
+		$current['slot_max'] = max( 0, min( 500, absint( $data['slot_max'] ) ) );
 	}
 	if ( isset( $data['service_pct'] ) ) {
 		$current['service_pct'] = max( 0, min( 100, (float) $data['service_pct'] ) );
@@ -740,20 +875,33 @@ function grand_total( $order_id ) {
  * @param string $via      Optional channel note (e.g. 'qr').
  * @return void
  */
-function add_tender( $order_id, $type, $amount, $via = '' ) {
+function add_tender( $order_id, $type, $amount, $via = '', $ref = '' ) {
 	$amount = round( (float) $amount, 2 );
 	if ( $amount <= 0 ) {
 		return;
 	}
 	$tenders = json_decode( (string) get_post_meta( $order_id, 'dinekit_order_tenders', true ), true );
 	$tenders = is_array( $tenders ) ? $tenders : array();
-	$tender  = array(
+	// Idempotency: a cash tender queued offline carries a stable ref. If a tender
+	// with that ref is already recorded (queue replayed), do nothing — never
+	// record a payment twice or settle the tab a second time.
+	if ( '' !== $ref ) {
+		foreach ( $tenders as $t ) {
+			if ( isset( $t['ref'] ) && $t['ref'] === $ref ) {
+				return;
+			}
+		}
+	}
+	$tender = array(
 		'type'   => $type,
 		'amount' => $amount,
 		't'      => current_time( 'c' ),
 	);
 	if ( '' !== $via ) {
 		$tender['via'] = $via;
+	}
+	if ( '' !== $ref ) {
+		$tender['ref'] = $ref;
 	}
 	$tenders[] = $tender;
 	update_post_meta( $order_id, 'dinekit_order_tenders', wp_json_encode( $tenders ) );
@@ -774,5 +922,28 @@ function add_tender( $order_id, $type, $amount, $via = '' ) {
 			require_once DINEKIT_DIR . 'includes/loyalty.php';
 			\DineKit\Loyalty\award( $order_id, $member );
 		}
+		flag_table_for_bussing( $order_id );
 	}
+}
+
+/**
+ * Mark a settled dine-in table as needing bussing, so it shows on the live floor
+ * as "needs clearing" until staff tap it ready.
+ *
+ * Called from wherever a tab actually becomes settled. That is `add_tender()` —
+ * which every till payment routes through (cash, card, Terminal, voucher, comp,
+ * pay-by-QR) — as well as the explicit `close` action. Stamping it only in
+ * `close` left the flag unreachable from the POS, because settling a bill
+ * completes the order via `add_tender()` and never calls `close`.
+ *
+ * @param int $order_id Order id.
+ * @return void
+ */
+function flag_table_for_bussing( $order_id ) {
+	$channel = (string) get_post_meta( $order_id, 'dinekit_order_channel', true );
+	$table   = (int) get_post_meta( $order_id, 'dinekit_order_table_id', true );
+	if ( 'dine_in' !== $channel || ! $table || 'dinekit_table' !== get_post_type( $table ) ) {
+		return;
+	}
+	update_post_meta( $table, 'dinekit_cleaning', current_time( 'mysql' ) );
 }
