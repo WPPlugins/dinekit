@@ -36,7 +36,7 @@
 }
 
 .dinekit-section__title {
-	font-size: 1.35em;
+	font-size: calc(1.35em * var(--dinekit-size-title, 1));
 	font-weight: 700;
 	letter-spacing: 0.01em;
 	margin: 0 0 0.25rem;
@@ -74,7 +74,7 @@
 }
 
 .dinekit-item__name {
-	font-size: 1.05em;
+	font-size: calc(1.05em * var(--dinekit-size-name, 1));
 	font-weight: 600;
 	margin: 0;
 	flex: 0 1 auto;
@@ -91,6 +91,7 @@
 	flex: 0 0 auto;
 	font-weight: 600;
 	white-space: nowrap;
+	font-size: calc(1em * var(--dinekit-size-price, 1));
 }
 
 .dinekit-price + .dinekit-price {
@@ -105,7 +106,7 @@
 
 .dinekit-item__desc {
 	color: var(--dinekit-muted);
-	font-size: 0.92em;
+	font-size: calc(0.92em * var(--dinekit-size-desc, 1));
 	margin: 0.25rem 0 0;
 	max-width: 60ch;
 }
@@ -152,15 +153,26 @@
 .dinekit-allergens {
 	display: inline-flex;
 	flex-wrap: wrap;
-	gap: 0.25rem;
+	gap: 0.3rem;
 	align-items: center;
 	margin-left: auto;
 }
 
+/* Tiny context word before the icon row — icons alone are ambiguous. */
+.dinekit-allergens__label {
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+	font-size: 0.62em;
+	font-weight: 700;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: var(--dinekit-muted);
+	margin-right: 0.15rem;
+}
+
 .dinekit-allergen-icon {
-	width: 18px;
-	height: 18px;
-	opacity: 0.85;
+	width: 16px;
+	height: 16px;
+	opacity: 0.8;
 }
 
 .dinekit-allergen-text {
@@ -356,7 +368,7 @@
 }
 
 .dinekit-menu--chalkboard .dinekit-item__desc {
-	font-size: 0.85em;
+	font-size: calc(0.85em * var(--dinekit-size-desc, 1));
 }
 
 /* ---- Allergen legend ---- */
@@ -545,11 +557,13 @@
 }
 
 /* ---- Diner-facing filter ---- */
+/* The diner filter — best-in-class rules: obvious states (✓ shows, ✕ avoids),
+   comfortable tap targets, live "Showing 8 of 14" feedback, visible focus,
+   and it inherits every template's palette so it always looks native. */
 .dinekit-filter {
 	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 0.5rem 1.25rem;
+	flex-direction: column;
+	gap: 0.55rem;
 	margin-bottom: 1.75rem;
 	padding-bottom: 1.25rem;
 	border-bottom: 1px solid var(--dinekit-line);
@@ -563,41 +577,68 @@
 }
 
 .dinekit-filter__label {
-	font-size: 0.72em;
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+	font-size: 0.68em;
 	font-weight: 700;
 	text-transform: uppercase;
-	letter-spacing: 0.05em;
+	letter-spacing: 0.09em;
 	color: var(--dinekit-muted);
-	margin-right: 0.15rem;
+	min-width: 4.6em;
+	margin-right: 0.25rem;
 }
 
 .dinekit-filter__chip {
 	font: inherit;
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 	font-size: 0.82em;
 	font-weight: 600;
 	line-height: 1;
 	color: var(--dinekit-ink);
-	background: #fff;
+	background: transparent;
 	border: 1px solid var(--dinekit-line);
 	border-radius: 999px;
-	padding: 0.4rem 0.8rem;
+	padding: 0.5rem 0.9rem;
+	min-height: 2.1rem;
 	cursor: pointer;
-	transition: all 0.15s ease-in-out;
+	transition: border-color 0.12s ease, background 0.12s ease, color 0.12s ease;
+}
+
+.dinekit-filter__chip::before {
+	content: "";
+	display: inline-block;
+	font-weight: 700;
+	margin-right: 0;
+	transition: margin 0.12s ease;
 }
 
 .dinekit-filter__chip:hover {
-	border-color: var(--dinekit-accent);
+	border-color: var(--dinekit-muted);
+}
+
+.dinekit-filter__chip:focus-visible,
+.dinekit-filter__clear:focus-visible {
+	outline: 2px solid var(--dinekit-accent);
+	outline-offset: 2px;
 }
 
 .dinekit-filter__chip.is-active {
 	color: #fff;
-	background: #047857;
-	border-color: #047857;
+	background: #1f7a5c;
+	border-color: #1f7a5c;
+}
+
+.dinekit-filter__chip.is-active::before {
+	content: "✓";
+	margin-right: 0.4rem;
 }
 
 .dinekit-filter__chip--avoid.is-active {
-	background: var(--dinekit-accent);
-	border-color: var(--dinekit-accent);
+	background: #b3403b;
+	border-color: #b3403b;
+}
+
+.dinekit-filter__chip--avoid.is-active::before {
+	content: "✕";
 }
 
 .dinekit-filter__clear {
@@ -609,7 +650,16 @@
 	border: 0;
 	cursor: pointer;
 	text-decoration: underline;
-	padding: 0.4rem 0.2rem;
+	text-underline-offset: 2px;
+	padding: 0.2rem 0;
+	align-self: flex-start;
+}
+
+.dinekit-filter__count {
+	font-size: 0.8em;
+	font-weight: 600;
+	color: var(--dinekit-muted);
+	font-variant-numeric: tabular-nums;
 }
 
 .dinekit-filter__empty {
@@ -619,31 +669,127 @@
 	text-align: center;
 }
 
-/* ---- Filter: dropdown variant ---- */
+/* ---- Filter: dropdown variant (multi-select popovers) ---- */
 .dinekit-filter--dropdown {
-	gap: 0.75rem 1.5rem;
+	flex-direction: row;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem 0.6rem;
 }
 
-.dinekit-filter__select {
+.dinekit-filter__dd {
+	position: relative;
+}
+
+.dinekit-filter__ddbtn {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.45rem;
 	font: inherit;
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 	font-size: 0.85em;
 	font-weight: 600;
+	line-height: 1;
 	color: var(--dinekit-ink);
-	background: #fff;
+	background: transparent;
 	border: 1px solid var(--dinekit-line);
-	border-radius: 8px;
-	padding: 0.4rem 1.75rem 0.4rem 0.7rem;
+	border-radius: 999px;
+	padding: 0.55rem 1rem;
+	min-height: 2.3rem;
 	cursor: pointer;
-	appearance: none;
-	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='3'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
-	background-repeat: no-repeat;
-	background-position: right 0.6rem center;
+	transition: border-color 0.12s ease, background 0.12s ease, color 0.12s ease;
 }
 
-.dinekit-filter__select:hover,
-.dinekit-filter__select:focus {
-	border-color: var(--dinekit-accent);
-	outline: none;
+.dinekit-filter__ddbtn:hover {
+	border-color: var(--dinekit-muted);
+}
+
+.dinekit-filter__ddbtn:focus-visible {
+	outline: 2px solid var(--dinekit-accent);
+	outline-offset: 2px;
+}
+
+.dinekit-filter__ddbtn.is-active {
+	color: #fff;
+	background: #1f7a5c;
+	border-color: #1f7a5c;
+}
+
+.dinekit-filter__ddbtn--avoid.is-active {
+	background: #b3403b;
+	border-color: #b3403b;
+}
+
+.dinekit-filter__ddcount {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 1.3em;
+	height: 1.3em;
+	padding: 0 0.3em;
+	border-radius: 999px;
+	background: rgba(255, 255, 255, 0.28);
+	font-size: 0.85em;
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+}
+
+.dinekit-filter__ddcaret {
+	font-size: 0.75em;
+	opacity: 0.55;
+}
+
+.dinekit-filter__panel {
+	position: absolute;
+	top: calc(100% + 6px);
+	left: 0;
+	z-index: 40;
+	min-width: 15rem;
+	max-height: 19rem;
+	overflow-y: auto;
+	background: #fff;
+	color: #1f2328;
+	border: 1px solid var(--dinekit-line);
+	border-radius: 12px;
+	box-shadow: 0 12px 32px rgba(15, 18, 20, 0.14);
+	padding: 0.4rem;
+}
+
+.dinekit-filter__option {
+	display: flex;
+	align-items: center;
+	gap: 0.55rem;
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+	font-size: 0.85em;
+	font-weight: 500;
+	line-height: 1.2;
+	padding: 0.5rem 0.6rem;
+	border-radius: 8px;
+	cursor: pointer;
+}
+
+.dinekit-filter__option:hover {
+	background: rgba(15, 18, 20, 0.05);
+}
+
+.dinekit-filter__option input {
+	appearance: auto;
+	width: 1rem;
+	height: 1rem;
+	margin: 0;
+	accent-color: #1f7a5c;
+	cursor: pointer;
+	flex-shrink: 0;
+}
+
+.dinekit-filter__ddbtn--avoid + .dinekit-filter__panel input {
+	accent-color: #b3403b;
+}
+
+.dinekit-filter__opticon {
+	width: 1.05em;
+	height: 1.05em;
+	flex-shrink: 0;
 }
 
 /* ---- Allergen "codes" display mode ---- */
@@ -671,36 +817,194 @@
  *   .dinekit-diet  .dinekit-allergens  .dinekit-allergen-text  .dinekit-badge
  * ========================================================================= */
 
-/* ---- A · Maison (classic fine-dining, default) ---- */
+/* ---- ✦ · Signature (the DineKit look — default for new installs) ----
+   Modern editorial: oversized Fraunces serif for section titles and dish
+   names, a quiet system sans for descriptions, no dotted leaders, warm
+   paper + terracotta. The Fraunces variable font ships WITH the plugin
+   (OFL licence, assets/fonts/) — no external font service is ever called. */
+@font-face {
+	font-family: "Fraunces";
+	src: url("../fonts/fraunces-latin.woff2") format("woff2");
+	font-weight: 100 900;
+	font-style: normal;
+	font-display: swap;
+}
+
+.dinekit-menu--tpl-signature {
+	--dinekit-accent: #c14f24;
+	--dinekit-ink: #191613;
+	--dinekit-muted: #8b8175;
+	--dinekit-line: #efe9df;
+	--dinekit-bg: #fffdfa;
+	--dinekit-radius: 24px;
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+	max-width: 720px;
+	padding: clamp(1.75rem, 6vw, 4rem) clamp(1.25rem, 6vw, 4rem);
+	border-radius: var(--dinekit-radius);
+	line-height: 1.55;
+	counter-reset: dk-section;
+}
+.dinekit-menu--tpl-signature .dinekit-section {
+	counter-increment: dk-section;
+	margin: 0 0 4rem;
+}
+.dinekit-menu--tpl-signature .dinekit-section__title {
+	display: block;
+	border-bottom: 0;
+	padding-bottom: 0;
+	font-family: "Fraunces", "Iowan Old Style", Georgia, serif;
+	font-weight: 550;
+	font-size: calc(clamp(2em, 6vw, 2.7em) * var(--dinekit-size-title, 1));
+	letter-spacing: -0.025em;
+	line-height: 1.05;
+	margin: 0 0 0.35rem;
+}
+/* Editorial section index — "01 ——" above each oversized title. */
+.dinekit-menu--tpl-signature .dinekit-section__title::before {
+	content: counter(dk-section, decimal-leading-zero);
+	display: flex;
+	align-items: center;
+	gap: 0.9rem;
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+	font-size: 0.32em;
+	font-weight: 700;
+	letter-spacing: 0.32em;
+	color: var(--dinekit-accent);
+	margin: 0 0 1.1rem;
+}
+.dinekit-menu--tpl-signature .dinekit-section__title::after {
+	content: "";
+	display: block;
+	width: 3rem;
+	height: 2px;
+	background: var(--dinekit-accent);
+	margin: 1.1rem 0 0;
+}
+.dinekit-menu--tpl-signature .dinekit-section__desc {
+	font-size: 0.95em;
+	margin: 1rem 0 0.4rem;
+	max-width: 52ch;
+}
+.dinekit-menu--tpl-signature .dinekit-items {
+	margin-top: 1.4rem;
+}
+.dinekit-menu--tpl-signature .dinekit-item {
+	padding: 1.25rem 0;
+	border-bottom: 1px solid var(--dinekit-line);
+}
+.dinekit-menu--tpl-signature .dinekit-item__head {
+	gap: 1rem;
+}
+.dinekit-menu--tpl-signature .dinekit-item__name {
+	font-family: "Fraunces", "Iowan Old Style", Georgia, serif;
+	font-weight: 600;
+	font-size: calc(1.32em * var(--dinekit-size-name, 1));
+	letter-spacing: -0.015em;
+	line-height: 1.2;
+}
+.dinekit-menu--tpl-signature .dinekit-item__leader {
+	border-bottom: 0; /* no dotted leaders — the row breathes instead */
+}
+.dinekit-menu--tpl-signature .dinekit-item__prices {
+	font-family: "Fraunces", "Iowan Old Style", Georgia, serif;
+	font-weight: 600;
+	font-size: calc(1.12em * var(--dinekit-size-price, 1));
+	color: var(--dinekit-accent);
+	font-variant-numeric: lining-nums tabular-nums;
+}
+.dinekit-menu--tpl-signature .dinekit-price__label {
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+	font-size: 0.72em;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+}
+.dinekit-menu--tpl-signature .dinekit-item__desc {
+	font-size: calc(0.93em * var(--dinekit-size-desc, 1));
+	font-style: normal;
+	line-height: 1.55;
+	margin-top: 0.3rem;
+	max-width: 56ch;
+}
+.dinekit-menu--tpl-signature .dinekit-badge {
+	background: transparent;
+	color: var(--dinekit-accent);
+	border: 1px solid var(--dinekit-accent);
+	font-size: 0.58em;
+	font-weight: 700;
+	letter-spacing: 0.08em;
+	padding: 0.14rem 0.55rem;
+	transform: translateY(-0.15em);
+}
+.dinekit-menu--tpl-signature .dinekit-diet {
+	color: #4d6b52;
+	background: transparent;
+	border: 1px solid #cfdcd1;
+	border-radius: 999px;
+	font-weight: 600;
+	padding: 0.1rem 0.55rem;
+}
+.dinekit-menu--tpl-signature .dinekit-allergen-text {
+	border-radius: 999px;
+	padding: 0.08rem 0.5rem;
+}
+.dinekit-menu--tpl-signature .dinekit-allergen-icon {
+	width: 16px;
+	height: 16px;
+	opacity: 0.65;
+}
+.dinekit-menu--tpl-signature .dinekit-filter {
+	border-bottom: 1px solid var(--dinekit-line);
+	padding-bottom: 1.1rem;
+	margin-bottom: 0.5rem;
+}
+.dinekit-menu--tpl-signature .dinekit-filter__chip {
+	border-radius: 999px;
+	border-color: var(--dinekit-line);
+	background: transparent;
+	font-weight: 600;
+}
+.dinekit-menu--tpl-signature .dinekit-filter__chip.is-active {
+	background: var(--dinekit-ink);
+	border-color: var(--dinekit-ink);
+	color: var(--dinekit-bg);
+}
+.dinekit-menu--tpl-signature .dinekit-filter__chip--avoid.is-active {
+	background: var(--dinekit-accent);
+	border-color: var(--dinekit-accent);
+	color: #fff;
+}
+
+/* ---- A · Maison (fine dining & tasting menus) ----
+   Centred, hushed, Fraunces throughout — the printed tasting-menu feel. */
 .dinekit-menu--tpl-maison {
 	--dinekit-accent: #7c2d3a;
 	--dinekit-ink: #2b2622;
 	--dinekit-muted: #8a7f73;
-	--dinekit-line: #e4dccd;
+	--dinekit-line: #e7dfd1;
 	--dinekit-bg: #faf7f1;
-	font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+	font-family: "Fraunces", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
 	max-width: 760px;
-	padding: 2.5rem clamp(1.25rem, 4vw, 3rem);
+	padding: clamp(2rem, 5vw, 3.5rem) clamp(1.25rem, 4vw, 3rem);
 	border-radius: var(--dinekit-radius);
 }
 .dinekit-menu--tpl-maison .dinekit-section__title {
 	display: block;
 	text-align: center;
 	border-bottom: 0;
-	font-weight: 600;
-	font-size: 0.95em;
-	letter-spacing: 0.28em;
+	font-weight: 500;
+	font-size: calc(0.9em * var(--dinekit-size-title, 1));
+	letter-spacing: 0.32em;
 	text-transform: uppercase;
-	color: var(--dinekit-ink);
-	margin: 2.25rem 0 1.25rem;
+	color: var(--dinekit-accent);
+	margin: 2.5rem 0 1.4rem;
 }
 .dinekit-menu--tpl-maison .dinekit-section__title::after {
 	content: "";
 	display: block;
-	width: 34px;
+	width: 30px;
 	height: 1px;
-	background: var(--dinekit-accent);
-	margin: 0.6rem auto 0;
+	background: var(--dinekit-line);
+	margin: 0.7rem auto 0;
 }
 .dinekit-menu--tpl-maison .dinekit-section__desc {
 	text-align: center;
@@ -708,23 +1012,49 @@
 }
 .dinekit-menu--tpl-maison .dinekit-item {
 	border-bottom: 0;
-	padding: 0.7rem 0;
+	padding: 0.85rem 0;
 	max-width: 560px;
 	margin: 0 auto;
+	text-align: center;
+}
+.dinekit-menu--tpl-maison .dinekit-item__head {
+	justify-content: center;
+	flex-wrap: wrap;
+	column-gap: 0.75rem;
 }
 .dinekit-menu--tpl-maison .dinekit-item__name {
-	font-size: 1.2em;
-	font-weight: 600;
+	font-size: calc(1.22em * var(--dinekit-size-name, 1));
+	font-weight: 500;
+	letter-spacing: 0.01em;
+}
+.dinekit-menu--tpl-maison .dinekit-item__leader {
+	display: none; /* fine-dining menus never use leaders */
 }
 .dinekit-menu--tpl-maison .dinekit-item__prices {
-	font-size: 1.1em;
+	font-size: calc(1em * var(--dinekit-size-price, 1));
+	font-weight: 500;
+	color: var(--dinekit-muted);
 }
 .dinekit-menu--tpl-maison .dinekit-item__desc {
 	font-style: italic;
-	margin-top: 0.15rem;
+	margin: 0.2rem auto 0;
+}
+.dinekit-menu--tpl-maison .dinekit-item__tags {
+	justify-content: center;
+}
+.dinekit-menu--tpl-maison .dinekit-allergens {
+	margin-left: 0;
+}
+.dinekit-menu--tpl-maison .dinekit-badge {
+	background: transparent;
+	color: var(--dinekit-accent);
+	border: 1px solid currentColor;
+	font-weight: 600;
+	letter-spacing: 0.12em;
 }
 
-/* ---- B · Counter (modern, clean) ---- */
+/* ---- B · Counter (fast-casual & takeaway) ----
+   Punchy sans, big confident prices, zero fuss — order-at-the-counter energy. */
 .dinekit-menu--tpl-counter {
 	--dinekit-accent: #4f46e5;
 	--dinekit-ink: #101319;
@@ -733,23 +1063,36 @@
 }
 .dinekit-menu--tpl-counter .dinekit-section__title {
 	display: block;
-	border-bottom: 2px solid var(--dinekit-line);
-	padding-bottom: 0.6rem;
-	font-size: 0.8em;
+	border-bottom: 0;
+	font-size: calc(1.35em * var(--dinekit-size-title, 1));
 	font-weight: 800;
-	letter-spacing: 0.1em;
-	text-transform: uppercase;
-	color: var(--dinekit-accent);
+	letter-spacing: -0.015em;
+	color: var(--dinekit-ink);
+	margin-bottom: 0.2rem;
+}
+.dinekit-menu--tpl-counter .dinekit-section__title::after {
+	content: "";
+	display: block;
+	width: 2.4rem;
+	height: 4px;
+	border-radius: 4px;
+	background: var(--dinekit-accent);
+	margin-top: 0.5rem;
 }
 .dinekit-menu--tpl-counter .dinekit-item {
 	padding: 1rem 0;
 }
+.dinekit-menu--tpl-counter .dinekit-item__leader {
+	border-bottom: 0;
+}
 .dinekit-menu--tpl-counter .dinekit-item__name {
-	font-size: 1.05em;
+	font-size: calc(1.05em * var(--dinekit-size-name, 1));
 	font-weight: 700;
 }
 .dinekit-menu--tpl-counter .dinekit-item__prices {
 	font-weight: 800;
+	color: var(--dinekit-accent);
+	font-variant-numeric: tabular-nums;
 }
 /* Allergens as quiet pills. */
 .dinekit-menu--tpl-counter .dinekit-allergen-text {
@@ -781,7 +1124,7 @@
 	gap: 0.9rem;
 	border-bottom: 0;
 	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-	font-size: 0.78em;
+	font-size: calc(0.78em * var(--dinekit-size-title, 1));
 	font-weight: 600;
 	letter-spacing: 0.22em;
 	text-transform: uppercase;
@@ -798,18 +1141,44 @@
 	border-bottom: 0;
 	padding: 0.6rem 0;
 }
+.dinekit-menu--tpl-noir .dinekit-item {
+	padding: 0.8rem 0;
+}
 .dinekit-menu--tpl-noir .dinekit-item__name {
-	font-size: 1.15em;
-	font-weight: 600;
+	font-family: "Fraunces", "Palatino Linotype", Georgia, serif;
+	font-size: calc(1.2em * var(--dinekit-size-name, 1));
+	font-weight: 500;
+	letter-spacing: 0.01em;
+}
+.dinekit-menu--tpl-noir .dinekit-item__leader {
+	border-bottom: 0;
 }
 .dinekit-menu--tpl-noir .dinekit-item__desc {
 	font-style: italic;
 }
 .dinekit-menu--tpl-noir .dinekit-item__prices {
 	color: var(--dinekit-accent);
-	font-size: 1.05em;
+	font-family: "Fraunces", "Palatino Linotype", Georgia, serif;
+	font-size: calc(1.05em * var(--dinekit-size-price, 1));
+	font-variant-numeric: lining-nums tabular-nums;
 }
 .dinekit-menu--tpl-noir .dinekit-allergen-text {
+	border-color: var(--dinekit-line);
+}
+.dinekit-menu--tpl-noir .dinekit-badge {
+	background: transparent;
+	color: var(--dinekit-accent);
+	border: 1px solid var(--dinekit-accent);
+	letter-spacing: 0.1em;
+}
+.dinekit-menu--tpl-noir .dinekit-diet {
+	color: #9fd3b4;
+	background: transparent;
+	border: 1px solid #3b463c;
+	border-radius: 999px;
+}
+.dinekit-menu--tpl-noir .dinekit-filter__chip {
+	color: var(--dinekit-ink);
 	border-color: var(--dinekit-line);
 }
 
@@ -827,7 +1196,7 @@
 }
 .dinekit-menu--tpl-bistro .dinekit-section__title {
 	border-bottom: 0;
-	font-size: 1.4em;
+	font-size: calc(1.4em * var(--dinekit-size-title, 1));
 	font-weight: 600;
 	font-style: italic;
 	color: var(--dinekit-accent);
@@ -835,20 +1204,28 @@
 }
 .dinekit-menu--tpl-bistro .dinekit-item {
 	border-bottom: 0;
-	padding: 0.5rem 0;
+	padding: 0.6rem 0;
 }
 .dinekit-menu--tpl-bistro .dinekit-item__name {
-	font-size: 1.1em;
+	font-size: calc(1.12em * var(--dinekit-size-name, 1));
+	font-weight: 600;
 }
 .dinekit-menu--tpl-bistro .dinekit-item__leader {
-	border-bottom-width: 2px;
+	/* The dotted leader IS this template's charm — keep it, but soften it. */
+	border-bottom: 2px dotted var(--dinekit-line);
+	transform: translateY(-0.3rem);
 }
 .dinekit-menu--tpl-bistro .dinekit-item__prices {
 	font-weight: 700;
 	color: var(--dinekit-accent);
+	font-variant-numeric: lining-nums tabular-nums;
 }
 .dinekit-menu--tpl-bistro .dinekit-item__desc {
 	font-style: italic;
+}
+.dinekit-menu--tpl-bistro .dinekit-badge {
+	background: var(--dinekit-accent);
+	letter-spacing: 0.06em;
 }
 
 /* ---- E · Fresh (bright, friendly café) ---- */
@@ -860,7 +1237,7 @@
 }
 .dinekit-menu--tpl-fresh .dinekit-section__title {
 	display: inline-block;
-	font-size: 0.82em;
+	font-size: calc(0.82em * var(--dinekit-size-title, 1));
 	font-weight: 800;
 	letter-spacing: 0.12em;
 	text-transform: uppercase;
@@ -870,18 +1247,30 @@
 	margin-bottom: 0.9rem;
 }
 .dinekit-menu--tpl-fresh .dinekit-item {
-	padding: 0.9rem 0;
+	/* Soft card rows — the friendly café feel. */
+	background: #f4faf8;
+	border: 0;
+	border-radius: 14px;
+	padding: 0.9rem 1.1rem;
+	margin-bottom: 0.6rem;
+}
+.dinekit-menu--tpl-fresh .dinekit-item:last-child {
+	margin-bottom: 0;
 }
 .dinekit-menu--tpl-fresh .dinekit-item__leader {
 	border-bottom: 0;
 }
 .dinekit-menu--tpl-fresh .dinekit-item__name {
-	font-size: 1.05em;
+	font-size: calc(1.05em * var(--dinekit-size-name, 1));
 	font-weight: 700;
 }
 .dinekit-menu--tpl-fresh .dinekit-item__prices {
 	font-weight: 800;
 	color: var(--dinekit-accent);
+	font-variant-numeric: tabular-nums;
+}
+.dinekit-menu--tpl-fresh .dinekit-diet {
+	border-radius: 999px;
 }
 .dinekit-menu--tpl-fresh .dinekit-allergen-text {
 	border: 0;
@@ -906,7 +1295,7 @@
 .dinekit-menu--tpl-mono .dinekit-section__title {
 	border-bottom: 1px solid var(--dinekit-ink);
 	padding-bottom: 0.5rem;
-	font-size: 0.72em;
+	font-size: calc(0.72em * var(--dinekit-size-title, 1));
 	font-weight: 700;
 	letter-spacing: 0.24em;
 	text-transform: uppercase;
@@ -920,8 +1309,10 @@
 	border-bottom: 0;
 }
 .dinekit-menu--tpl-mono .dinekit-item__name {
-	font-size: 0.98em;
-	font-weight: 600;
+	font-size: calc(0.92em * var(--dinekit-size-name, 1));
+	font-weight: 700;
+	letter-spacing: 0.05em;
+	text-transform: uppercase;
 }
 .dinekit-menu--tpl-mono .dinekit-item__prices {
 	font-weight: 600;
@@ -930,15 +1321,34 @@
 .dinekit-menu--tpl-mono .dinekit-item__desc {
 	color: var(--dinekit-muted);
 }
+.dinekit-menu--tpl-mono .dinekit-badge {
+	background: var(--dinekit-ink);
+	border-radius: 3px;
+	letter-spacing: 0.1em;
+}
+.dinekit-menu--tpl-mono .dinekit-diet {
+	color: var(--dinekit-ink);
+	background: transparent;
+	border: 1px solid var(--dinekit-line);
+	border-radius: 3px;
+}
+.dinekit-menu--tpl-mono .dinekit-filter__chip {
+	border-radius: 6px;
+}
+.dinekit-menu--tpl-mono .dinekit-filter__chip.is-active {
+	background: var(--dinekit-ink);
+	border-color: var(--dinekit-ink);
+}
 
 /* ---- Opening hours ---- */
 .dinekit-hours {
 	--dinekit-accent: #b91c1c;
-	--dinekit-ink: #1f2937;
-	--dinekit-muted: #6b7280;
-	--dinekit-line: #e5e7eb;
 	max-width: 420px;
-	color: var(--dinekit-ink);
+	/* Inherit the surrounding theme's text colour — this widget gets dropped
+	   onto light AND dark sections, so fixed inks made the times invisible on
+	   dark backgrounds. Hierarchy comes from weight/opacity, hairlines from
+	   currentColor, so it reads correctly anywhere. */
+	color: inherit;
 	line-height: 1.5;
 	/* This widget's font-sizes are in em too; pin the base so it's independent of
 	   the theme's body size (the menu text-size control doesn't apply here). */
@@ -992,7 +1402,7 @@
 .dinekit-hours__table th,
 .dinekit-hours__table td {
 	padding: 0.4rem 0;
-	border-bottom: 1px solid var(--dinekit-line);
+	border-bottom: 1px solid color-mix(in srgb, currentColor 18%, transparent);
 	text-align: left;
 	font-size: 0.95em;
 }
@@ -1003,17 +1413,17 @@
 
 .dinekit-hours__table th {
 	font-weight: 500;
-	color: var(--dinekit-muted);
+	opacity: 0.72;
 }
 
 .dinekit-hours__table tr.is-today th,
 .dinekit-hours__table tr.is-today td {
 	font-weight: 700;
-	color: var(--dinekit-ink);
+	opacity: 1;
 }
 
 .dinekit-hours__closed {
-	color: var(--dinekit-muted);
+	opacity: 0.72;
 }
 
 /* 86%d / currently-unavailable dish — kept visible for SEO, marked not orderable. */

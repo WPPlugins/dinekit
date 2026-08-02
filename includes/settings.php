@@ -36,13 +36,19 @@ function defaults() {
 		'addr_region'      => '',
 		// Menu look. `template` picks the flavour (see templates()); the colours
 		// below are OPTIONAL overrides — empty means "use the template's".
-		'template'         => 'maison', // One of the flavours from templates().
+		'template'         => 'signature', // One of the flavours from templates().
 		'menu_ink'         => '',       // Body text.
 		'menu_muted'       => '',       // Secondary text.
 		'menu_line'        => '',       // Borders/rules.
 		'menu_bg'          => '',       // Menu background.
 		'menu_radius'      => 12,       // Corner radius, px.
 		'menu_scale'       => 1.0,      // Text-size multiplier (0.85–1.3); scales the whole menu.
+		// Per-element size multipliers (0.7–1.6) — set from the Design Studio by
+		// clicking an element in the preview. 1 = the template's own size.
+		'menu_size_title'  => 1.0,      // Section titles.
+		'menu_size_name'   => 1.0,      // Dish names.
+		'menu_size_desc'   => 1.0,      // Dish descriptions.
+		'menu_size_price'  => 1.0,      // Prices.
 	);
 }
 
@@ -52,7 +58,7 @@ function defaults() {
  * @return string[]
  */
 function templates() {
-	return array( 'maison', 'counter', 'noir', 'bistro', 'fresh', 'mono' );
+	return array( 'signature', 'maison', 'counter', 'noir', 'bistro', 'fresh', 'mono' );
 }
 
 /**
@@ -114,12 +120,65 @@ function menu_style_vars( $accent_override = '' ) {
 			$vars[ $name ] = $value;
 		}
 	}
+	// Per-element size multipliers — only when the venue moved them off 1.
+	foreach ( array( 'title', 'name', 'desc', 'price' ) as $role ) {
+		$mult = (float) $s[ 'menu_size_' . $role ];
+		if ( abs( $mult - 1.0 ) > 0.001 ) {
+			$vars[ '--dinekit-size-' . $role ] = rtrim( rtrim( number_format( $mult, 3, '.', '' ), '0' ), '.' );
+		}
+	}
 	/**
 	 * Filter the menu's CSS custom properties (design tokens).
 	 *
 	 * @param array<string,string> $vars Map of custom property => value.
 	 */
 	$vars = (array) apply_filters( 'dinekit_menu_style_vars', $vars );
+
+	$css = '';
+	foreach ( $vars as $name => $value ) {
+		$css .= sanitize_key( ltrim( $name, '-' ) ) ? $name . ':' . $value . ';' : '';
+	}
+	return $css;
+}
+
+/**
+ * Design tokens for the online-ordering page, so it carries the venue's brand
+ * (accent + corner radius) from Design & Preview. The page keeps its own
+ * neutral chrome for readability; hover/tint shades derive in CSS.
+ * Filterable: add_filter( 'dinekit_order_style_vars', … ).
+ *
+ * @return string style attribute value (no quotes), may be ''.
+ */
+function order_style_vars() {
+	$s      = get();
+	$accent = (string) $s['accent'];
+	if ( '' === $accent ) {
+		// No explicit brand colour set — fall back to the chosen menu
+		// template's accent so both pages always match out of the box.
+		$template_accents = array(
+			'signature' => '#c14f24',
+			'maison'    => '#7c2d3a',
+			'counter'   => '#4f46e5',
+			'noir'      => '#c9a26a',
+			'bistro'    => '#2f5d4c',
+			'fresh'     => '#0d9488',
+			'mono'      => '#111111',
+		);
+		$template         = (string) $s['template'];
+		$accent           = isset( $template_accents[ $template ] ) ? $template_accents[ $template ] : '';
+	}
+	$vars = array(
+		'--dko-radius' => min( 20, (int) $s['menu_radius'] ) . 'px',
+	);
+	if ( '' !== $accent ) {
+		$vars['--dko-accent'] = $accent;
+	}
+	/**
+	 * Filter the ordering page's CSS custom properties (design tokens).
+	 *
+	 * @param array<string,string> $vars Map of custom property => value.
+	 */
+	$vars = (array) apply_filters( 'dinekit_order_style_vars', $vars );
 
 	$css = '';
 	foreach ( $vars as $name => $value ) {
@@ -199,6 +258,11 @@ function save( $input ) {
 	}
 	if ( isset( $input['menu_scale'] ) ) {
 		$clean['menu_scale'] = max( 0.85, min( 1.3, (float) $input['menu_scale'] ) );
+	}
+	foreach ( array( 'menu_size_title', 'menu_size_name', 'menu_size_desc', 'menu_size_price' ) as $size_key ) {
+		if ( isset( $input[ $size_key ] ) ) {
+			$clean[ $size_key ] = max( 0.7, min( 1.6, (float) $input[ $size_key ] ) );
+		}
 	}
 
 	update_option( OPTION, $clean );
