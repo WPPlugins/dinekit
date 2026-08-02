@@ -4,7 +4,7 @@ Tags: restaurant menu, online ordering, restaurant reservations, qr menu, allerg
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.2.14
+Stable tag: 1.2.15
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -17,7 +17,8 @@ DineKit turns WordPress into a complete, commission-free restaurant platform —
 **Menus & allergens**
 
 * **Menu builder** — menus (Lunch, Dinner, Drinks…), sections and dishes with photos, badges and multiple prices; six templates; drag-and-drop ordering with autosave.
-* **UK-14 allergens built in** — the 14 regulated allergens pre-loaded with icons, tooltips, sub-sources (e.g. "cereals containing gluten → wheat, barley") and a printable matrix (Natasha's Law friendly), plus your own custom allergens and dietary labels.
+* **UK-14 allergens built in** — the 14 regulated allergens pre-loaded with icons, tooltips, sub-sources (e.g. "cereals containing gluten → wheat, barley") and a printable matrix (Natasha's Law friendly), plus your own custom allergens and dietary labels. Declare **"may contain" traces** separately — quieter badges on the menu, ± in the matrix, and diners avoiding an allergen also avoid traces of it.
+* **Bulk-edit in a spreadsheet** — export the whole menu to CSV, tweak prices and dishes in Excel or Google Sheets, re-import to update everything at once (never duplicates).
 * **Costs, margins & calories** — record a dish's cost to make and see its gross-profit margin (kept private), and show calories on the public menu for UK calorie-labelling.
 * **QR table cards** and A4 posters that open your live menu on a phone, and **Menu / MenuItem / LocalBusiness schema.org** output for SEO.
 * **Opening hours** with holiday overrides and a live "open now" status.
@@ -25,6 +26,9 @@ DineKit turns WordPress into a complete, commission-free restaurant platform —
 **Online ordering**
 
 * **Takeaway, collection and delivery** ordering with a diner-facing menu, dish customizations (removable ingredients, choose-your-options with prices) and an accept / hold / refund workflow that only captures payment when you accept.
+* **A live orders board** — new orders appear by themselves (no refreshing) with a count in the browser tab; every order carries a "where's it from" badge with a channel filter; history is day-scoped and searchable by date; phone orders are keyed in on a fast POS-style pad.
+* **Pre-orders days ahead** — optionally let diners order for later in the week: a Day picker at checkout, only your real opening hours offered, kitchen capacity respected per day, and scheduled orders held in their own group until you accept.
+* **Per-slot capacity** — cap how many online orders each time slot can take so a rush never swamps the pass; full slots grey out in the diner's picker.
 * **Contactless QR "order at the table"** so diners order from their phone — straight onto that table's tab, or pay-upfront.
 * **Kitchen Display (KDS)** — a live New → Preparing → Ready board for the kitchen, with per-ticket timers, item lists and notes, one-tap advance and a full-screen mode for any tablet or kitchen TV.
 * **Kitchen & bar ticket routing** — printable tickets per station, or emailed directly to a kitchen printer on accept.
@@ -34,26 +38,31 @@ DineKit turns WordPress into a complete, commission-free restaurant platform —
 **Point of sale — Take Order**
 
 * A real **POS for dine-in service**, in any browser on any tablet — no proprietary hardware, nothing to lease.
-* **Live floor plan** — Take Order opens on your real room layout, with every table colour-coded by how long it's been seated (turning green → amber → red against your table-turn time), free tables ready to seat and settled tables flagged for clearing; tap a table to open its tab.
-* **Tabs with coursing** — build each table's order, fire courses to the kitchen in rounds.
+* **Live floor plan that reads your diary** — Take Order opens on your real room layout: every table colour-coded by how long it's been seated (green → amber → red against your turn time) with its stage (Seated → Ordered → Cooking → Served), parties seated from the bookings diary lit before they've even ordered, reserved-soon warnings on free tables ("free until 22:00"), and settled tables flagged for clearing. Starting an order on a free table books the walk-in into the diary automatically — every screen tells the same story.
+* **The till knows the guest** — open a table and see who's sitting there: name, VIP flag, allergies, and their standing notes ("always tops up the wine"), pulled from the same guest record the diary uses.
+* **Tabs with coursing** — build each table's order and fire courses in rounds; firing confirms exactly what's being sent and takes a ticket note ("allergy at seat 2") that shows on the Kitchen Display and prints on station tickets.
 * **Bill splitting** — evenly, by item, or partial payments; service charge and tips.
 * **Every tender** — cash with change calculation, card via a Stripe smart reader, pay-by-QR from the guest's phone, vouchers and comps; manager-gated voids.
+* **Mistakes are fixable** — pressed voucher but meant cash? Wrong amount? A manager can change a payment's method in place, remove a mis-keyed payment (the tab reopens to settle correctly) or reopen a tab settled by accident — every amend logged, so the books always tally.
 * **Keeps working when the internet drops** — carry on opening tables, adding rounds, firing to the kitchen and taking cash through an outage. Everything is held on the tablet and syncs itself the moment you're back, with nothing lost and nothing charged twice.
 * **Cash-up** with opening float and X/Z reports at close.
 * **Loyalty built in** — members earn points on spend and redeem them as a bill discount.
 
 **Bookings & events**
 
-* **Commission-free table reservations** — take bookings on a drag-and-drop floor plan with joinable tables, via a public reservation form (block + `[dinekit_booking]` shortcode) with live availability, waitlist and covers-per-hour pacing, deposits, and a booking diary with email notifications and printable slips.
-* **Full-width service timeline** — the whole service at a glance; drag to move a booking, click to seat or edit.
+* **Commission-free table reservations** — take bookings on a drag-and-drop floor plan with joinable tables, via a public reservation form (block + `[dinekit_booking]` shortcode) with live availability, waitlist and covers-per-hour pacing, deposits, and a booking diary with email notifications and printable slips. Repeat no-shows get a red flag so you can ask for a deposit.
+* **Full-width service timeline** — the whole service at a glance with a live "now" line and the past greyed out; drag a booking exactly where you want it, click to seat or edit. Walk-ins are a one-tap popup with the best-fit table pre-selected.
 * **Set-menu events with per-guest pre-orders** via a share link — guests choose their courses and flag allergens; the kitchen gets a consolidated prep sheet.
 
 **Payments, guests & staff**
 
 * **Card payments with your own Stripe keys** (encrypted at rest) — booking deposits, order payments and at-the-table card-present payments via Stripe smart readers, with Apple Pay and Google Pay. You keep 100%.
-* **Guest CRM** — repeat-visit history with the allergies diners have told you about, carried across every visit.
+* **Unified guest CRM** — one profile per guest across bookings, orders and loyalty: lifetime spend, visits, average order, allergies, VIP flag, service notes and past no-shows — shown on the Guests screen, on every booking, and at the till.
+* **Staff rota & labour** — build the week's rota in colour-coded role bands: split shifts, automatic unpaid-break deduction, day-off and sick markers, holiday requests approved right on the rota, contracted-hours warnings and a live labour-cost total. Today and tomorrow highlight themselves; copying a day copies the whole day.
+* **Text messages via your own Twilio (beta)** — booking confirmations, automatic reminders, "your table is ready" and "order ready for collection"; bring your own Twilio account, pay their raw prices, every switch off by default (see External Services).
 * **Staff logins** with a role-to-permission matrix and an activity/audit log, plus review-request emails to win diners back.
 * **Reports** — covers, revenue, best-selling dishes and no-show rate, with CSV export.
+* **GDPR-ready** — WordPress's Export / Erase Personal Data tools cover everything DineKit stores, with anonymised financial records kept for your accounts.
 * **Direct support from your dashboard** — message the DineKit team without leaving WordPress (optional; see External Services).
 
 **Install it as an app** on any phone or tablet — the staff app runs from its own home-screen icon, **keeps taking orders and cash even when the internet drops** (syncing itself once you're back), and **many tablets stay in sync automatically** (an order or booking made on one appears on the others within seconds).
@@ -104,11 +113,17 @@ If you do not enable payments, DineKit makes no external requests. Stripe is a t
 * Terms: https://stripe.com/legal
 * Privacy: https://stripe.com/privacy
 
-DineKit's optional **direct support** feature (DineKit → Support) sends your support request to Web Level Up, the makers of DineKit, at https://weblevelup.co.uk. Nothing is sent automatically or in the background — the service is contacted only when a logged-in user opens the Support screen or presses send:
+DineKit's optional **text message (SMS)** feature uses **Twilio**, with your own Twilio account and credentials (DineKit → Integrations → Text messages). Twilio is contacted only when SMS is enabled and a notification you turned on actually fires (a booking confirmation or reminder, a "table ready" tap, or a collection order marked ready): DineKit sends the recipient's phone number and the message text to Twilio's API (https://api.twilio.com) so Twilio can deliver the text. Your Twilio auth token is stored encrypted on your own site. If you do not set up SMS, Twilio is never contacted. Twilio is a third-party service; by using it you agree to Twilio's terms and privacy policy:
+
+* Terms: https://www.twilio.com/en-us/legal/tos
+* Privacy: https://www.twilio.com/en-us/legal/privacy
+
+DineKit's optional **direct support** feature (DineKit → Support) sends your support request to Web Level Up, the makers of DineKit, at https://weblevelup.co.uk. If you have never used Support, this service is never contacted:
 
 * When you send a request or reply, DineKit transmits the name, email address, subject and message you typed, plus your site address (used to link replies back to your dashboard and keep your ticket history together).
 * If — and only if — you tick the "include my site details" box, your WordPress, PHP and DineKit version numbers are attached to help with debugging.
 * Opening the Support screen fetches your own site's ticket history from the same service.
+* Once you HAVE made a support request, DineKit periodically checks that same service for replies to your own requests (roughly every 10 minutes, sending only your site's support token) so the notification bell can tell you when the team has answered. No other data is sent, and the check stops entirely if you uninstall or never had a request.
 
 If you prefer not to use direct support, the Support screen also links to the plugin's free forum at https://wordpress.org/support/plugin/dinekit/ — using the forum sends nothing to Web Level Up. Web Level Up privacy policy: https://weblevelup.co.uk/privacy-policy/
 
@@ -126,17 +141,31 @@ To build the admin app from source: `npm install` then `npm run build` (Vite). S
 2. The Menu Builder — sections and dishes with allergens and multiple prices, all autosaved. Bulk-edit the whole menu in a spreadsheet with CSV export and import.
 3. Design & Preview — six templates plus layout and colour controls, with a live preview and a copy-paste shortcode.
 4. Commission-free online ordering for diners — takeaway, collection and delivery, straight from your own site.
-5. The live orders board — takeaway, collection and delivery in one place, with kitchen tickets. You keep 100%.
+5. The live orders board — new orders appear by themselves, every order shows where it came from (online, QR table, till, phone), and tomorrow's pre-orders wait in their own Scheduled group. You keep 100%.
 6. The public table-booking form — live availability, party size and deposits, as a block or shortcode.
 7. Reports — covers, revenue, no-show rate and your best-selling dishes.
 8. Set-menu events with per-guest pre-orders via a share link, and a consolidated kitchen prep sheet.
-9. Take Order opens on your live floor plan — every table colour-coded by how long it's been seated (with a timer on each), free tables ready to seat and settled tables flagged for clearing. Tap a table to open its tab, course and fire to the kitchen, split the bill and take any payment.
+9. Take Order opens on your live floor plan — every table colour-coded with its stage and timer (Ordered, Cooking, Served), parties seated from the bookings diary already lit, reserved-soon warnings on free tables ("19:45 · 4p", "free til 21:45") and settled tables flagged for clearing. The floor and the diary always agree.
 10. The drag-and-drop floor plan — zones, joinable tables and covers, driving live booking availability.
 11. Kitchen Display — a live New → Preparing → Ready board; every fired round is its own ticket with a wait timer, and a full-screen mode for a kitchen TV.
-12. Staff rota — group the week by role in colour-coded bands, see each person's scheduled hours (with over-contract warnings), and approve holiday requests right on the rota.
+12. Staff rota — the week grouped by role in colour-coded bands with today and tomorrow highlighted, split shifts, automatic unpaid breaks, day-off and sick markers, a live "who's on today" panel and a running labour-cost total.
 13. Service carries on when the internet drops — keep opening tables, adding rounds and firing to the kitchen. Anything not yet sent is clearly marked "on this device" and syncs itself the moment you're back online.
+14. The till knows the guest — open a table and see who's sitting there: VIP flag, allergies, the booking's note and their standing service note, right above the order pad.
 
 == Changelog ==
+
+= 1.2.15 =
+* New: unified guest book — every guest's bookings, orders and loyalty in one place: lifetime spend, visits and average order on the Guests screen, and opening a booking shows floor staff who's walking in (VIP, allergies, visits, spend, past no-shows). The guest follows you to the till too: the order pad shows who's at the table, their allergies and their standing notes ("always tops up the wine").
+* New: pre-orders — let diners order for later in the week: a Day picker on checkout (you choose how many days ahead; off by default), only real opening hours offered, kitchen capacity respected per day. Scheduled orders arrive held for your approval, sit in their own collapsible group on the Orders board, and only join the kitchen screen a configurable lead time before their slot.
+* New: the Orders board is live — new orders appear by themselves with a note and a count in the browser tab; history is day-scoped and searchable by date; phone orders are taken on a POS-style pad; every order carries a "where's it from" badge with a channel filter.
+* New: one venue, one read — booking statuses wear the same colours on every screen; the Take Order floor shows parties seated from the diary, warns when a free table is reserved soon ("free until 22:00"), starting an order on a free table books the walk-in into the diary automatically, and settling the bill completes it. The service timeline gains a live "now" line with the past greyed out, and drag-to-move bookings lands exactly where you drop.
+* New: till fix-ups managers actually need — tap a settled tab in History to change a payment method ("pressed voucher, meant cash"), remove a mis-keyed amount (the tab reopens so it can be settled correctly) or reopen it outright; a "Cancel tab" escape hatch unwinds an accidentally opened table; clearing a settled table shows the last bill first. Every amend is permission-gated and written to the order's history.
+* New: firing to the kitchen now confirms exactly what's being sent and takes a ticket note ("allergy at seat 2 — no nuts") that shows on the Kitchen Display and prints on station tickets.
+* New: rota upgrades — the shift drawer edits a whole day (split shifts as stacked time blocks with overlap warnings; one save copies the whole day to other days), unpaid breaks deducted automatically on long shifts, day-off and sick markers, and the week grid highlights today and tomorrow with past days greyed.
+* New: text messages through your own Twilio (beta) — booking confirmations, automatic reminders, "your table is ready" and "order ready for collection". Bring your own Twilio account (keys stored encrypted, step-by-step setup guide included), pay Twilio's raw prices, and every switch is off by default. Labelled beta while field-testing completes.
+* New: "may contain" allergen labelling — declare cross-contamination traces separately from ingredients; quieter badges on every menu style, ± in the printable matrix, and diners avoiding an allergen also avoid dishes with traces of it.
+* New: privacy and polish — WordPress's Export / Erase Personal Data tools now cover everything DineKit stores (erasure keeps anonymised financial records for your accounts); the translation template ships; your venue type (café, pub, bakery…) tells search engines the specific schema type; activating the plugin lands you straight in DineKit; and the "+ New" button takes a booking or seats a walk-in as a popup over whatever screen you're on.
+* Fixed: a white-screen crash when typing in the booking popup (WordPress's emoji script clashing with the app); special characters (£, é, curly quotes) silently corrupted in order data; settled tables missing their "needs clearing" state or staying "seated" on the floor; and the floor now self-heals overnight — tabs and bookings forgotten on previous days close themselves.
 
 = 1.2.14 =
 * New: keep serving when the internet drops — the till carries on working through an outage. Open a table, add rounds, fire to the kitchen and settle up in cash exactly as normal; everything is held safely on the tablet, marked "on this device", and posts itself to your books the moment you reconnect. Nothing is lost and nothing is charged twice, even if the connection died halfway through sending. A banner shows how many changes are still waiting, so nobody closes the tablet too early. Card, voucher and comp payments are switched off while you're offline, because those need a live authorisation.

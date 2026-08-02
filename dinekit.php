@@ -3,7 +3,7 @@
  * Plugin Name:       DineKit
  * Plugin URI:        https://weblevelup.co.uk/dinekit
  * Description:       Beautiful restaurant menus with UK allergen support (Natasha's Law), QR table cards and opening hours. No dependencies, works with any theme.
- * Version:           1.2.14
+ * Version:           1.2.15
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            Web Level Up
@@ -21,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'DINEKIT_VERSION', '1.2.14' );
+define( 'DINEKIT_VERSION', '1.2.15' );
 define( 'DINEKIT_FILE', __FILE__ );
 define( 'DINEKIT_DIR', plugin_dir_path( __FILE__ ) );
 define( 'DINEKIT_URL', plugin_dir_url( __FILE__ ) );
@@ -103,6 +103,11 @@ register_activation_hook(
 			if ( false === get_option( 'dinekit_activated_at' ) ) {
 				update_option( 'dinekit_activated_at', time() );
 			}
+			// Arm the one-shot welcome redirect: straight into DineKit (the
+			// wizard greets first-timers there) instead of leaving the user to
+			// hunt for it in a long plugin menu. Consumed on the next admin
+			// load; short-lived so it can never fire days later.
+			set_transient( 'dinekit_activation_redirect', get_current_user_id(), 5 * MINUTE_IN_SECONDS );
 		} catch ( \Throwable $e ) {
 			// Never fatal on activation. Log for support, carry on.
 			if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
@@ -116,7 +121,36 @@ register_deactivation_hook(
 	__FILE__,
 	function () {
 		wp_clear_scheduled_hook( 'dinekit_review_cron' );
+		wp_clear_scheduled_hook( 'dinekit_sms_cron' );
+		wp_clear_scheduled_hook( 'dinekit_support_cron' );
+		wp_clear_scheduled_hook( 'dinekit_daily_sweep' );
 		flush_rewrite_rules();
+	}
+);
+
+// One-shot post-activation welcome: land the activating user in DineKit.
+// Deliberately NOT on bulk activations (activating ten plugins must never
+// hijack the screen), not on network admin, and only for the same user who
+// activated with access to the app.
+add_action(
+	'admin_init',
+	function () {
+		$user = get_transient( 'dinekit_activation_redirect' );
+		if ( false === $user ) {
+			return;
+		}
+		delete_transient( 'dinekit_activation_redirect' );
+		if (
+			wp_doing_ajax()
+			|| is_network_admin()
+			|| isset( $_GET['activate-multi'] ) // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only bulk-activation detection, no action taken on the value.
+			|| get_current_user_id() !== (int) $user
+			|| ! current_user_can( 'manage_options' )
+		) {
+			return;
+		}
+		wp_safe_redirect( admin_url( 'admin.php?page=dinekit' ) );
+		exit;
 	}
 );
 

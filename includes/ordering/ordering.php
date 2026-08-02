@@ -30,6 +30,106 @@ function init() {
 	add_shortcode( 'dinekit_order', __NAMESPACE__ . '\\order_shortcode' );
 	require_once DINEKIT_DIR . 'includes/ordering/rest.php';
 	Rest\init();
+
+	// Nightly self-healing: yesterday's leftovers (a tab nobody settled, a
+	// booking nobody completed, a cleaning flag nobody tapped) must never
+	// light today's floor. Real services forget things — the software tidies.
+	add_action( 'init', __NAMESPACE__ . '\\schedule_sweep' );
+	add_action( 'dinekit_daily_sweep', __NAMESPACE__ . '\\sweep_stale_service' );
+}
+
+/**
+ * Keep the daily sweep scheduled.
+ *
+ * @return void
+ */
+function schedule_sweep() {
+	if ( ! wp_next_scheduled( 'dinekit_daily_sweep' ) ) {
+		wp_schedule_event( time() + 600, 'daily', 'dinekit_daily_sweep' );
+	}
+}
+
+/**
+ * Close out anything left over from previous days: open dine-in tabs become
+ * completed (logged as auto-closed), seated bookings from past days complete,
+ * and cleaning flags older than 12 hours clear. Today's live service is
+ * never touched.
+ *
+ * @return void
+ */
+function sweep_stale_service() {
+	$today = current_time( 'Y-m-d' );
+
+	// Dine-in tabs from previous days still "open" on the floor.
+	$orders = get_posts(
+		array(
+			'post_type'      => 'dinekit_order',
+			'post_status'    => 'publish',
+			'posts_per_page' => 200, // phpcs:ignore WordPress.WP.PostsPerPage.posts_per_page_posts_per_page -- bounded nightly sweep.
+			'no_found_rows'  => true,
+			'fields'         => 'ids',
+			'date_query'     => array(
+				array(
+					'before' => $today . ' 00:00:00',
+				),
+			),
+			'meta_query'     => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- daily cron, bounded set.
+				array(
+					'key'   => 'dinekit_order_channel',
+					'value' => 'dine_in',
+				),
+			),
+		)
+	);
+	foreach ( $orders as $oid ) {
+		$status = (string) get_post_meta( $oid, 'dinekit_order_status', true );
+		if ( ! in_array( $status, array( 'completed', 'cancelled' ), true ) ) {
+			update_post_meta( $oid, 'dinekit_order_status', 'completed' );
+			log_event( $oid, __( 'Auto-closed by the nightly sweep — left open from a previous day', 'dinekit' ) );
+		}
+	}
+
+	// Seated bookings from previous days.
+	$bookings = get_posts(
+		array(
+			'post_type'      => 'dinekit_booking',
+			'post_status'    => 'publish',
+			'posts_per_page' => 500, // phpcs:ignore WordPress.WP.PostsPerPage.posts_per_page_posts_per_page -- bounded nightly sweep.
+			'no_found_rows'  => true,
+			'fields'         => 'ids',
+			'meta_query'     => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- daily cron, bounded set.
+				array(
+					'key'   => 'dinekit_status',
+					'value' => 'seated',
+				),
+				array(
+					'key'     => 'dinekit_date',
+					'value'   => $today,
+					'compare' => '<',
+				),
+			),
+		)
+	);
+	foreach ( $bookings as $bid ) {
+		update_post_meta( $bid, 'dinekit_status', 'completed' );
+	}
+
+	// Cleaning flags nobody tapped (older than 12h).
+	$tables = get_posts(
+		array(
+			'post_type'      => 'dinekit_table',
+			'post_status'    => 'publish',
+			'posts_per_page' => 200, // phpcs:ignore WordPress.WP.PostsPerPage.posts_per_page_posts_per_page -- bounded nightly sweep.
+			'no_found_rows'  => true,
+			'fields'         => 'ids',
+		)
+	);
+	foreach ( $tables as $tid ) {
+		$since = (string) get_post_meta( $tid, 'dinekit_cleaning', true );
+		if ( '' !== $since && strtotime( $since ) < strtotime( current_time( 'mysql' ) ) - 12 * HOUR_IN_SECONDS ) {
+			delete_post_meta( $tid, 'dinekit_cleaning' );
+		}
+	}
 }
 
 /**
@@ -218,6 +318,8 @@ function register() {
 		'dinekit_order_phone'        => 'string',
 		'dinekit_order_notes'        => 'string',
 		'dinekit_order_when'         => 'string',  // 'asap' or H:i.
+		'dinekit_order_when_date'    => 'string',  // Y-m-d when scheduled for a future day ('' = today).
+		'dinekit_order_checked'      => 'string',  // ISO time the floor last checked the table.
 		'dinekit_order_slot'         => 'string',  // Kitchen capacity slot key (Y-m-d H:i bucket).
 		'dinekit_order_payment'      => 'string',  // unpaid | pending | authorized | paid | refunded | released | on_collection.
 		'dinekit_order_source'       => 'string',
@@ -274,6 +376,8 @@ function get_settings() {
 		'min_order'        => 0,     // Minimum order value (0 = none).
 		'slot_mins'        => 15,    // Kitchen time-slot length, minutes (for capacity throttling).
 		'slot_max'         => 0,     // Max orders per slot (0 = unlimited / off).
+		'preorder_days'    => 0,     // Days ahead a diner may schedule an order (0 = today only).
+		'kds_lead_mins'    => 60,    // Show a TIMED order on the kitchen screen N min before its slot (0 = all day).
 		'emails_enabled'   => true,  // Send customer + kitchen order emails.
 		'notify_email'     => '',    // Kitchen recipient (empty = site admin).
 		'printer_email'    => '',    // Email-to-print device address (auto-print tickets).
@@ -356,17 +460,21 @@ function accepting_orders() {
  * count how many orders target the same slot.
  *
  * @param string $when 'asap' or 'HH:MM'.
+ * @param string $date Optional Y-m-d for a scheduled future-day order; '' = today.
  * @return string Slot key, e.g. "2026-07-27 19:15".
  */
-function slot_key( $when ) {
+function slot_key( $when, $date = '' ) {
 	$s    = namespace\get_settings();
 	$mins = max( 5, (int) $s['slot_mins'] );
 	// phpcs:ignore WordPress.DateTime.CurrentTimeTimestamp.Requested -- relative slot bucketing, not an absolute/UTC time.
 	$now = current_time( 'timestamp' );
+	$day = preg_match( '/^\d{4}-\d{2}-\d{2}$/', (string) $date ) ? $date : wp_date( 'Y-m-d' );
 	if ( 'asap' === $when || ! preg_match( '/^\d{1,2}:\d{2}$/', (string) $when ) ) {
-		$target = $now + ( (int) $s['prep_mins'] * 60 );
+		// ASAP only makes sense today; a future day without a time lands on noon
+		// so the key is at least stable (the REST layer rejects that combo anyway).
+		$target = wp_date( 'Y-m-d' ) === $day ? $now + ( (int) $s['prep_mins'] * 60 ) : strtotime( $day . ' 12:00:00' );
 	} else {
-		$target = strtotime( wp_date( 'Y-m-d' ) . ' ' . $when . ':00' );
+		$target = strtotime( $day . ' ' . $when . ':00' );
 		if ( ! $target ) {
 			$target = $now;
 		}
@@ -388,23 +496,63 @@ function slot_key( $when ) {
  * for a cheap way to load the site.
  *
  * @param string[] $times Candidate times ('asap' or 'HH:MM').
+ * @param string   $date  Optional Y-m-d for a scheduled day; '' = today.
  * @return string[] The subset that is full. Empty when the throttle is off.
  */
-function full_slots( $times ) {
+function full_slots( $times, $date = '' ) {
 	$s   = namespace\get_settings();
 	$max = (int) $s['slot_max'];
 	if ( $max <= 0 ) {
 		return array();
 	}
-	$counts = namespace\slot_counts_for_day();
+	$counts = namespace\slot_counts_for_day( $date );
 	$full   = array();
 	foreach ( (array) $times as $when ) {
-		$key = namespace\slot_key( $when );
+		$key = namespace\slot_key( $when, $date );
 		if ( isset( $counts[ $key ] ) && $counts[ $key ] >= $max ) {
 			$full[] = $when;
 		}
 	}
 	return $full;
+}
+
+/**
+ * The venue's open periods on a given date, honouring holiday overrides —
+ * the Opening Hours week template projected onto a calendar day.
+ *
+ * @param string $date Y-m-d.
+ * @return array<int,array{open:string,close:string}>
+ */
+function periods_for_date( $date ) {
+	require_once DINEKIT_DIR . 'includes/hours.php';
+	$data = \DineKit\Hours\get();
+	foreach ( (array) $data['holidays'] as $holiday ) {
+		if ( isset( $holiday['date'] ) && $holiday['date'] === $date ) {
+			return ! empty( $holiday['closed'] ) ? array() : (array) $holiday['periods'];
+		}
+	}
+	$ts = strtotime( $date . ' 12:00:00' );
+	if ( ! $ts ) {
+		return array();
+	}
+	$day_key = strtolower( substr( gmdate( 'D', $ts ), 0, 3 ) );
+	return isset( $data['week'][ $day_key ] ) ? (array) $data['week'][ $day_key ] : array();
+}
+
+/**
+ * Is the venue open at a specific date + time (per Opening Hours)?
+ *
+ * @param string $date Y-m-d.
+ * @param string $time HH:MM.
+ * @return bool
+ */
+function open_at( $date, $time ) {
+	foreach ( namespace\periods_for_date( $date ) as $p ) {
+		if ( isset( $p['open'], $p['close'] ) && $time >= $p['open'] && $time < $p['close'] ) {
+			return true;
+		}
+	}
+	return false;
 }
 
 /**
@@ -510,6 +658,12 @@ function save_settings( $data ) {
 	if ( isset( $data['slot_max'] ) ) {
 		$current['slot_max'] = max( 0, min( 500, absint( $data['slot_max'] ) ) );
 	}
+	if ( isset( $data['preorder_days'] ) ) {
+		$current['preorder_days'] = max( 0, min( 14, absint( $data['preorder_days'] ) ) );
+	}
+	if ( isset( $data['kds_lead_mins'] ) ) {
+		$current['kds_lead_mins'] = max( 0, min( 1440, absint( $data['kds_lead_mins'] ) ) );
+	}
 	if ( isset( $data['service_pct'] ) ) {
 		$current['service_pct'] = max( 0, min( 100, (float) $data['service_pct'] ) );
 	}
@@ -562,7 +716,7 @@ function log_event( $id, $event ) {
 	if ( count( $log ) > 100 ) {
 		$log = array_slice( $log, -100 );
 	}
-	update_post_meta( $id, 'dinekit_order_history', wp_json_encode( $log ) );
+	update_post_meta( $id, 'dinekit_order_history', wp_slash( wp_json_encode( $log ) ) );
 }
 
 /**
@@ -663,7 +817,7 @@ function refund_lines( $id, $indexes ) {
 	if ( $amount <= 0 ) {
 		return 0.0;
 	}
-	update_post_meta( $id, 'dinekit_order_items', wp_json_encode( $items ) );
+	update_post_meta( $id, 'dinekit_order_items', wp_slash( wp_json_encode( $items ) ) );
 
 	$pi  = (string) get_post_meta( $id, 'dinekit_order_pi', true );
 	$pay = (string) get_post_meta( $id, 'dinekit_order_payment', true );
@@ -733,7 +887,7 @@ function log_email( $id, $to, $type, $ok ) {
 	if ( count( $log ) > 50 ) {
 		$log = array_slice( $log, -50 );
 	}
-	update_post_meta( $id, 'dinekit_order_email_log', wp_json_encode( $log ) );
+	update_post_meta( $id, 'dinekit_order_email_log', wp_slash( wp_json_encode( $log ) ) );
 }
 
 /**
@@ -745,6 +899,17 @@ function next_number() {
 	$n = (int) get_option( COUNTER, 1000 ) + 1;
 	update_option( COUNTER, $n );
 	return $n;
+}
+
+/**
+ * Normalise a client-supplied line uid, or mint one when absent/invalid.
+ *
+ * @param string $uid Raw uid.
+ * @return string
+ */
+function line_uid( $uid ) {
+	$uid = substr( preg_replace( '/[^A-Za-z0-9_-]/', '', $uid ), 0, 48 );
+	return '' !== $uid ? $uid : 'l' . wp_generate_password( 12, false );
 }
 
 /**
@@ -840,6 +1005,10 @@ function recompute( $lines ) {
 			'seat'       => isset( $line['seat'] ) ? (int) $line['seat'] : 0,
 			'course'     => isset( $line['course'] ) ? sanitize_text_field( (string) $line['course'] ) : '',
 			'fired'      => ! empty( $line['fired'] ),
+			// Stable line id: void/edit actions target this, not an index that a
+			// second tablet's mid-outage edit could shift. Client-supplied so an
+			// offline-queued void refers to the same id its queued add created.
+			'uid'        => line_uid( isset( $line['uid'] ) ? (string) $line['uid'] : '' ),
 		);
 	}
 
@@ -904,7 +1073,7 @@ function add_tender( $order_id, $type, $amount, $via = '', $ref = '' ) {
 		$tender['ref'] = $ref;
 	}
 	$tenders[] = $tender;
-	update_post_meta( $order_id, 'dinekit_order_tenders', wp_json_encode( $tenders ) );
+	update_post_meta( $order_id, 'dinekit_order_tenders', wp_slash( wp_json_encode( $tenders ) ) );
 	/* translators: 1: tender type, 2: amount. */
 	log_event( $order_id, sprintf( __( 'Payment taken: %1$s %2$s', 'dinekit' ), $type, number_format( $amount, 2 ) ) );
 
@@ -923,6 +1092,7 @@ function add_tender( $order_id, $type, $amount, $via = '', $ref = '' ) {
 			\DineKit\Loyalty\award( $order_id, $member );
 		}
 		flag_table_for_bussing( $order_id );
+		complete_linked_booking( $order_id );
 	}
 }
 
@@ -946,4 +1116,169 @@ function flag_table_for_bussing( $order_id ) {
 		return;
 	}
 	update_post_meta( $table, 'dinekit_cleaning', current_time( 'mysql' ) );
+}
+
+/**
+ * Tie a new dine-in tab to the booking diary, so every screen reads the same
+ * venue: if a booking is due/seated on this table it is marked seated and
+ * linked; if the table was free, the till books a walk-in into the diary
+ * (same as the host's Walk-in button) — the floor plan, timeline and list all
+ * see the table taken the moment an order is started on it.
+ *
+ * @param int $order_id Order id (dine-in tab).
+ * @return void
+ */
+function link_booking_for_tab( $order_id ) {
+	$channel = (string) get_post_meta( $order_id, 'dinekit_order_channel', true );
+	$table   = (int) get_post_meta( $order_id, 'dinekit_order_table_id', true );
+	if ( 'dine_in' !== $channel || ! $table || 'dinekit_table' !== get_post_type( $table ) ) {
+		return;
+	}
+	require_once DINEKIT_DIR . 'includes/bookings/settings.php';
+	$bs    = \DineKit\Bookings\Settings\get();
+	$turn  = max( 15, (int) ( isset( $bs['turn_time'] ) ? $bs['turn_time'] : 120 ) );
+	$today = current_time( 'Y-m-d' );
+	$now   = current_time( 'H:i' );
+
+	$ids    = get_posts(
+		array(
+			'post_type'   => 'dinekit_booking',
+			'post_status' => 'publish',
+			'numberposts' => -1,
+			'fields'      => 'ids',
+			'meta_query'  => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- small per-day set, POS action.
+				array(
+					'key'   => 'dinekit_date',
+					'value' => $today,
+				),
+				array(
+					'key'   => 'dinekit_table_id',
+					'value' => $table,
+				),
+			),
+		)
+	);
+	$linked = 0;
+	foreach ( $ids as $bid ) {
+		$status = (string) get_post_meta( $bid, 'dinekit_status', true );
+		if ( in_array( $status, array( 'cancelled', 'no_show', 'completed' ), true ) ) {
+			continue;
+		}
+		if ( 'seated' === $status ) {
+			$linked = $bid;
+			break;
+		}
+		// A reservation due about now (arrived up to 30 min early, or within
+		// its turn): starting the tab IS the arrival — mark it seated.
+		$mins_in = ( strtotime( $today . ' ' . $now ) - strtotime( $today . ' ' . (string) get_post_meta( $bid, 'dinekit_time', true ) ) ) / 60;
+		if ( $mins_in >= -30 && $mins_in <= $turn && ! $linked ) {
+			$linked = $bid;
+		}
+	}
+	if ( $linked ) {
+		update_post_meta( $linked, 'dinekit_status', 'seated' );
+		if ( '' === (string) get_post_meta( $linked, 'dinekit_seated_at', true ) ) {
+			update_post_meta( $linked, 'dinekit_seated_at', current_time( 'c' ) );
+		}
+		update_post_meta( $order_id, 'dinekit_order_booking', (int) $linked );
+		return;
+	}
+
+	// No booking → auto-book a seated walk-in on the diary's usual 15-min grid.
+	// Party defaults to the table's seat count when the till didn't say: the
+	// whole table is blocked either way, and that's what availability reads.
+	$covers = (int) get_post_meta( $order_id, 'dinekit_order_covers', true );
+	if ( $covers <= 0 ) {
+		$covers = (int) get_post_meta( $table, 'dinekit_seats', true );
+	}
+	$name = (string) get_post_meta( $order_id, 'dinekit_order_name', true );
+	$slot = gmdate( 'H:i', (int) ( floor( strtotime( $today . ' ' . $now ) / 900 ) * 900 ) );
+	$bid  = wp_insert_post(
+		array(
+			'post_type'   => 'dinekit_booking',
+			'post_status' => 'publish',
+			'post_title'  => sprintf( '%s — %s %s (%dp)', '' !== $name ? $name : __( 'Walk-in', 'dinekit' ), $today, $slot, max( 1, $covers ) ),
+		),
+		true
+	);
+	if ( is_wp_error( $bid ) ) {
+		return;
+	}
+	update_post_meta( $bid, 'dinekit_date', $today );
+	update_post_meta( $bid, 'dinekit_time', $slot );
+	update_post_meta( $bid, 'dinekit_party', max( 1, $covers ) );
+	update_post_meta( $bid, 'dinekit_table_id', $table );
+	update_post_meta( $bid, 'dinekit_combo_id', 0 );
+	update_post_meta( $bid, 'dinekit_name', '' !== $name ? $name : __( 'Walk-in', 'dinekit' ) );
+	update_post_meta( $bid, 'dinekit_status', 'seated' );
+	update_post_meta( $bid, 'dinekit_seated_at', current_time( 'c' ) );
+	update_post_meta( $bid, 'dinekit_source', 'pos' );
+	update_post_meta( $order_id, 'dinekit_order_booking', (int) $bid );
+	log_event( $order_id, __( 'Walk-in booked into the diary from the till', 'dinekit' ) );
+}
+
+/**
+ * Settling the tab ends the sitting: the linked (or seated) booking on the
+ * table completes, freeing it in the diary and on every screen.
+ *
+ * @param int $order_id Order id.
+ * @return void
+ */
+function complete_linked_booking( $order_id ) {
+	$bid = (int) get_post_meta( $order_id, 'dinekit_order_booking', true );
+	if ( ( ! $bid || 'dinekit_booking' !== get_post_type( $bid ) ) ) {
+		// Tabs opened before the diary link existed: fall back to the seated
+		// booking on this table today, if there is exactly one candidate.
+		$table = (int) get_post_meta( $order_id, 'dinekit_order_table_id', true );
+		if ( ! $table ) {
+			return;
+		}
+		$ids = get_posts(
+			array(
+				'post_type'   => 'dinekit_booking',
+				'post_status' => 'publish',
+				'numberposts' => -1,
+				'fields'      => 'ids',
+				'meta_query'  => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- small per-day set, POS action.
+					array(
+						'key'   => 'dinekit_date',
+						'value' => current_time( 'Y-m-d' ),
+					),
+					array(
+						'key'   => 'dinekit_table_id',
+						'value' => $table,
+					),
+					array(
+						'key'   => 'dinekit_status',
+						'value' => 'seated',
+					),
+				),
+			)
+		);
+		$bid = count( $ids ) === 1 ? (int) $ids[0] : 0;
+	}
+	if ( $bid && 'seated' === (string) get_post_meta( $bid, 'dinekit_status', true ) ) {
+		update_post_meta( $bid, 'dinekit_status', 'completed' );
+	}
+}
+
+/**
+ * Reopen a settled dine-in tab (manager fix-up: settled by mistake, or a
+ * mis-keyed payment removed). The sitting is live again everywhere: the tab
+ * returns to the floor, the linked booking un-completes back to seated, and
+ * the table comes off the "needs bussing" pile.
+ *
+ * @param int $order_id Order id.
+ * @return void
+ */
+function reopen_tab( $order_id ) {
+	update_post_meta( $order_id, 'dinekit_order_status', 'served' );
+	$bid = (int) get_post_meta( $order_id, 'dinekit_order_booking', true );
+	if ( $bid && 'completed' === (string) get_post_meta( $bid, 'dinekit_status', true ) ) {
+		update_post_meta( $bid, 'dinekit_status', 'seated' );
+	}
+	$table = (int) get_post_meta( $order_id, 'dinekit_order_table_id', true );
+	if ( $table && 'dinekit_table' === get_post_type( $table ) ) {
+		delete_post_meta( $table, 'dinekit_cleaning' );
+	}
 }
