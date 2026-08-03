@@ -904,6 +904,15 @@ function can_duplicate_item_cb( $request ) {
  * @return array<string,mixed>
  */
 function term_response( $term ) {
+	$image  = null;
+	$img_id = (int) get_term_meta( $term->term_id, 'dinekit_section_image', true );
+	if ( $img_id ) {
+		$image = array(
+			'id'    => $img_id,
+			'thumb' => (string) wp_get_attachment_image_url( $img_id, 'thumbnail' ),
+			'url'   => (string) wp_get_attachment_image_url( $img_id, 'large' ),
+		);
+	}
 	return array(
 		'id'    => (int) $term->term_id,
 		'name'  => $term->name,
@@ -911,6 +920,11 @@ function term_response( $term ) {
 		'count' => (int) $term->count,
 		// A legally-required core allergen (seeded) — can't be renamed/deleted.
 		'core'  => (bool) get_term_meta( $term->term_id, 'dinekit_core_allergen', true ),
+		// Sections only: the menu this section belongs to (0 = shared/legacy).
+		'menu'  => (int) get_term_meta( $term->term_id, 'dinekit_section_menu', true ),
+		// Sections only: optional banner image + video shown under the heading.
+		'image' => $image,
+		'video' => (string) get_term_meta( $term->term_id, 'dinekit_section_video', true ),
 	);
 }
 
@@ -1284,6 +1298,29 @@ function apply_item_fields( $post_id, $request ) {
 		}
 	}
 
+	// A dish placed in a menu-owned section is on that menu. Without this,
+	// dragging a dish into "Starters" of the Lunch menu leaves it filtered out
+	// of Lunch (board and public page both empty) unless someone separately
+	// ticks the menu — the section assignment IS the intent.
+	$sections_param = $request->get_param( 'sections' );
+	if ( null !== $sections_param && is_array( $sections_param ) ) {
+		$need = array();
+		foreach ( $sections_param as $sid ) {
+			$owner = (int) get_term_meta( (int) $sid, 'dinekit_section_menu', true );
+			if ( $owner > 0 ) {
+				$need[] = $owner;
+			}
+		}
+		if ( $need ) {
+			$have    = wp_get_object_terms( $post_id, 'dinekit_menu', array( 'fields' => 'ids' ) );
+			$have    = is_wp_error( $have ) ? array() : array_map( 'intval', $have );
+			$missing = array_diff( array_unique( $need ), $have );
+			if ( $missing ) {
+				wp_set_object_terms( $post_id, array_values( array_merge( $have, array_values( $missing ) ) ), 'dinekit_menu', false );
+			}
+		}
+	}
+
 	$image = $request->get_param( 'image' );
 	if ( null !== $image ) {
 		$image = (int) $image;
@@ -1435,6 +1472,11 @@ function duplicate_section( $request ) {
 
 	$order = get_term_meta( $src_id, 'dinekit_order', true );
 	update_term_meta( $new_section, 'dinekit_order', '' !== $order ? (int) $order + 1 : 0 );
+	// The copy lives in the same menu as the original.
+	$owner_menu = PostTypes\section_menu( $src_id );
+	if ( $owner_menu > 0 ) {
+		update_term_meta( $new_section, 'dinekit_section_menu', $owner_menu );
+	}
 
 	$new_items = array();
 	$members   = get_objects_in_term( $src_id, 'dinekit_section' );
@@ -1521,7 +1563,15 @@ function create_term( $request ) {
 		return new \WP_Error( 'dinekit_term_name', __( 'A name is required.', 'dinekit' ), array( 'status' => 400 ) );
 	}
 
+	// Sections are per-menu: created inside a menu they belong to it, so two
+	// menus can each have their own "Starters" (deleting one never touches the
+	// other's). A duplicate name only needs a unique slug.
+	$section_menu = 'dinekit_section' === $taxonomy ? absint( $request->get_param( 'menu' ) ) : 0;
+
 	$result = wp_insert_term( $name, $taxonomy );
+	if ( is_wp_error( $result ) && 'dinekit_section' === $taxonomy && 'term_exists' === $result->get_error_code() ) {
+		$result = wp_insert_term( $name, $taxonomy, array( 'slug' => sanitize_title( $name ) . '-m' . $section_menu . '-' . wp_rand( 100, 999 ) ) );
+	}
 	if ( is_wp_error( $result ) ) {
 		return $result;
 	}
@@ -1529,6 +1579,9 @@ function create_term( $request ) {
 	// New terms go to the end of the ordered list.
 	$position = count( PostTypes\ordered_terms( $taxonomy ) );
 	update_term_meta( (int) $result['term_id'], 'dinekit_order', $position );
+	if ( $section_menu > 0 ) {
+		update_term_meta( (int) $result['term_id'], 'dinekit_section_menu', $section_menu );
+	}
 
 	$term = get_term( (int) $result['term_id'], $taxonomy );
 	if ( 'dinekit_menu' === $taxonomy ) {
@@ -1558,6 +1611,29 @@ function update_term( $request ) {
 	$result = wp_update_term( $term_id, $taxonomy, array( 'name' => $name ) );
 	if ( is_wp_error( $result ) ) {
 		return $result;
+	}
+
+	// Sections only: optional banner image (attachment id, 0 clears) and
+	// video URL ('' clears) shown under the section heading on the public menu.
+	if ( 'dinekit_section' === $taxonomy ) {
+		$image = $request->get_param( 'image' );
+		if ( null !== $image ) {
+			$img_id = (int) $image;
+			if ( $img_id > 0 && wp_attachment_is_image( $img_id ) ) {
+				update_term_meta( $term_id, 'dinekit_section_image', $img_id );
+			} elseif ( 0 === $img_id ) {
+				delete_term_meta( $term_id, 'dinekit_section_image' );
+			}
+		}
+		$video = $request->get_param( 'video' );
+		if ( null !== $video ) {
+			$video = esc_url_raw( trim( (string) $video ) );
+			if ( '' !== $video ) {
+				update_term_meta( $term_id, 'dinekit_section_video', $video );
+			} else {
+				delete_term_meta( $term_id, 'dinekit_section_video' );
+			}
+		}
 	}
 
 	$term = get_term( $term_id, $taxonomy );
