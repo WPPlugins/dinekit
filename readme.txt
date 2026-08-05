@@ -4,7 +4,7 @@ Tags: restaurant menu, online ordering, restaurant reservations, qr menu, allerg
 Requires at least: 6.0
 Tested up to: 7.0
 Requires PHP: 7.4
-Stable tag: 1.2.17
+Stable tag: 1.2.18
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -129,6 +129,8 @@ DineKit's optional **direct support** feature (DineKit → Support) sends your s
 
 If you prefer not to use direct support, the Support screen also links to the plugin's free forum at https://wordpress.org/support/plugin/dinekit/ — using the forum sends nothing to Web Level Up. Web Level Up privacy policy: https://weblevelup.co.uk/privacy-policy/
 
+When you deactivate DineKit, an optional questionnaire asks why, so a free plugin can learn what it got wrong. **Answering is entirely voluntary and nothing is sent unless you choose an answer and press "Send & deactivate"** — choosing "Skip & deactivate" contacts nobody, and deactivation always goes ahead either way. If you do send it, DineKit transmits to Web Level Up at https://weblevelup.co.uk: the answer you picked and anything you typed in the box; your DineKit, WordPress and PHP version numbers; and how far you got with the plugin (days installed, and how many menus, dishes, orders and bookings you had — counts only, never your menu content, your customers or your takings). Your email address and site address are included only if you tick "You can email me about this". The dialog lists all of this before you send. Web Level Up privacy policy: https://weblevelup.co.uk/privacy-policy/
+
 == Development ==
 
 DineKit is open source (GPLv2+). The complete human-readable source — including the React admin application and the build tooling used to generate the bundled `dist/main.js` — is publicly available and maintained at:
@@ -155,6 +157,17 @@ To build the admin app from source: `npm install` then `npm run build` (Vite). S
 14. The till knows the guest — open a table and see who's sitting there: VIP flag, allergies, the booking's note and their standing service note, right above the order pad.
 
 == Changelog ==
+
+= 1.2.18 =
+* New: a blank menu now starts you off instead of staring back — one screen with three ways in: add your first dish, set up Starters/Mains/Desserts in one tap, or import a spreadsheet. Search, the spreadsheet tools and the section adder stay out of the way until you have something to manage.
+* New: "Add dish" follows you down a long menu — a small bar with your dish count and the button, which retires when you scroll back to the top.
+* New: renaming a section is finally obvious — every group shows a pencil next to its dish count; tap it (or the name) and the field opens ready to type. Enter or clicking away saves, Esc cancels.
+* New: the group of dishes that aren't in a section is now called "Your dishes" (or "Other dishes" once you have sections) instead of "Unsectioned", and it explains that naming it turns it into a real section.
+* New: the dish window tells you when it's saved — "Saving..." while your typing goes in, then "Saved - safe to close". No more guessing whether you can shut it.
+* New: a hello when you install — twenty minutes after switching DineKit on, your site sends you one short note from the person who builds it, with a direct address to reply to if anything doesn't work or your venue needs something DineKit doesn't do yet. One email, once, never on a staging or local copy.
+* New: deactivating DineKit asks why, in one optional dialog, with an offer of help on the answers we can do something about. Nothing is sent unless you choose an answer and press send - skipping sends nothing at all, and it's anonymous unless you ask to be contacted.
+* Fix: adding a dish and closing the window without typing anything no longer leaves a nameless dish on your menu and your public page - it's simply binned. Anything you did enter is still archived, never destroyed.
+* Fix: sections say "3 dishes" and "Add dish" instead of "items", so the wording matches everywhere.
 
 = 1.2.17 =
 * New: sections can carry a photo and a video — a new photo/video button on each section in the Menu Builder puts a banner image, a short video (YouTube, Vimeo or an uploaded file), or both under that section's heading on your public menu. Suggested by a real venue running their menu on DineKit.
