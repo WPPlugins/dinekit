@@ -140,7 +140,7 @@ function menu( $args = array() ) {
 		$menu_status = \DineKit\Menus\status( (int) $args['menu'] );
 		if ( 'coming' === $menu_status['state'] ) {
 			$term  = get_term( (int) $args['menu'], 'dinekit_menu' );
-			$style = \DineKit\Settings\menu_style_vars( isset( $args['accent'] ) ? (string) $args['accent'] : '' );
+			$style = \DineKit\Settings\menu_style_vars( isset( $args['accent'] ) ? (string) $args['accent'] : '', (int) $args['menu'] );
 			return '<div class="dinekit-menu dinekit-coming"' . ( $style ? ' style="' . esc_attr( $style ) . '"' : '' ) . '>' .
 				'<div class="dinekit-coming__card">' .
 				'<span class="dinekit-coming__badge">' . esc_html__( 'Coming soon', 'dinekit' ) . '</span>' .
@@ -164,9 +164,16 @@ function menu( $args = array() ) {
 	$filter_style = in_array( $args['filter_style'], array( 'chips', 'dropdown' ), true ) ? $args['filter_style'] : 'chips';
 	// Normalised once and read back inside render_item().
 	$args['allergen_display'] = in_array( $args['allergen_display'], array( 'icons', 'text', 'codes' ), true ) ? $args['allergen_display'] : 'icons';
-	$template                 = ! empty( $args['template'] ) ? (string) $args['template'] : \DineKit\Settings\get()['template'];
-	$template                 = in_array( $template, \DineKit\Settings\templates(), true ) ? $template : 'maison';
-	$tpl_class                = ' dinekit-menu--tpl-' . $template;
+	// Template resolution, most specific first: an explicit shortcode/block
+	// attribute, then this menu's own design, then the venue default.
+	$menu_id   = isset( $args['menu'] ) ? (int) $args['menu'] : 0;
+	$resolved  = \DineKit\Settings\for_menu( $menu_id );
+	$template  = ! empty( $args['template'] ) ? (string) $args['template'] : (string) $resolved['template'];
+	$template  = in_array( $template, \DineKit\Settings\templates(), true ) ? $template : 'maison';
+	$tpl_class = ' dinekit-menu--tpl-' . $template;
+	// Colour-by-badge mode: the root class is what turns the per-badge hue
+	// classes (always present on badges) from inert into active.
+	$badge_mode = 'varied' === (string) $resolved['menu_badge_style'] ? ' dinekit-menu--badges-varied' : '';
 
 	$groups = $structure['sections'];
 	if ( $structure['loose'] ) {
@@ -178,9 +185,9 @@ function menu( $args = array() ) {
 
 	ob_start();
 	?>
-	<?php $style = \DineKit\Settings\menu_style_vars( isset( $args['accent'] ) ? (string) $args['accent'] : '' ); ?>
+	<?php $style = \DineKit\Settings\menu_style_vars( isset( $args['accent'] ) ? (string) $args['accent'] : '', $menu_id ); ?>
 	<div
-		class="dinekit-menu dinekit-menu--<?php echo esc_attr( $layout ); ?><?php echo esc_attr( $col_class ); ?><?php echo esc_attr( $tpl_class ); ?>"
+		class="dinekit-menu dinekit-menu--<?php echo esc_attr( $layout ); ?><?php echo esc_attr( $col_class ); ?><?php echo esc_attr( $tpl_class ); ?><?php echo esc_attr( $badge_mode ); ?>"
 		<?php echo $style ? 'style="' . esc_attr( $style ) . '"' : ''; ?>
 	>
 		<?php
@@ -230,6 +237,19 @@ function menu( $args = array() ) {
 	echo schema_jsonld( $groups, $args ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 
 	return (string) ob_get_clean();
+}
+
+/**
+ * Badge classes. Every badge carries a stable hue class — its label hashed to
+ * one of six tones — so "colour by badge" (Design Studio) can give Seasonal,
+ * Must try and friends their own colours from CSS alone. Without the mode's
+ * root class on the menu the hue class is inert.
+ *
+ * @param string $badge Badge label.
+ * @return string Space-separated class list.
+ */
+function badge_classes( $badge ) {
+	return 'dinekit-badge dinekit-badge--h' . ( abs( crc32( strtolower( (string) $badge ) ) ) % 6 );
 }
 
 /**
@@ -342,7 +362,7 @@ function render_item( $post, $args, $allergen_map ) {
 				<h4 class="dinekit-item__name">
 					<?php echo esc_html( get_the_title( $post ) ); ?>
 					<?php if ( $badge ) : ?>
-						<span class="dinekit-badge"><?php echo esc_html( $badge ); ?></span>
+						<span class="<?php echo esc_attr( badge_classes( $badge ) ); ?>"><?php echo esc_html( $badge ); ?></span>
 					<?php endif; ?>
 				</h4>
 				<?php if ( $out ) : ?>
