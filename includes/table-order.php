@@ -175,7 +175,10 @@ function rest_place( $request ) {
 
 	$now  = current_time( 'c' );
 	$name = get_the_title( $table_id );
-	$oid  = open_tab( $table_id );
+	// Find-or-create the table's tab under a per-table lock: two guests sending
+	// their first round together must land on ONE tab, not open one each.
+	\DineKit\Ordering\lock_table( $table_id );
+	$oid = open_tab( $table_id );
 	if ( ! $oid ) {
 		$number = \DineKit\Ordering\next_number();
 		$oid    = wp_insert_post(
@@ -188,6 +191,7 @@ function rest_place( $request ) {
 			true
 		);
 		if ( is_wp_error( $oid ) ) {
+			\DineKit\Ordering\unlock_table( $table_id );
 			return new \WP_Error( 'dinekit_table_save', __( 'Could not start the order.', 'dinekit' ), array( 'status' => 500 ) );
 		}
 		update_post_meta( $oid, 'dinekit_order_number', $number );
@@ -196,26 +200,74 @@ function rest_place( $request ) {
 		update_post_meta( $oid, 'dinekit_order_source', 'qr' );
 		/* translators: %s: table name. */
 		update_post_meta( $oid, 'dinekit_order_name', sprintf( __( 'Table %s', 'dinekit' ), $name ) );
+		// The tab must be findable before the next guest's request looks for it,
+		// and its items row must EXIST: update_post_meta()'s compare-and-swap
+		// below only compares against an existing row — with none, two
+		// simultaneous first rounds would each add their own row.
+		update_post_meta( $oid, 'dinekit_order_status', 'open' );
+		update_post_meta( $oid, 'dinekit_order_items', '[]' );
 	}
+	\DineKit\Ordering\unlock_table( $table_id );
+
+	// The guest's note for THIS round ("no coriander", "nut allergy at seat 2").
+	// It rides on the round's own lines exactly as a staff-fired round's note
+	// does, so a later round from the same table can never overwrite it.
+	$fnote = sanitize_text_field( (string) $request->get_param( 'notes' ) );
+
+	// A unique id for THIS round — never the timestamp alone, which only has
+	// second precision, so two guests sending within the same second would
+	// otherwise merge into one Kitchen Display ticket.
+	$round_id = uniqid( 'r', true );
 
 	// Append the new lines, marked fired (auto-fire to the kitchen).
-	$existing = json_decode( (string) get_post_meta( $oid, 'dinekit_order_items', true ), true );
-	$existing = is_array( $existing ) ? $existing : array();
-	foreach ( $computed['items'] as $line ) {
-		$line['fired']   = true;
-		$line['firedAt'] = $now;
-		$existing[]      = $line;
-	}
+	//
+	// Compare-and-swap on the stored JSON rather than a plain read-modify-write:
+	// two guests at the same table pressing "Send to kitchen" together would both
+	// read the same list, and the slower write would silently drop the other's
+	// entire round. `update_post_meta()`'s $prev_value only matches while the
+	// value is still the one we read, so a lost race re-reads and re-applies.
 	$total = 0.0;
-	foreach ( $existing as $li ) {
-		$total += (float) $li['lineTotal'];
+	$saved = false;
+	for ( $attempt = 0; $attempt < 10; $attempt++ ) {
+		// Post meta is cached for the life of the request, so a retry would keep
+		// re-reading the same stale list and never win. Drop it and read the DB.
+		wp_cache_delete( $oid, 'post_meta' );
+		$raw      = (string) get_post_meta( $oid, 'dinekit_order_items', true );
+		$existing = json_decode( $raw, true );
+		$existing = is_array( $existing ) ? $existing : array();
+		foreach ( $computed['items'] as $line ) {
+			$line['fired']   = true;
+			$line['firedAt'] = $now;
+			$line['firedId'] = $round_id; // Groups this round's lines on the KDS.
+			$line['kstage']  = 'new';     // A fresh round starts in the kitchen's "New" column.
+			if ( '' !== $fnote ) {
+				$line['fnote'] = $fnote;
+			}
+			$existing[] = $line;
+		}
+		$total = 0.0;
+		foreach ( $existing as $li ) {
+			$total += (float) $li['lineTotal'];
+		}
+		$next = wp_slash( wp_json_encode( $existing ) );
+		// $raw is the stored (unslashed) value, which is what $prev_value is
+		// compared against; the value we write is slashed as WordPress expects.
+		$saved = '' === $raw
+			? (bool) add_post_meta( $oid, 'dinekit_order_items', $next, true )
+			: (bool) update_post_meta( $oid, 'dinekit_order_items', $next, $raw );
+		if ( $saved ) {
+			break;
+		}
+		usleep( 50000 ); // Another round landed first — re-read and re-apply.
 	}
-	update_post_meta( $oid, 'dinekit_order_items', wp_slash( wp_json_encode( $existing ) ) );
+	if ( ! $saved ) {
+		return new \WP_Error( 'dinekit_table_busy', __( 'The kitchen is busy right now — please try again in a moment.', 'dinekit' ), array( 'status' => 409 ) );
+	}
 	update_post_meta( $oid, 'dinekit_order_total', number_format( $total, 2, '.', '' ) );
 	update_post_meta( $oid, 'dinekit_order_status', 'sent' );
 	$count = count( $computed['items'] );
 	/* translators: %d: number of items. */
-	\DineKit\Ordering\log_event( $oid, sprintf( _n( 'Guest ordered %d item at the table (QR)', 'Guest ordered %d items at the table (QR)', $count, 'dinekit' ), $count ) );
+	\DineKit\Ordering\log_event( $oid, sprintf( _n( 'Guest ordered %d item at the table (QR)', 'Guest ordered %d items at the table (QR)', $count, 'dinekit' ), $count ) . ( '' !== $fnote ? ' — “' . $fnote . '”' : '' ) );
 
 	// Fire a kitchen ticket if an email printer is configured.
 	$settings = \DineKit\Ordering\get_settings();

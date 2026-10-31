@@ -206,7 +206,12 @@ function status() {
 	$periods = null;
 	foreach ( $data['holidays'] as $holiday ) {
 		if ( $holiday['date'] === $today_str ) {
-			$periods = $holiday['closed'] ? array() : $holiday['periods'];
+			// An "Open" date with no hours of its own is open as normal.
+			if ( $holiday['closed'] ) {
+				$periods = array();
+			} elseif ( ! empty( $holiday['periods'] ) ) {
+				$periods = $holiday['periods'];
+			}
 			break;
 		}
 	}
@@ -246,19 +251,44 @@ function status() {
 }
 
 /**
+ * Format a stored "H:i" time for display, following Settings → General → Time
+ * format — so a US site shows "7:30 PM" while a UK one keeps "19:30". This is
+ * the one place that rule lives: every diner-facing time (booking slots,
+ * confirmations, emails, SMS) must go through here rather than printing the
+ * stored value raw. Storage stays H:i; only the display changes.
+ *
+ * @param string $hi Time as H:i (or H:i:s).
+ * @return string Formatted time, or the input untouched if it isn't a time.
+ */
+function format_time( $hi ) {
+	$clean = sanitize_time( substr( trim( (string) $hi ), 0, 5 ) );
+	if ( '' === $clean ) {
+		return (string) $hi;
+	}
+	$fmt = (string) get_option( 'time_format' );
+	if ( '' === $fmt ) {
+		$fmt = 'g:i A';
+	}
+	$tz = wp_timezone();
+	$dt = \DateTimeImmutable::createFromFormat( 'Y-m-d H:i', wp_date( 'Y-m-d', null, $tz ) . ' ' . $clean, $tz );
+	if ( ! $dt ) {
+		return (string) $hi;
+	}
+	// wp_date() (not ->format()) so "AM"/"PM" come out translated.
+	return wp_date( $fmt, $dt->getTimestamp(), $tz );
+}
+
+/**
  * Format a period for display, e.g. "9:00 AM – 5:00 PM".
  *
  * @param array{open:string,close:string} $p Period.
  * @return string
  */
 function format_period( $p ) {
-	$fmt = get_option( 'time_format' ) ? get_option( 'time_format' ) : 'g:i A';
-	$o   = \DateTimeImmutable::createFromFormat( 'H:i', $p['open'], wp_timezone() );
-	$c   = \DateTimeImmutable::createFromFormat( 'H:i', $p['close'], wp_timezone() );
-	if ( ! $o || ! $c ) {
+	if ( '' === sanitize_time( $p['open'] ) || '' === sanitize_time( $p['close'] ) ) {
 		return '';
 	}
-	return $o->format( $fmt ) . ' – ' . $c->format( $fmt );
+	return format_time( $p['open'] ) . ' – ' . format_time( $p['close'] );
 }
 
 /**

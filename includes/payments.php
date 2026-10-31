@@ -25,6 +25,131 @@ function init() {
 }
 
 /**
+ * Currencies Stripe charges in whole units (no minor unit / "pence").
+ *
+ * @return string[] Upper-case ISO 4217 codes.
+ */
+function zero_decimal_currencies() {
+	return array( 'BIF', 'CLP', 'DJF', 'GNF', 'JPY', 'KMF', 'KRW', 'MGA', 'PYG', 'RWF', 'UGX', 'VND', 'VUV', 'XAF', 'XOF', 'XPF' );
+}
+
+/**
+ * The currency every PaymentIntent is created in.
+ *
+ * The Stripe account being charged is the only source that cannot disagree
+ * with itself, so its `default_currency` wins (cached per key for a day). If
+ * Stripe cannot be reached we fall back to the venue's country / symbol from
+ * Settings. If neither resolves we refuse rather than guess: a wrong currency
+ * is a real overcharge, not a cosmetic slip.
+ *
+ * @return string|\WP_Error Lower-case ISO 4217 code, or WP_Error.
+ */
+function charge_currency() {
+	require_once DINEKIT_DIR . 'includes/integrations.php';
+	require_once DINEKIT_DIR . 'includes/settings.php';
+	require_once DINEKIT_DIR . 'includes/localisation.php';
+
+	$code = '';
+	$sk   = \DineKit\Integrations\active_secret();
+	if ( '' !== $sk ) {
+		$key    = 'dinekit_stripe_currency_' . md5( $sk );
+		$cached = get_transient( $key );
+		if ( is_string( $cached ) && '' !== $cached ) {
+			$code = $cached;
+		} else {
+			$account = \DineKit\Integrations\stripe_request( 'GET', 'account' );
+			if ( ! is_wp_error( $account ) && 200 === $account['code'] && ! empty( $account['json']['default_currency'] ) ) {
+				$code = strtolower( sanitize_key( (string) $account['json']['default_currency'] ) );
+				set_transient( $key, $code, DAY_IN_SECONDS );
+			}
+		}
+	}
+
+	if ( '' === $code ) {
+		$settings = \DineKit\Settings\get();
+		$code     = strtolower( \DineKit\L10n\currency_code( (string) $settings['country'], (string) $settings['currency'] ) );
+	}
+
+	/**
+	 * Filter the currency DineKit charges in (lower-case ISO 4217).
+	 *
+	 * @param string $code Resolved code, or '' when nothing resolved.
+	 */
+	$code = strtolower( sanitize_key( (string) apply_filters( 'dinekit_charge_currency', $code ) ) );
+
+	if ( 3 !== strlen( $code ) ) {
+		return new \WP_Error(
+			'dinekit_pay_currency',
+			__( 'Card payments are not set up for this venue’s currency yet. Please pay in person, or ask the restaurant to set its Country in DineKit settings.', 'dinekit' ),
+			array( 'status' => 400 )
+		);
+	}
+	return $code;
+}
+
+/**
+ * Convert a major-unit amount (e.g. 12.99) into what Stripe expects for the
+ * currency: minor units for most (1299), whole units for zero-decimal ones.
+ *
+ * @param float  $amount   Amount in major units.
+ * @param string $currency ISO 4217 code (any case).
+ * @return int
+ */
+function minor_units( $amount, $currency ) {
+	$whole = in_array( strtoupper( (string) $currency ), zero_decimal_currencies(), true );
+	return (int) round( (float) $amount * ( $whole ? 1 : 100 ) );
+}
+
+/**
+ * The reverse of minor_units(): what the customer sees for a Stripe amount.
+ *
+ * @param int    $units    Stripe amount.
+ * @param string $currency ISO 4217 code (any case).
+ * @return float
+ */
+function display_amount( $units, $currency ) {
+	$whole = in_array( strtoupper( (string) $currency ), zero_decimal_currencies(), true );
+	return $whole ? (float) $units : (float) $units / 100;
+}
+
+/**
+ * Build the PaymentIntent parameters for a charge, in the resolved currency,
+ * and let site code adjust them before they reach Stripe.
+ *
+ * @param float               $amount  Amount in major units.
+ * @param array<string,mixed> $extra   Intent fields beyond amount/currency.
+ * @param string              $context 'order' | 'deposit' | 'table' | 'terminal'.
+ * @param int                 $post_id The order or booking being charged.
+ * @return array<string,mixed>|\WP_Error
+ */
+function intent_params( $amount, $extra, $context, $post_id ) {
+	$currency = charge_currency();
+	if ( is_wp_error( $currency ) ) {
+		return $currency;
+	}
+	$params = array_merge(
+		array(
+			'amount'   => minor_units( $amount, $currency ),
+			'currency' => $currency,
+		),
+		$extra
+	);
+
+	/**
+	 * Filter the parameters sent to Stripe when creating a PaymentIntent.
+	 *
+	 * @param array<string,mixed> $params  Form fields for POST /v1/payment_intents.
+	 * @param string              $context 'order' | 'deposit' | 'table' | 'terminal'.
+	 * @param int                 $post_id The order or booking being charged.
+	 */
+	$params = apply_filters( 'dinekit_payment_intent_params', $params, $context, $post_id );
+	if ( ! is_array( $params ) || empty( $params['currency'] ) || (int) $params['amount'] < 1 ) {
+		return new \WP_Error( 'dinekit_pay_amount', __( 'This order has no payable total.', 'dinekit' ), array( 'status' => 400 ) );
+	}
+	return $params;
+}
+
+/**
  * POST to the Stripe API with the merchant's secret key (form-encoded).
  *
  * @param string              $path Endpoint path, e.g. 'payment_intents'.
@@ -140,17 +265,21 @@ function create_booking_intent( $request ) {
 		return new \WP_Error( 'dinekit_pay_paid', __( 'This deposit has already been paid.', 'dinekit' ), array( 'status' => 409 ) );
 	}
 
-	$intent = stripe_post(
-		'payment_intents',
+	$params = intent_params(
+		$pence / 100,
 		array(
-			'amount'                             => $pence,
-			'currency'                           => 'gbp',
 			'automatic_payment_methods[enabled]' => 'true',
 			'metadata[booking_id]'               => (string) $booking_id,
 			'metadata[kind]'                     => 'deposit',
 			'metadata[site]'                     => home_url(),
-		)
+		),
+		'deposit',
+		$booking_id
 	);
+	if ( is_wp_error( $params ) ) {
+		return $params;
+	}
+	$intent = stripe_post( 'payment_intents', $params );
 	if ( is_wp_error( $intent ) ) {
 		return $intent;
 	}
@@ -162,7 +291,9 @@ function create_booking_intent( $request ) {
 		array(
 			'clientSecret'   => (string) ( $intent['client_secret'] ?? '' ),
 			'publishableKey' => \DineKit\Integrations\active_publishable(),
-			'amount'         => $pence,
+			'amount'         => (int) $params['amount'],
+			'currency'       => (string) $params['currency'],
+			'displayAmount'  => display_amount( (int) $params['amount'], (string) $params['currency'] ),
 		)
 	);
 }
@@ -182,24 +313,25 @@ function create_order_intent( $request ) {
 		return new \WP_Error( 'dinekit_pay_order', __( 'Order not found.', 'dinekit' ), array( 'status' => 404 ) );
 	}
 	$total = (float) get_post_meta( $order_id, 'dinekit_order_total', true );
-	$pence = (int) round( $total * 100 );
-	if ( $pence < 1 ) {
+	if ( $total <= 0 ) {
 		return new \WP_Error( 'dinekit_pay_amount', __( 'This order has no payable total.', 'dinekit' ), array( 'status' => 400 ) );
 	}
 
 	// Receive-and-hold: authorize only (hold the card) and capture when the
 	// restaurant accepts. Auto-accept: charge immediately.
 	require_once DINEKIT_DIR . 'includes/ordering/ordering.php';
-	$hold   = empty( \DineKit\Ordering\get_settings()['auto_accept'] );
-	$params = array(
-		'amount'                             => $pence,
-		'currency'                           => 'gbp',
+	$hold  = empty( \DineKit\Ordering\get_settings()['auto_accept'] );
+	$extra = array(
 		'automatic_payment_methods[enabled]' => 'true',
 		'metadata[order_id]'                 => (string) $order_id,
 		'metadata[site]'                     => home_url(),
 	);
 	if ( $hold ) {
-		$params['capture_method'] = 'manual';
+		$extra['capture_method'] = 'manual';
+	}
+	$params = intent_params( $total, $extra, 'order', $order_id );
+	if ( is_wp_error( $params ) ) {
+		return $params;
 	}
 
 	$intent = stripe_post( 'payment_intents', $params );
@@ -213,7 +345,9 @@ function create_order_intent( $request ) {
 		array(
 			'clientSecret'   => (string) ( $intent['client_secret'] ?? '' ),
 			'publishableKey' => \DineKit\Integrations\active_publishable(),
-			'amount'         => $pence,
+			'amount'         => (int) $params['amount'],
+			'currency'       => (string) $params['currency'],
+			'displayAmount'  => display_amount( (int) $params['amount'], (string) $params['currency'] ),
 			'hold'           => $hold,
 		)
 	);
@@ -301,7 +435,7 @@ function handle_webhook( $request ) {
 				$obj = $event['data']['object'];
 				$got = isset( $obj['amount_received'] ) ? (int) $obj['amount_received'] : (int) ( $obj['amount'] ?? 0 );
 				require_once DINEKIT_DIR . 'includes/ordering/ordering.php';
-				\DineKit\Ordering\add_tender( $order_id, 'card', $got / 100, 'qr' );
+				\DineKit\Ordering\add_tender( $order_id, 'card', display_amount( $got, (string) ( $obj['currency'] ?? '' ) ), 'qr' );
 			} else {
 				update_post_meta( $order_id, 'dinekit_order_payment', 'paid' );
 			}

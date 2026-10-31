@@ -189,6 +189,7 @@ function event_response( $id ) {
 		'token'      => $token,
 		'shareUrl'   => $page ? add_query_arg( 'dkevent', $token, $page ) : '',
 		'groups'     => $groups,
+		'optional'   => \DineKit\Events\optional_courses( $id ),
 		'guestCount' => count( $guests ),
 	);
 }
@@ -271,9 +272,45 @@ function prep_sheet( $event_id ) {
 	}
 	usort( $items, fn( $a, $b ) => $b['count'] <=> $a['count'] );
 
+	// The same totals grouped by course, in menu order, so the kitchen reads
+	// starters, then mains, then desserts. Dishes no longer on the menu land in
+	// a trailing "Other" group rather than vanishing from the sheet.
+	$by_course = array();
+	$placed    = array();
+	$menu      = (int) get_post_meta( $event_id, 'dinekit_event_menu', true );
+	foreach ( $menu ? \DineKit\Events\courses( $menu ) : array() as $course ) {
+		$rows = array();
+		foreach ( $course['items'] as $it ) {
+			if ( ! empty( $item_counts[ $it['id'] ] ) && empty( $placed[ $it['id'] ] ) ) {
+				$rows[]              = array(
+					'id'    => (int) $it['id'],
+					'title' => wp_specialchars_decode( $it['title'], ENT_QUOTES ),
+					'count' => $item_counts[ $it['id'] ],
+				);
+				$placed[ $it['id'] ] = true;
+			}
+		}
+		if ( $rows ) {
+			$by_course[] = array(
+				'id'    => (int) $course['id'],
+				'name'  => $course['name'],
+				'items' => $rows,
+			);
+		}
+	}
+	$other = array_values( array_filter( $items, fn( $row ) => empty( $placed[ $row['id'] ] ) ) );
+	if ( $other ) {
+		$by_course[] = array(
+			'id'    => 0,
+			'name'  => __( 'Other', 'dinekit' ),
+			'items' => $other,
+		);
+	}
+
 	return array(
 		'totalGuests' => count( $guests ),
 		'items'       => $items,
+		'courses'     => $by_course,
 		'allergens'   => array_values( $allergens ),
 	);
 }
@@ -339,6 +376,12 @@ function apply_event_fields( $id, $request ) {
 			continue;
 		}
 		update_post_meta( $id, $conf[0], 'int' === $conf[1] ? absint( $value ) : sanitize_text_field( (string) $value ) );
+	}
+
+	// Courses a guest may skip (section ids), e.g. a side nobody has to take.
+	if ( null !== $request->get_param( 'optional' ) ) {
+		$ids = array_values( array_unique( array_filter( array_map( 'absint', (array) $request->get_param( 'optional' ) ) ) ) );
+		update_post_meta( $id, 'dinekit_event_optional', implode( ',', $ids ) );
 	}
 
 	// Groups (companies/teams). Each needs a stable id; keep the client's or mint one.
@@ -643,7 +686,9 @@ function public_submit( $request ) {
 	$sel_in = (array) $request->get_param( 'selections' );
 	$sel    = array();
 	foreach ( $sel_in as $section => $item ) {
-		$sel[ (int) $section ] = (int) $item;
+		if ( (int) $item ) {
+			$sel[ (int) $section ] = (int) $item;
+		}
 	}
 	$to_ids = static function ( $value ) {
 		return implode( ',', array_filter( array_map( 'absint', (array) $value ) ) );

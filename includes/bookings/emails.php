@@ -51,6 +51,11 @@ function booking_data( $id ) {
 	$combo_id = (int) get_post_meta( $id, 'dinekit_combo_id', true );
 	$table    = $combo_id ? get_the_title( $combo_id ) : ( $table_id ? get_the_title( $table_id ) : '' );
 	$date     = (string) get_post_meta( $id, 'dinekit_date', true );
+	$time     = (string) get_post_meta( $id, 'dinekit_time', true );
+
+	// Date AND time follow the site's own formats (Settings → General), so a
+	// US diner reads "September 9, 2026 · 7:30 PM", not "… · 19:30".
+	require_once DINEKIT_DIR . 'includes/hours.php';
 
 	return array(
 		'name'    => (string) get_post_meta( $id, 'dinekit_name', true ),
@@ -58,7 +63,8 @@ function booking_data( $id ) {
 		'phone'   => (string) get_post_meta( $id, 'dinekit_phone', true ),
 		'date'    => $date,
 		'dateFmt' => $date ? date_i18n( (string) get_option( 'date_format', 'j M Y' ), strtotime( $date . ' 00:00:00' ) ) : '',
-		'time'    => (string) get_post_meta( $id, 'dinekit_time', true ),
+		'time'    => $time,
+		'timeFmt' => \DineKit\Hours\format_time( $time ),
 		'party'   => (int) get_post_meta( $id, 'dinekit_party', true ),
 		'notes'   => (string) get_post_meta( $id, 'dinekit_notes', true ),
 		'status'  => (string) get_post_meta( $id, 'dinekit_status', true ),
@@ -78,7 +84,7 @@ function booking_inner( $d ) {
 	$rows = array(
 		__( 'Name', 'dinekit' )   => $d['name'],
 		__( 'Date', 'dinekit' )   => $d['dateFmt'],
-		__( 'Time', 'dinekit' )   => $d['time'],
+		__( 'Time', 'dinekit' )   => $d['timeFmt'],
 		__( 'Guests', 'dinekit' ) => (string) $d['party'],
 	);
 	if ( $d['table'] ) {
@@ -116,7 +122,7 @@ function booking_vars( $d ) {
 		'name' => (string) $d['name'],
 		'site' => (string) get_bloginfo( 'name' ),
 		'date' => (string) ( $d['dateFmt'] ? $d['dateFmt'] : $d['date'] ),
-		'time' => (string) $d['time'],
+		'time' => (string) $d['timeFmt'],
 	);
 }
 
@@ -165,7 +171,7 @@ function new_booking( $id, $notify_staff = true ) {
 		__( 'New booking: %1$s — %2$s %3$s (%4$dp)', 'dinekit' ),
 		$d['name'],
 		$d['dateFmt'],
-		$d['time'],
+		$d['timeFmt'],
 		$d['party']
 	);
 	\DineKit\Emails\send( admin_recipient(), $subject, $inner, __( 'A new booking has come in:', 'dinekit' ) );

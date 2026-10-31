@@ -243,6 +243,16 @@ function event_by_token( $token ) {
 }
 
 /**
+ * Courses (section ids) a guest may skip on this event.
+ *
+ * @param int $event_id Event id.
+ * @return int[]
+ */
+function optional_courses( $event_id ) {
+	return array_values( array_filter( array_map( 'intval', explode( ',', (string) get_post_meta( $event_id, 'dinekit_event_optional', true ) ) ) ) );
+}
+
+/**
  * Build the courses (sections + their items) for a linked menu.
  *
  * @param int $menu_id dinekit_menu term id.

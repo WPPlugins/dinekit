@@ -71,6 +71,10 @@ function order_data( $id ) {
 		'when'       => ( static function () use ( $id ) {
 			$when = (string) get_post_meta( $id, 'dinekit_order_when', true );
 			$date = (string) get_post_meta( $id, 'dinekit_order_when_date', true );
+			if ( 'asap' !== $when && '' !== $when ) {
+				require_once DINEKIT_DIR . 'includes/hours.php';
+				$when = \DineKit\Hours\format_time( $when ); // Site Time format, e.g. "7:30 pm".
+			}
 			if ( '' !== $date && preg_match( '/^\d{4}-\d{2}-\d{2}$/', $date ) ) {
 				return date_i18n( 'D j M', strtotime( $date . ' 12:00:00' ) ) . ' · ' . $when;
 			}
@@ -156,9 +160,13 @@ function new_order( $id ) {
 	$inner = order_inner( $d );
 
 	if ( is_email( $d['email'] ) ) {
-		$t  = \DineKit\Emails\template( 'order_confirmation', order_vars( $d ) );
-		$ok = \DineKit\Emails\send( $d['email'], $t['subject'], $inner, $t['intro'] );
-		Ordering\log_email( $id, $d['email'], 'confirmation', $ok );
+		// A held order is not confirmed yet — say "received" and let the accept
+		// step send the real confirmation. Saying "confirmed" here and then
+		// rejecting was the complaint in support ticket #14.
+		$held = Ordering\awaiting_acceptance( $id );
+		$t    = \DineKit\Emails\template( $held ? 'order_received' : 'order_confirmation', order_vars( $d ) );
+		$ok   = \DineKit\Emails\send( $d['email'], $t['subject'], $inner, $t['intro'] );
+		Ordering\log_email( $id, $d['email'], $held ? 'received' : 'confirmation', $ok );
 	}
 
 	/* translators: %d: order number. */
@@ -166,6 +174,26 @@ function new_order( $id ) {
 	$to      = admin_recipient();
 	$ok      = \DineKit\Emails\send( $to, $subject, $inner, __( 'A new order has come in:', 'dinekit' ) );
 	Ordering\log_email( $id, $to, 'kitchen', $ok );
+}
+
+/**
+ * Email the customer that the restaurant has accepted their held order.
+ *
+ * @param int $id Order id.
+ * @return void
+ */
+function accepted( $id ) {
+	if ( ! enabled() ) {
+		return;
+	}
+	require_once DINEKIT_DIR . 'includes/emails.php';
+	$d = order_data( $id );
+	if ( ! is_email( $d['email'] ) ) {
+		return;
+	}
+	$t  = \DineKit\Emails\template( 'order_accepted', order_vars( $d ) );
+	$ok = \DineKit\Emails\send( $d['email'], $t['subject'], order_inner( $d ), $t['intro'] );
+	Ordering\log_email( $id, $d['email'], 'accepted', $ok );
 }
 
 /**
@@ -281,7 +309,7 @@ function resend_confirmation( $id ) {
 		Ordering\log_email( $id, $d['email'], 'resend', false );
 		return false;
 	}
-	$t  = \DineKit\Emails\template( 'order_confirmation', order_vars( $d ) );
+	$t  = \DineKit\Emails\template( Ordering\awaiting_acceptance( $id ) ? 'order_received' : 'order_confirmation', order_vars( $d ) );
 	$ok = \DineKit\Emails\send( $d['email'], $t['subject'], order_inner( $d ), $t['intro'] );
 	Ordering\log_email( $id, $d['email'], 'resend', $ok );
 	return $ok;

@@ -61,7 +61,7 @@ function help_tab( $screen ) {
 			'id'      => 'dinekit-help-setup',
 			'title'   => __( 'Want it set up for you?', 'dinekit' ),
 			'content' => '<p>' . esc_html__( 'Short on time? Web Level Up can build and style your whole menu for you.', 'dinekit' ) . '</p>' .
-				'<p><a href="https://weblevelup.co.uk/dinekit" target="_blank" rel="noopener">' .
+				'<p><a href="https://dinekit.co.uk/" target="_blank" rel="noopener">' .
 				esc_html__( 'Get done-for-you setup →', 'dinekit' ) . '</a></p>',
 		)
 	);

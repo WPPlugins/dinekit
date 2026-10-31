@@ -77,11 +77,18 @@ function service_periods( $date ) {
 	// Opening Hours are authoritative. There is deliberately no fallback to a
 	// hidden default week: a day with no periods means CLOSED, and the widget
 	// says so. (Hours are seeded on install, so this is never accidentally empty.)
-	// Per-date holiday override wins over the weekly pattern.
+	// Per-date holiday override wins over the weekly pattern. An "Open" date
+	// with no hours of its own means "open as normal", not closed.
 	if ( ! empty( $hours['holidays'] ) ) {
 		foreach ( $hours['holidays'] as $holiday ) {
 			if ( isset( $holiday['date'] ) && $holiday['date'] === $date ) {
-				return empty( $holiday['closed'] ) ? array_values( (array) $holiday['periods'] ) : array();
+				if ( ! empty( $holiday['closed'] ) ) {
+					return array();
+				}
+				if ( ! empty( $holiday['periods'] ) ) {
+					return array_values( (array) $holiday['periods'] );
+				}
+				break;
 			}
 		}
 	}

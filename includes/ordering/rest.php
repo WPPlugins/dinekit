@@ -519,13 +519,7 @@ function update_order( $request ) {
 	$num = (int) get_post_meta( $id, 'dinekit_order_number', true );
 
 	if ( 'accept' === $action ) {
-		update_post_meta( $id, 'dinekit_order_status', 'preparing' );
-		Ordering\log_event( $id, __( 'Accepted', 'dinekit' ) );
-		Ordering\capture_payment( $id ); // Captures an authorized hold when present (no-op otherwise).
-		require_once DINEKIT_DIR . 'includes/ordering/emails.php';
-		Ordering\Emails\printer_ticket( $id ); // Auto-print the kitchen ticket on accept.
-		/* translators: %d: order number. */
-		\DineKit\Activity\log( 'order', sprintf( __( 'Accepted order #%d', 'dinekit' ), $num ) );
+		Ordering\accept_order( $id );
 	} elseif ( 'reject' === $action ) {
 		update_post_meta( $id, 'dinekit_order_status', 'cancelled' );
 		Ordering\log_event( $id, __( 'Rejected & cancelled', 'dinekit' ) );
@@ -873,6 +867,13 @@ function update_order( $request ) {
 	}
 
 	$status = (string) $request->get_param( 'status' );
+	// "Start" on the Kitchen Display (or any client) moving a held order to
+	// preparing IS accepting it — run the whole accept lifecycle, not a bare
+	// status write, or the card hold is never captured and no ticket prints.
+	if ( 'preparing' === $status && Ordering\awaiting_acceptance( $id ) ) {
+		Ordering\accept_order( $id );
+		$status = '';
+	}
 	if ( '' !== $status && array_key_exists( $status, $statuses ) ) {
 		update_post_meta( $id, 'dinekit_order_status', $status );
 		/* translators: %s: order status label. */
@@ -1233,18 +1234,28 @@ function place_order( $request ) {
 		\DineKit\Ordering\Emails\printer_ticket( $post_id );
 	}
 
+	// Honest copy: a held order has been *received*, not confirmed — the
+	// restaurant still has to accept it (support ticket #14).
+	$held = Ordering\awaiting_acceptance( $post_id );
+	if ( $pay ) {
+		$message = __( 'Almost there — please pay to confirm your order.', 'dinekit' );
+	} elseif ( $held ) {
+		$message = __( 'Order received! The restaurant is checking it now — we’ll email you as soon as it’s accepted.', 'dinekit' );
+	} else {
+		$message = 'delivery' === $fulfilment
+			? __( 'Order placed! We’ll deliver it to you.', 'dinekit' )
+			: __( 'Order placed! We’ll have it ready for collection.', 'dinekit' );
+	}
+
 	return rest_ensure_response(
 		array(
 			'ok'      => true,
 			'id'      => $pay ? $post_id : 0,
 			'pay'     => $pay,
+			'held'    => $held,
 			'number'  => $number,
 			'total'   => number_format( $grand, 2, '.', '' ),
-			'message' => $pay
-				? __( 'Almost there — please pay to confirm your order.', 'dinekit' )
-				: ( 'delivery' === $fulfilment
-					? __( 'Order placed! We’ll deliver it to you.', 'dinekit' )
-					: __( 'Order placed! We’ll have it ready for collection.', 'dinekit' ) ),
+			'message' => $message,
 		)
 	);
 }

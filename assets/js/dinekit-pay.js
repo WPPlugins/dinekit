@@ -67,7 +67,27 @@
 			}
 			stripe = window.Stripe( res.d.publishableKey );
 			elements = stripe.elements( { clientSecret: res.d.clientSecret } );
-			elements.create( 'payment' ).mount( '#dk-pay-element' );
+			var paymentEl = elements.create( 'payment' );
+			// Never leave the guest on a spinner: ready, load error, or give up.
+			var loaded = false;
+			var failLoad = function ( msg ) {
+				if ( loaded ) {
+					return;
+				}
+				loaded = true;
+				btn.style.display = 'none';
+				errEl.textContent = msg || 'The card form could not load. Your card has not been charged — please ask a member of staff.';
+			};
+			var loadTimer = window.setTimeout( function () { failLoad(); }, 20000 );
+			paymentEl.on( 'ready', function () {
+				loaded = true;
+				window.clearTimeout( loadTimer );
+			} );
+			paymentEl.on( 'loaderror', function ( ev ) {
+				window.clearTimeout( loadTimer );
+				failLoad( ev && ev.error && ev.error.message ? 'The card form could not load: ' + ev.error.message : '' );
+			} );
+			paymentEl.mount( '#dk-pay-element' );
 			btn.disabled = false;
 		} )
 		.catch( function () { errEl.textContent = 'Network error — please try again.'; } );

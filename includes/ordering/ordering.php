@@ -453,7 +453,7 @@ function accepting_orders() {
 				'message'   => sprintf(
 					/* translators: %s: last-orders time, e.g. "21:30". */
 					__( 'Last orders were at %s. We’re no longer taking orders tonight.', 'dinekit' ),
-					wp_date( 'H:i', $cutoff_ts )
+					\DineKit\Hours\format_time( wp_date( 'H:i', $cutoff_ts ) )
 				),
 			);
 		}
@@ -541,7 +541,13 @@ function periods_for_date( $date ) {
 	$data = \DineKit\Hours\get();
 	foreach ( (array) $data['holidays'] as $holiday ) {
 		if ( isset( $holiday['date'] ) && $holiday['date'] === $date ) {
-			return ! empty( $holiday['closed'] ) ? array() : (array) $holiday['periods'];
+			if ( ! empty( $holiday['closed'] ) ) {
+				return array();
+			}
+			if ( ! empty( $holiday['periods'] ) ) {
+				return (array) $holiday['periods'];
+			}
+			break; // "Open" with no hours of its own = the normal week.
 		}
 	}
 	$ts = strtotime( $date . ' 12:00:00' );
@@ -733,6 +739,41 @@ function log_event( $id, $event ) {
 }
 
 /**
+ * Accept a held order: the ONE place the accept lifecycle lives, whichever
+ * screen triggered it (Orders "Accept", Kitchen Display "Start", the staff app).
+ * Sets it preparing, captures an authorised card hold, prints the kitchen
+ * ticket, tells the customer, and writes the activity log. Without this a
+ * kitchen that runs the day from the KDS alone never took the money — the
+ * Stripe hold simply expired a week later.
+ *
+ * @param int $id Order id.
+ * @return void
+ */
+function accept_order( $id ) {
+	update_post_meta( $id, 'dinekit_order_status', 'preparing' );
+	log_event( $id, __( 'Accepted', 'dinekit' ) );
+	capture_payment( $id ); // Captures an authorized hold when present (no-op otherwise).
+	require_once DINEKIT_DIR . 'includes/ordering/emails.php';
+	Emails\printer_ticket( $id ); // Auto-print the kitchen ticket on accept.
+	Emails\accepted( $id );
+	require_once DINEKIT_DIR . 'includes/activity.php';
+	/* translators: %d: order number. */
+	\DineKit\Activity\log( 'order', sprintf( __( 'Accepted order #%d', 'dinekit' ), (int) get_post_meta( $id, 'dinekit_order_number', true ) ) );
+}
+
+/**
+ * Is this a held online/collection order still waiting for the restaurant to
+ * accept it? Dine-in tabs and QR rounds are never "accepted" — they are fired.
+ *
+ * @param int $id Order id.
+ * @return bool
+ */
+function awaiting_acceptance( $id ) {
+	return 'new' === (string) get_post_meta( $id, 'dinekit_order_status', true )
+		&& 'dine_in' !== (string) get_post_meta( $id, 'dinekit_order_channel', true );
+}
+
+/**
  * Capture an authorized PaymentIntent hold when an order is accepted. No-op
  * unless the order is currently holding an authorized card (receive-and-hold
  * mode); immediately-charged and cash orders are left untouched.
@@ -837,11 +878,12 @@ function refund_lines( $id, $indexes ) {
 	$ok  = true;
 	if ( '' !== $pi && 'paid' === $pay ) {
 		require_once DINEKIT_DIR . 'includes/payments.php';
+		$cur = \DineKit\Payments\charge_currency();
 		$res = \DineKit\Payments\stripe_post(
 			'refunds',
 			array(
 				'payment_intent' => $pi,
-				'amount'         => (int) round( $amount * 100 ),
+				'amount'         => is_wp_error( $cur ) ? (int) round( $amount * 100 ) : \DineKit\Payments\minor_units( $amount, $cur ),
 			)
 		);
 		$ok  = ! is_wp_error( $res );
@@ -909,9 +951,53 @@ function log_email( $id, $to, $type, $ok ) {
  * @return int
  */
 function next_number() {
-	$n = (int) get_option( COUNTER, 1000 ) + 1;
-	update_option( COUNTER, $n );
+	global $wpdb;
+
+	// Make sure the row exists (first ever order), then increment it in ONE
+	// statement. A read-then-write here handed two simultaneous first orders
+	// at a table the same number. LAST_INSERT_ID(expr) hands this connection
+	// back the value it just wrote, so no second read can see another
+	// request's increment.
+	if ( false === get_option( COUNTER ) ) {
+		add_option( COUNTER, 1000, '', 'no' );
+	}
+	$done = $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value = LAST_INSERT_ID( CAST( option_value AS UNSIGNED ) + 1 ) WHERE option_name = %s", COUNTER ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+	$n    = $done ? (int) $wpdb->get_var( 'SELECT LAST_INSERT_ID()' ) : 0; // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+	if ( $n < 1 ) {
+		// Some other database: fall back to the old read-modify-write.
+		$n = (int) get_option( COUNTER, 1000 ) + 1;
+		update_option( COUNTER, $n );
+		return $n;
+	}
+	// Keep WordPress's option cache honest for the rest of this request.
+	wp_cache_delete( COUNTER, 'options' );
+	wp_cache_delete( 'alloptions', 'options' );
 	return $n;
+}
+
+/**
+ * Hold a database-level named lock for one table so concurrent "first round"
+ * requests find-or-create its tab one at a time. Without this two guests at a
+ * fresh table who send together each see "no open tab" and each open one —
+ * two bills for one table. MySQL/MariaDB only; elsewhere it is a no-op.
+ *
+ * @param int $table_id Table post id.
+ * @return void
+ */
+function lock_table( $table_id ) {
+	global $wpdb;
+	$wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK( %s, %d )', 'dinekit_table_' . (int) $table_id, 5 ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+}
+
+/**
+ * Release the lock taken by lock_table().
+ *
+ * @param int $table_id Table post id.
+ * @return void
+ */
+function unlock_table( $table_id ) {
+	global $wpdb;
+	$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK( %s )', 'dinekit_table_' . (int) $table_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 }
 
 /**

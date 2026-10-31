@@ -88,11 +88,32 @@
 					return;
 				}
 				if ( res.d.amount ) {
-					btn.textContent = ( t.payButton || 'Pay' ) + ' · ' + money( cfg, res.d.amount );
+					btn.textContent = ( t.payButton || 'Pay' ) + ' · ' + money( cfg, typeof res.d.displayAmount === 'number' ? res.d.displayAmount * 100 : res.d.amount );
 				}
 				var elements = stripe.elements( { clientSecret: res.d.clientSecret } );
 				var paymentEl = elements.create( 'payment' );
-				paymentEl.on( 'ready', removeSkel );
+				// Never leave the guest on a spinner: ready, load error, or give up.
+				var loaded = false;
+				var failLoad = function ( msg ) {
+					if ( loaded ) {
+						return;
+					}
+					loaded = true;
+					removeSkel();
+					host.style.display = 'none';
+					btn.style.display = 'none';
+					err.textContent = msg || t.payLoadError || '';
+				};
+				var loadTimer = window.setTimeout( function () { failLoad(); }, 20000 );
+				paymentEl.on( 'ready', function () {
+					loaded = true;
+					window.clearTimeout( loadTimer );
+					removeSkel();
+				} );
+				paymentEl.on( 'loaderror', function ( ev ) {
+					window.clearTimeout( loadTimer );
+					failLoad( ev && ev.error && ev.error.message ? ( ( t.payLoadError || '' ) + ' ' + ev.error.message ).trim() : '' );
+				} );
 				paymentEl.mount( host );
 				btn.disabled = false;
 				btn.addEventListener( 'click', function () {
@@ -165,11 +186,16 @@
 						return;
 					}
 					submitEl.disabled = false;
-					var html = '';
+					// Value = H:i (what the API speaks); label = the site's own Time
+					// format ("7:30 PM" on a US site), built server-side per slot.
+					var labels = ( d && d.slotLabels ) || [];
+					timeEl.innerHTML = '';
 					for ( var i = 0; i < slots.length; i++ ) {
-						html += '<option value="' + slots[ i ] + '">' + slots[ i ] + '</option>';
+						var o = document.createElement( 'option' );
+						o.value = slots[ i ];
+						o.textContent = labels[ i ] || slots[ i ];
+						timeEl.appendChild( o );
 					}
-					timeEl.innerHTML = html;
 					if ( keep && slots.indexOf( keep ) !== -1 ) {
 						timeEl.value = keep;
 					}
@@ -188,19 +214,21 @@
 
 		// "Fully booked at 7pm — next free: 7:30, 8:15" clickable chips, so a diner
 		// isn't turned away when a table opens up shortly after their choice.
-		function renderSuggestions( list ) {
+		function renderSuggestions( list, labels ) {
 			if ( ! list || ! list.length ) {
 				return;
 			}
+			labels = labels || [];
 			var wrap = document.createElement( 'span' );
 			wrap.className = 'dinekit-booking__suggests';
 			wrap.appendChild( document.createTextNode( ' ' + ( t.nextFree || 'Next free:' ) + ' ' ) );
-			list.forEach( function ( s ) {
+			list.forEach( function ( s, i ) {
+				var shown = labels[ i ] || s;
 				var b = document.createElement( 'button' );
 				b.type = 'button';
 				b.className = 'dinekit-booking__suggest';
-				b.textContent = s;
-				b.setAttribute( 'aria-label', ( t.bookAt || 'Choose' ) + ' ' + s );
+				b.textContent = shown;
+				b.setAttribute( 'aria-label', ( t.bookAt || 'Choose' ) + ' ' + shown );
 				b.addEventListener( 'click', function () { timeEl.value = s; check(); } );
 				wrap.appendChild( b );
 			} );
@@ -231,11 +259,11 @@
 						} else if ( d.waitlist ) {
 							say( availEl, '★ ' + t.waitlistOffer, 'is-wait' );
 							submitEl.textContent = t.joinWaitlist;
-							renderSuggestions( d.suggestions );
+							renderSuggestions( d.suggestions, d.suggestionLabels );
 						} else {
 							say( availEl, '✗ ' + t.notAvailable, 'is-no' );
 							submitEl.textContent = origSubmit;
-							renderSuggestions( d.suggestions );
+							renderSuggestions( d.suggestions, d.suggestionLabels );
 						}
 					} )
 					.catch( function () {} );

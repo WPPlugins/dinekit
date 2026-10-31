@@ -116,15 +116,32 @@ function render( $token, $group = '' ) {
 					</label>
 				</div>
 
-				<?php foreach ( $courses as $course ) : ?>
-					<fieldset class="dinekit-event__course" data-section="<?php echo esc_attr( (string) $course['id'] ); ?>">
-						<legend><?php echo esc_html( $course['name'] ); ?></legend>
+				<?php
+				$optional = \DineKit\Events\optional_courses( $event->ID );
+				foreach ( $courses as $course ) :
+					$is_optional = in_array( (int) $course['id'], $optional, true );
+					?>
+					<fieldset class="dinekit-event__course" data-section="<?php echo esc_attr( (string) $course['id'] ); ?>"<?php echo $is_optional ? ' data-optional="1"' : ''; ?>>
+						<legend>
+							<?php
+							echo esc_html( $course['name'] );
+							if ( $is_optional ) {
+								echo ' <span class="dinekit-event__optional">' . esc_html__( '(optional)', 'dinekit' ) . '</span>';
+							}
+							?>
+						</legend>
 						<?php foreach ( $course['items'] as $item ) : ?>
 							<label class="dinekit-event__opt">
-								<input type="radio" name="course_<?php echo esc_attr( (string) $course['id'] ); ?>" value="<?php echo esc_attr( (string) $item['id'] ); ?>" required>
+								<input type="radio" name="course_<?php echo esc_attr( (string) $course['id'] ); ?>" value="<?php echo esc_attr( (string) $item['id'] ); ?>"<?php echo $is_optional ? '' : ' required'; ?>>
 								<span><?php echo esc_html( $item['title'] ); ?></span>
 							</label>
 						<?php endforeach; ?>
+						<?php if ( $is_optional ) : ?>
+							<label class="dinekit-event__opt">
+								<input type="radio" name="course_<?php echo esc_attr( (string) $course['id'] ); ?>" value="0">
+								<span><?php esc_html_e( 'No thanks', 'dinekit' ); ?></span>
+							</label>
+						<?php endif; ?>
 					</fieldset>
 				<?php endforeach; ?>
 

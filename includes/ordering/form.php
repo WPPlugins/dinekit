@@ -67,6 +67,9 @@ function render( $menu_id = 0, $heading = '' ) {
 			'prepMins'       => (int) $settings['prep_mins'],
 			'preorderDays'   => $table_id ? 0 : (int) $settings['preorder_days'],
 			'todayIso'       => wp_date( 'Y-m-d' ),
+			// Slot VALUES stay H:i; labels follow the site's Time format (a US
+			// site shows "7:30 pm", not "19:30").
+			'timeFormat'     => (string) get_option( 'time_format' ),
 			'minOrder'       => (float) $settings['min_order'],
 			'publishableKey' => $pay_live ? \DineKit\Integrations\active_publishable() : '',
 			'payNow'         => $pay_live,
@@ -123,6 +126,8 @@ function render( $menu_id = 0, $heading = '' ) {
 				'back'          => __( 'Back to menu', 'dinekit' ),
 				'needContact'   => __( 'Please enter your name and an email or phone.', 'dinekit' ),
 				'placed'        => __( 'Order placed!', 'dinekit' ),
+				'received'      => __( 'Order received!', 'dinekit' ),
+				'receivedMsg'   => __( 'The restaurant is checking your order now — we’ll email you as soon as it’s accepted.', 'dinekit' ),
 				'orderNumber'   => __( 'Your order number is', 'dinekit' ),
 				'collectMsg'    => __( 'We’ll have it ready for collection.', 'dinekit' ),
 				'genericError'  => __( 'Sorry, something went wrong. Please try again.', 'dinekit' ),
@@ -136,6 +141,8 @@ function render( $menu_id = 0, $heading = '' ) {
 				'payError'      => __( 'Payment could not be completed. Please try again.', 'dinekit' ),
 				'paid'          => __( 'Payment received — thank you!', 'dinekit' ),
 				'held'          => __( 'Card authorised — we’ll confirm your order shortly, then take payment.', 'dinekit' ),
+				'payLoadError'  => __( 'The card form could not load, so we can’t take payment online right now. Your order has not been charged — please contact the restaurant.', 'dinekit' ),
+				'charges'       => __( 'Charges', 'dinekit' ),
 			),
 		),
 		JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP

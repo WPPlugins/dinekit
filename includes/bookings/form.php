@@ -78,6 +78,7 @@ function render( $atts = array() ) {
 					'payButton'     => __( 'Pay deposit', 'dinekit' ),
 					'paying'        => __( 'Processing…', 'dinekit' ),
 					'payError'      => __( 'Payment could not be completed. Please try again.', 'dinekit' ),
+					'payLoadError'  => __( 'The card form could not load, so we can’t take the deposit online right now. Your card has not been charged — please contact the restaurant.', 'dinekit' ),
 					'depositPaid'   => __( 'Deposit paid — your table is confirmed!', 'dinekit' ),
 				),
 			)

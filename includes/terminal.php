@@ -222,25 +222,29 @@ function rest_charge( $request ) {
 	foreach ( (array) json_decode( (string) get_post_meta( $order_id, 'dinekit_order_tenders', true ), true ) as $t ) {
 		$paid += (float) $t['amount'];
 	}
-	$req   = (float) $request->get_param( 'amount' );
-	$amt   = $req > 0 ? min( $req, $grand - $paid ) : ( $grand - $paid );
-	$pence = (int) round( $amt * 100 );
-	if ( $pence < 1 ) {
+	$req = (float) $request->get_param( 'amount' );
+	$amt = $req > 0 ? min( $req, $grand - $paid ) : ( $grand - $paid );
+	if ( $amt <= 0 ) {
 		return new \WP_Error( 'dinekit_term_amount', __( 'Nothing left to pay.', 'dinekit' ), array( 'status' => 400 ) );
 	}
 
-	$intent = \DineKit\Payments\stripe_post(
-		'payment_intents',
+	$params = \DineKit\Payments\intent_params(
+		$amt,
 		array(
-			'amount'                 => $pence,
-			'currency'               => 'gbp',
 			'payment_method_types[]' => 'card_present',
 			'capture_method'         => 'automatic',
 			'metadata[order_id]'     => (string) $order_id,
 			'metadata[pos_pay]'      => '1',
 			'metadata[site]'         => home_url(),
-		)
+		),
+		'terminal',
+		$order_id
 	);
+	if ( is_wp_error( $params ) ) {
+		return $params;
+	}
+	$pence  = (int) $params['amount'];
+	$intent = \DineKit\Payments\stripe_post( 'payment_intents', $params );
 	if ( is_wp_error( $intent ) ) {
 		return $intent;
 	}

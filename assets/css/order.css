@@ -604,6 +604,20 @@
 	transform: scale(0.97);
 }
 
+/* What the customer is paying for, above the card form. */
+.dinekit-order__pay-summary {
+	margin: 14px 0 4px;
+	padding: 4px 0 0;
+	border-top: 1px solid var(--dko-border);
+}
+.dinekit-order__pay-summary .dinekit-order__cart-line {
+	padding: 10px 0;
+}
+/* Stripe's own error text can carry a long unbroken key or id. */
+.dinekit-order__pay .dinekit-order__result {
+	overflow-wrap: anywhere;
+}
+
 /* Stripe.js loading skeleton (shimmer). */
 .dinekit-order__pay-skel {
 	margin: 18px 0;

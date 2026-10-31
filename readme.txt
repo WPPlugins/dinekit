@@ -2,9 +2,9 @@
 Contributors: weblevelup
 Tags: restaurant menu, online ordering, restaurant reservations, qr menu, allergen
 Requires at least: 6.0
-Tested up to: 7.0
+Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.2.19
+Stable tag: 1.2.20
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -71,7 +71,7 @@ DineKit turns WordPress into a complete, commission-free restaurant platform —
 
 No WooCommerce required and no page builder needed. The menu, allergens and QR codes work with no external accounts; card payments use your own Stripe account (see External Services below). Works with any theme, on any host.
 
-Built by [Web Level Up](https://weblevelup.co.uk/), a UK web agency that builds commercial WordPress software.
+Built by Web Level Up, a UK web agency that builds commercial WordPress software. Guides and docs: [dinekit.co.uk](https://dinekit.co.uk/).
 
 == Frequently Asked Questions ==
 
@@ -133,11 +133,9 @@ When you deactivate DineKit, an optional questionnaire asks why, so a free plugi
 
 == Development ==
 
-DineKit is open source (GPLv2+). The complete human-readable source — including the React admin application and the build tooling used to generate the bundled `dist/main.js` — is publicly available and maintained at:
+DineKit is open source (GPLv2+). The complete human-readable source of the React admin application ships inside this plugin, in the `src/` folder, together with the build tooling used to generate the bundled `dist/main.js` (`package.json`, `package-lock.json`, `vite.config.js`).
 
-https://github.com/nikutx/dinekit
-
-To build the admin app from source: `npm install` then `npm run build` (Vite). See the repository README for the full development setup.
+To build the admin app from source: `npm install` then `npm run build` (Vite).
 
 == Screenshots ==
 
@@ -157,6 +155,11 @@ To build the admin app from source: `npm install` then `npm run build` (Vite). S
 14. The till knows the guest — open a table and see who's sitting there: VIP flag, allergies, the booking's note and their standing service note, right above the order pad.
 
 == Changelog ==
+
+= 1.2.20 =
+* Improved: a round of updates based on feedback from restaurants using DineKit, making everyday tasks smoother and more reliable.
+* Fix: various bug fixes.
+* Compatibility: tested with WordPress 7.1.
 
 = 1.2.19 =
 * Fix: restyling no longer wipes your settings — changing anything in the Design Studio could silently reset your currency to £ and blank your restaurant address. Saving one setting now leaves every other setting exactly as it was. (Reported by a live venue — thank you, John.)

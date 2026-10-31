@@ -27,9 +27,19 @@ const OPTION = 'dinekit_email';
 function template_defaults() {
 	return array(
 		'order_confirmation'   => array(
-			'label'   => __( 'Order — confirmation', 'dinekit' ),
+			'label'   => __( 'Order — confirmation (auto-accepted)', 'dinekit' ),
 			'subject' => __( 'Order #{number} confirmed — {site}', 'dinekit' ),
 			'intro'   => __( 'Thanks {name} — we’ve got your order and we’ll have it ready for collection.', 'dinekit' ),
+		),
+		'order_received'       => array(
+			'label'   => __( 'Order — received, awaiting acceptance', 'dinekit' ),
+			'subject' => __( 'Order #{number} received — {site}', 'dinekit' ),
+			'intro'   => __( 'Thanks {name} — we’ve received your order and the restaurant is checking it now. We’ll email you the moment it’s accepted.', 'dinekit' ),
+		),
+		'order_accepted'       => array(
+			'label'   => __( 'Order — accepted', 'dinekit' ),
+			'subject' => __( 'Order #{number} accepted — {site}', 'dinekit' ),
+			'intro'   => __( 'Good news {name} — the restaurant has accepted your order and it’s being prepared.', 'dinekit' ),
 		),
 		'order_cancelled'      => array(
 			'label'   => __( 'Order — cancelled', 'dinekit' ),
@@ -226,12 +236,13 @@ function shell( $inner, $intro = '' ) {
  * @return array{subject:string,html:string}
  */
 function preview( $key ) {
+	require_once DINEKIT_DIR . 'includes/hours.php';
 	$vars = array(
 		'name'   => __( 'Alex Taylor', 'dinekit' ),
 		'number' => '1042',
 		'site'   => (string) get_bloginfo( 'name' ),
 		'date'   => date_i18n( (string) get_option( 'date_format', 'j M Y' ) ),
-		'time'   => '19:30',
+		'time'   => \DineKit\Hours\format_time( '19:30' ),
 	);
 	$t    = template( $key, $vars );
 	if ( 0 === strpos( $key, 'order' ) ) {

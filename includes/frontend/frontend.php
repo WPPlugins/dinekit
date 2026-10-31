@@ -180,10 +180,34 @@ function render_block( $attributes ) {
 }
 
 /**
+ * Turn a shortcode's menu="" value into a dinekit_menu term id.
+ *
+ * Accepts the id (as the Design view copies it), the slug or the menu's
+ * name, so menu="Lunch" works for people writing shortcodes by hand.
+ *
+ * @param mixed $value Raw attribute value.
+ * @return int Term id, 0 for "all menus", -1 when a name matched nothing.
+ */
+function resolve_menu_attr( $value ) {
+	$value = trim( (string) $value );
+	if ( '' === $value || '0' === $value ) {
+		return 0;
+	}
+	if ( ctype_digit( $value ) ) {
+		return (int) $value;
+	}
+	$term = get_term_by( 'slug', sanitize_title( $value ), 'dinekit_menu' );
+	if ( ! $term ) {
+		$term = get_term_by( 'name', $value, 'dinekit_menu' );
+	}
+	return $term ? (int) $term->term_id : -1;
+}
+
+/**
  * [dinekit_menu] shortcode handler.
  *
- * Attributes: menu, sections (comma ids), layout, images, allergens, dietary,
- * matrix (yes/no).
+ * Attributes: menu (id, slug or name), sections (comma ids), layout, images,
+ * allergens, dietary, matrix (yes/no).
  *
  * @param array<string,string>|string $atts Shortcode attributes.
  * @return string
@@ -214,15 +238,33 @@ function shortcode( $atts ) {
 		return in_array( strtolower( (string) $value ), array( 'yes', 'true', '1', 'on' ), true );
 	};
 
+	$menu_id     = resolve_menu_attr( $atts['menu'] );
 	$sections    = array_filter( array_map( 'intval', explode( ',', (string) $atts['sections'] ) ) );
 	$show_filter = $truthy( $atts['filter'] );
 	if ( $show_filter ) {
 		wp_enqueue_script( 'dinekit-filter' );
 	}
 
-	return Render\menu(
+	// A menu name we can't match used to fall back to "all menus" with no
+	// hint why. Visitors still get that (no blank page on a live site), but
+	// whoever can edit the page is told what to fix.
+	$notice = '';
+	if ( -1 === $menu_id ) {
+		$menu_id = 0;
+		if ( current_user_can( 'edit_posts' ) ) {
+			$notice = '<p class="dinekit-shortcode-notice" style="padding:8px 12px;border-left:4px solid #d63638;background:#fcf0f1;">'
+				. sprintf(
+					/* translators: %s: the menu value typed into the shortcode. */
+					esc_html__( 'DineKit: there is no menu called "%s", so all menus are shown. Check the spelling, or copy the shortcode from DineKit > Design & Preview. (Only people who can edit this page see this note.)', 'dinekit' ),
+					esc_html( (string) $atts['menu'] )
+				)
+				. '</p>';
+		}
+	}
+
+	return $notice . Render\menu(
 		array(
-			'menu'             => (int) $atts['menu'],
+			'menu'             => $menu_id,
 			'sections'         => $sections,
 			'layout'           => (string) $atts['layout'],
 			'columns'          => (int) $atts['columns'],

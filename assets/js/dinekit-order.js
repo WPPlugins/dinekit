@@ -491,6 +491,32 @@
 			upd();
 		}
 
+		// Show an H:i slot the way the site's Time format says (PHP date tokens
+		// g G h H i a A; anything else is literal). The value sent stays H:i.
+		function timeLabel( hm ) {
+			var f = cfg.timeFormat || '';
+			if ( ! f || ! /^\d{2}:\d{2}$/.test( hm ) ) {
+				return hm;
+			}
+			var h = parseInt( hm.slice( 0, 2 ), 10 );
+			var m = hm.slice( 3, 5 );
+			var h12 = h % 12 || 12;
+			var out = '';
+			for ( var i = 0; i < f.length; i++ ) {
+				var c = f.charAt( i );
+				if ( c === '\\' ) { i++; out += f.charAt( i ); continue; }
+				if ( c === 'g' ) { out += h12; }
+				else if ( c === 'G' ) { out += h; }
+				else if ( c === 'h' ) { out += ( h12 < 10 ? '0' : '' ) + h12; }
+				else if ( c === 'H' ) { out += hm.slice( 0, 2 ); }
+				else if ( c === 'i' ) { out += m; }
+				else if ( c === 'a' ) { out += h < 12 ? 'am' : 'pm'; }
+				else if ( c === 'A' ) { out += h < 12 ? 'AM' : 'PM'; }
+				else { out += c; }
+			}
+			return out;
+		}
+
 		function buildSlots() {
 			var now = new Date();
 			var start = now.getHours() * 60 + now.getMinutes() + ( cfg.prepMins || 0 );
@@ -715,11 +741,19 @@
 				l.appendChild( i );
 				return l;
 			}
-			form.appendChild( field( 'name', t.name || 'Name' ) );
-			var row = el( 'div', 'dinekit-order__form-row' );
-			row.appendChild( field( 'email', t.email || 'Email', 'email' ) );
-			row.appendChild( field( 'phone', t.phone || 'Phone', 'tel' ) );
-			form.appendChild( row );
+			// Add-to-tab (table QR without pay-at-table): the round goes straight to
+			// the kitchen with no contact details and no scheduling, so the fields
+			// that flow would ignore are not shown at all. Showing a guest a field
+			// that is silently discarded is worse than not offering it.
+			var tableTab = cfg.tableMode && ! cfg.tablePay;
+
+			if ( ! tableTab ) {
+				form.appendChild( field( 'name', t.name || 'Name' ) );
+				var row = el( 'div', 'dinekit-order__form-row' );
+				row.appendChild( field( 'email', t.email || 'Email', 'email' ) );
+				row.appendChild( field( 'phone', t.phone || 'Phone', 'tel' ) );
+				form.appendChild( row );
+			}
 
 			if ( deliver ) {
 				form.appendChild( field( 'address', t.address || 'Delivery address', 'textarea' ) );
@@ -742,62 +776,66 @@
 				form.appendChild( dayL );
 			}
 
-			var whenL = el( 'label', 'dinekit-order__field' );
-			whenL.appendChild( el( 'span', null, t.collection || 'Collection' ) );
-			var whenSel = document.createElement( 'select' );
-			whenSel.name = 'when';
-			function fillTimesToday() {
-				whenSel.innerHTML = '';
-				var o0 = document.createElement( 'option' );
-				o0.value = 'asap';
-				o0.textContent = t.asap || 'As soon as possible';
-				whenSel.appendChild( o0 );
-				buildSlots().forEach( function ( hm ) {
-					var o = document.createElement( 'option' );
-					o.value = hm;
-					o.textContent = hm;
-					whenSel.appendChild( o );
-				} );
-				markFullSlots( whenSel );
-			}
-			// A future day: ask the server for that day's open periods (and slot
-			// capacity) and offer only real trading times — no ASAP.
-			function fillTimesForDay( iso ) {
-				whenSel.innerHTML = '';
-				fetch( cfg.restUrl + 'checkout-slots?date=' + encodeURIComponent( iso ), { credentials: 'same-origin' } )
-					.then( function ( r ) { return r.ok ? r.json() : null; } )
-					.then( function ( d ) {
-						var slots = buildSlotsForPeriods( d && d.periods );
-						if ( ! slots.length ) {
-							var oc = document.createElement( 'option' );
-							oc.value = '';
-							oc.textContent = t.closedDay || 'We’re closed that day';
-							oc.disabled = true;
-							oc.selected = true;
-							whenSel.appendChild( oc );
-							return;
-						}
-						slots.forEach( function ( hm ) {
-							var o = document.createElement( 'option' );
-							o.value = hm;
-							o.textContent = hm;
-							whenSel.appendChild( o );
-						} );
-						markFullSlots( whenSel, iso );
+			if ( ! tableTab ) {
+				// Dine-in rounds fire the moment they are sent, so a "Collection"
+				// time would be a promise the table flow cannot keep.
+				var whenL = el( 'label', 'dinekit-order__field' );
+				whenL.appendChild( el( 'span', null, t.collection || 'Collection' ) );
+				var whenSel = document.createElement( 'select' );
+				whenSel.name = 'when';
+				function fillTimesToday() {
+					whenSel.innerHTML = '';
+					var o0 = document.createElement( 'option' );
+					o0.value = 'asap';
+					o0.textContent = t.asap || 'As soon as possible';
+					whenSel.appendChild( o0 );
+					buildSlots().forEach( function ( hm ) {
+						var o = document.createElement( 'option' );
+						o.value = hm;
+						o.textContent = timeLabel( hm );
+						whenSel.appendChild( o );
 					} );
+					markFullSlots( whenSel );
+				}
+				// A future day: ask the server for that day's open periods (and slot
+				// capacity) and offer only real trading times — no ASAP.
+				function fillTimesForDay( iso ) {
+					whenSel.innerHTML = '';
+					fetch( cfg.restUrl + 'checkout-slots?date=' + encodeURIComponent( iso ), { credentials: 'same-origin' } )
+						.then( function ( r ) { return r.ok ? r.json() : null; } )
+						.then( function ( d ) {
+							var slots = buildSlotsForPeriods( d && d.periods );
+							if ( ! slots.length ) {
+								var oc = document.createElement( 'option' );
+								oc.value = '';
+								oc.textContent = t.closedDay || 'We’re closed that day';
+								oc.disabled = true;
+								oc.selected = true;
+								whenSel.appendChild( oc );
+								return;
+							}
+							slots.forEach( function ( hm ) {
+								var o = document.createElement( 'option' );
+								o.value = hm;
+								o.textContent = timeLabel( hm );
+								whenSel.appendChild( o );
+							} );
+							markFullSlots( whenSel, iso );
+						} );
+				}
+				fillTimesToday();
+				if ( daySel ) {
+					daySel.addEventListener( 'change', function () {
+						if ( daySel.value ) {
+							fillTimesForDay( daySel.value );
+						} else {
+							fillTimesToday();
+						}
+					} );
+				}
+				whenL.appendChild( whenSel );
+				form.appendChild( whenL );
 			}
-			fillTimesToday();
-			if ( daySel ) {
-				daySel.addEventListener( 'change', function () {
-					if ( daySel.value ) {
-						fillTimesForDay( daySel.value );
-					} else {
-						fillTimesToday();
-					}
-				} );
-			}
-			whenL.appendChild( whenSel );
-			form.appendChild( whenL );
 
 			form.appendChild( field( 'notes', t.notes || 'Notes', 'textarea' ) );
 
@@ -809,7 +847,6 @@
 			hp.appendChild( hpi );
 			form.appendChild( hp );
 
-			var tableTab = cfg.tableMode && ! cfg.tablePay; // add-to-tab: no pay, no contact
 			var placeLabel = tableTab ? ( t.sendToKitchen || 'Send to kitchen' ) : ( t.placeOrder || 'Place order' );
 			var submit = el( 'button', 'dinekit-order__place', placeLabel + ' · ' + money( orderTotal ) );
 			submit.type = 'submit';
@@ -835,7 +872,9 @@
 					fetch( cfg.restUrl + 'table-order/' + encodeURIComponent( cfg.tableToken ), {
 						method: 'POST',
 						headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': cfg.nonce },
-						body: JSON.stringify( { items: orderItems() } ),
+						// The note travels with the round: allergies and "no coriander"
+						// are the whole point of the field at a table.
+						body: JSON.stringify( { items: orderItems(), notes: form.notes ? form.notes.value : '' } ),
 					} )
 						.then( function ( r ) { return r.json().then( function ( d ) { return { ok: r.ok, d: d }; } ); } )
 						.then( function ( res ) {
@@ -911,9 +950,40 @@
 
 		// Native Stripe payment step for an order. Fulfilment is webhook-driven
 		// server-side; this collects the card and confirms, then shows the receipt.
+		// What the customer is about to pay for — read-only lines from the basket
+		// plus the server's grand total (which may include a delivery fee).
+		function renderPaySummary() {
+			var sum = el( 'div', 'dinekit-order__pay-summary' );
+			state.lines.forEach( function ( line ) {
+				var row = el( 'div', 'dinekit-order__cart-line' );
+				var left = el( 'div', 'dinekit-order__cart-left' );
+				left.appendChild( el( 'div', 'dinekit-order__cart-name', line.qty + ' × ' + ( ( findItem( line.itemId ) || {} ).title || '' ) ) );
+				var ol = optsLabel( line );
+				if ( ol ) {
+					left.appendChild( el( 'div', 'dinekit-order__cart-opts', ol ) );
+				}
+				row.appendChild( left );
+				row.appendChild( el( 'div', 'dinekit-order__cart-price', money( lineTotal( line ) ) ) );
+				sum.appendChild( row );
+			} );
+			var grand = parseFloat( state.done && state.done.total );
+			if ( ! isNaN( grand ) && Math.abs( grand - subtotal() ) >= 0.005 ) {
+				var extra = el( 'div', 'dinekit-order__cart-line' );
+				extra.appendChild( el( 'div', 'dinekit-order__cart-name', state.fulfilment === 'delivery' ? ( t.deliveryFee || 'Delivery' ) : ( t.charges || 'Charges' ) ) );
+				extra.appendChild( el( 'div', 'dinekit-order__cart-price', money( grand - subtotal() ) ) );
+				sum.appendChild( extra );
+			}
+			var tot = el( 'div', 'dinekit-order__subtotal' );
+			tot.appendChild( el( 'span', null, t.total || 'Total' ) );
+			tot.appendChild( el( 'strong', null, money( isNaN( grand ) ? subtotal() : grand ) ) );
+			sum.appendChild( tot );
+			return sum;
+		}
+
 		function renderPay() {
 			var box = el( 'div', 'dinekit-order__pay' );
 			box.appendChild( el( 'div', 'dinekit-order__done-title', t.payTitle || 'Pay for your order' ) );
+			box.appendChild( renderPaySummary() );
 			// Shimmer placeholder while the PaymentIntent is fetched + Stripe.js mounts.
 			var skel = el( 'div', 'dinekit-order__pay-skel' );
 			skel.setAttribute( 'aria-hidden', 'true' );
@@ -948,11 +1018,34 @@
 						return;
 					}
 					if ( res.d.amount ) {
-						btn.textContent = ( t.payNow || 'Pay now' ) + ' · ' + money( res.d.amount / 100 );
+						btn.textContent = ( t.payNow || 'Pay now' ) + ' · ' + money( typeof res.d.displayAmount === 'number' ? res.d.displayAmount : res.d.amount / 100 );
 					}
 					var elements = stripe.elements( { clientSecret: res.d.clientSecret } );
 					var paymentEl = elements.create( 'payment' );
-					paymentEl.on( 'ready', removeSkel );
+					// Never leave the customer on a spinner: the card form either
+					// reports ready, reports a load error, or we give up and say so.
+					var loaded = false;
+					var failLoad = function ( msg ) {
+						if ( loaded ) {
+							return;
+						}
+						loaded = true;
+						removeSkel();
+						host.style.display = 'none';
+						btn.style.display = 'none';
+						err.textContent = msg || t.payLoadError || '';
+						err.classList.add( 'is-no' );
+					};
+					var loadTimer = window.setTimeout( function () { failLoad(); }, 20000 );
+					paymentEl.on( 'ready', function () {
+						loaded = true;
+						window.clearTimeout( loadTimer );
+						removeSkel();
+					} );
+					paymentEl.on( 'loaderror', function ( ev ) {
+						window.clearTimeout( loadTimer );
+						failLoad( ev && ev.error && ev.error.message ? ( ( t.payLoadError || '' ) + ' ' + ev.error.message ).trim() : '' );
+					} );
 					paymentEl.mount( host );
 					btn.disabled = false;
 					btn.addEventListener( 'click', function () {
@@ -1020,9 +1113,13 @@
 				app.appendChild( box );
 				return;
 			}
-			box.appendChild( el( 'div', 'dinekit-order__done-title', state.held ? ( t.held || t.placed ) : state.paid ? ( t.paid || t.placed || 'Payment received' ) : ( t.placed || 'Order placed!' ) ) );
+			// A held order (restaurant accepts by hand) has been received, not
+			// confirmed — say so, rather than promising food that may be rejected.
+			var heldUnpaid = ! state.paid && state.done && state.done.held;
+			var title = state.held ? ( t.held || t.placed ) : state.paid ? ( t.paid || t.placed || 'Payment received' ) : heldUnpaid ? ( t.received || 'Order received!' ) : ( t.placed || 'Order placed!' );
+			box.appendChild( el( 'div', 'dinekit-order__done-title', title ) );
 			box.appendChild( el( 'div', 'dinekit-order__done-num', ( t.orderNumber || 'Your order number is' ) + ' #' + ( state.done && state.done.number ) ) );
-			box.appendChild( el( 'p', null, t.collectMsg || '' ) );
+			box.appendChild( el( 'p', null, ( state.held || heldUnpaid ) ? ( t.receivedMsg || '' ) : ( t.collectMsg || '' ) ) );
 			app.appendChild( box );
 		}
 

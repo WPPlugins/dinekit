@@ -157,24 +157,27 @@ function rest_intent( $request ) {
 	if ( ! $id ) {
 		return new \WP_Error( 'dinekit_pay_404', __( 'This payment link is not valid.', 'dinekit' ), array( 'status' => 404 ) );
 	}
-	$st    = status_payload( $id );
-	$req   = (float) $request->get_param( 'amount' );
-	$amt   = $req > 0 ? min( $req, (float) $st['balance'] ) : (float) $st['balance'];
-	$pence = (int) round( $amt * 100 );
-	if ( $pence < 1 ) {
+	$st  = status_payload( $id );
+	$req = (float) $request->get_param( 'amount' );
+	$amt = $req > 0 ? min( $req, (float) $st['balance'] ) : (float) $st['balance'];
+	if ( $amt <= 0 ) {
 		return new \WP_Error( 'dinekit_pay_settled', __( 'This bill is already paid.', 'dinekit' ), array( 'status' => 400 ) );
 	}
-	$intent = \DineKit\Payments\stripe_post(
-		'payment_intents',
+	$params = \DineKit\Payments\intent_params(
+		$amt,
 		array(
-			'amount'                             => $pence,
-			'currency'                           => 'gbp',
 			'automatic_payment_methods[enabled]' => 'true',
 			'metadata[order_id]'                 => (string) $id,
 			'metadata[pos_pay]'                  => '1',
 			'metadata[site]'                     => home_url(),
-		)
+		),
+		'table',
+		$id
 	);
+	if ( is_wp_error( $params ) ) {
+		return $params;
+	}
+	$intent = \DineKit\Payments\stripe_post( 'payment_intents', $params );
 	if ( is_wp_error( $intent ) ) {
 		return $intent;
 	}
@@ -182,7 +185,9 @@ function rest_intent( $request ) {
 		array(
 			'clientSecret'   => (string) ( $intent['client_secret'] ?? '' ),
 			'publishableKey' => \DineKit\Integrations\active_publishable(),
-			'amount'         => $pence,
+			'amount'         => (int) $params['amount'],
+			'currency'       => (string) $params['currency'],
+			'displayAmount'  => \DineKit\Payments\display_amount( (int) $params['amount'], (string) $params['currency'] ),
 		)
 	);
 }

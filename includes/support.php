@@ -122,7 +122,7 @@ function mark_seen() {
  */
 function can_use() {
 	require_once DINEKIT_DIR . 'includes/access.php';
-	return \DineKit\Access\can( 'access' );
+	return \DineKit\Access\can_access();
 }
 
 /**

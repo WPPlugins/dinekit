@@ -172,7 +172,9 @@ function serve_app() {
 		exit;
 	}
 	require_once DINEKIT_DIR . 'includes/access.php';
-	if ( ! \DineKit\Access\can( 'access' ) ) {
+	require_once DINEKIT_DIR . 'includes/settings.php';
+	$venue = \DineKit\Settings\get();
+	if ( ! \DineKit\Access\can_access() ) {
 		wp_die( esc_html__( 'You do not have access to the DineKit app.', 'dinekit' ), '', array( 'response' => 403 ) );
 	}
 
@@ -183,16 +185,19 @@ function serve_app() {
 	}
 
 	$config = array(
-		'restUrl'    => esc_url_raw( rest_url( 'dinekit/v1/' ) ),
-		'restRoot'   => esc_url_raw( rest_url() ),
-		'nonce'      => wp_create_nonce( 'wp_rest' ),
-		'adminUrl'   => esc_url_raw( admin_url() ),
-		'pluginUrl'  => esc_url_raw( DINEKIT_URL ),
-		'version'    => DINEKIT_VERSION,
-		'canManage'  => current_user_can( 'manage_categories' ),
-		'stripeMode' => $stripe_mode,
-		'standalone' => true,
-		'caps'       => \DineKit\Access\caps_for_spa(),
+		'restUrl'          => esc_url_raw( rest_url( 'dinekit/v1/' ) ),
+		'restRoot'         => esc_url_raw( rest_url() ),
+		'nonce'            => wp_create_nonce( 'wp_rest' ),
+		'adminUrl'         => esc_url_raw( admin_url() ),
+		'pluginUrl'        => esc_url_raw( DINEKIT_URL ),
+		'version'          => DINEKIT_VERSION,
+		'canManage'        => current_user_can( 'manage_categories' ),
+		'stripeMode'       => $stripe_mode,
+		'standalone'       => true,
+		'caps'             => \DineKit\Access\caps_for_spa(),
+		'currency'         => (string) $venue['currency'],
+		'currencyPosition' => (string) $venue['currencyPosition'],
+		'country'          => (string) $venue['country'],
 	);
 
 	$font    = esc_url( DINEKIT_URL . 'assets/fonts/inter-var.woff2' );

@@ -39,17 +39,22 @@
 			}
 
 			var selections = {};
+			var missing = false;
 			var courses = form.querySelectorAll( '.dinekit-event__course' );
 			Array.prototype.forEach.call( courses, function ( fs ) {
 				var section = fs.getAttribute( 'data-section' );
 				var picked = fs.querySelector( 'input[type=radio]:checked' );
-				if ( section && picked ) {
-					selections[ section ] = parseInt( picked.value, 10 );
+				var dish = picked ? parseInt( picked.value, 10 ) : 0;
+				if ( section && dish ) {
+					selections[ section ] = dish;
+				} else if ( ! fs.hasAttribute( 'data-optional' ) ) {
+					missing = true;
 				}
 			} );
 
-			// A dish must be chosen for every course (no dish is pre-selected).
-			if ( Object.keys( selections ).length < courses.length ) {
+			// A dish must be chosen for every course the restaurant has not
+			// marked optional (no dish is pre-selected).
+			if ( missing ) {
 				resultEl.textContent = t.needChoice || 'Please choose a dish for each course.';
 				resultEl.classList.add( 'is-no' );
 				return;

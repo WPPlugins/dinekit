@@ -100,6 +100,8 @@ function enqueue( $hook ) {
 	// The current user's effective DineKit permissions, so the SPA can hide nav
 	// it can't use (server-side checks still enforce everything).
 	require_once DINEKIT_DIR . 'includes/access.php';
+	require_once DINEKIT_DIR . 'includes/settings.php';
+	$venue = \DineKit\Settings\get();
 
 	// Config for the app (REST base + nonce + i18n locale).
 	wp_register_script( 'dinekit-config', false, array(), DINEKIT_VERSION, false );
@@ -108,15 +110,18 @@ function enqueue( $hook ) {
 		'dinekit-config',
 		'window.DINEKIT = ' . wp_json_encode(
 			array(
-				'restUrl'    => esc_url_raw( rest_url( 'dinekit/v1/' ) ),
-				'restRoot'   => esc_url_raw( rest_url() ),
-				'nonce'      => wp_create_nonce( 'wp_rest' ),
-				'adminUrl'   => esc_url_raw( admin_url() ),
-				'pluginUrl'  => esc_url_raw( DINEKIT_URL ),
-				'version'    => DINEKIT_VERSION,
-				'canManage'  => current_user_can( 'manage_categories' ),
-				'stripeMode' => $stripe_mode,
-				'caps'       => \DineKit\Access\caps_for_spa(),
+				'restUrl'          => esc_url_raw( rest_url( 'dinekit/v1/' ) ),
+				'restRoot'         => esc_url_raw( rest_url() ),
+				'nonce'            => wp_create_nonce( 'wp_rest' ),
+				'adminUrl'         => esc_url_raw( admin_url() ),
+				'pluginUrl'        => esc_url_raw( DINEKIT_URL ),
+				'version'          => DINEKIT_VERSION,
+				'canManage'        => current_user_can( 'manage_categories' ),
+				'stripeMode'       => $stripe_mode,
+				'caps'             => \DineKit\Access\caps_for_spa(),
+				'currency'         => (string) $venue['currency'],
+				'currencyPosition' => (string) $venue['currencyPosition'],
+				'country'          => (string) $venue['country'],
 			)
 		) . ';',
 		'before'

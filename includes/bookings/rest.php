@@ -1946,10 +1946,25 @@ function public_slots( $request ) {
 	$slots = Availability\slots_for( $date );
 	return rest_ensure_response(
 		array(
-			'slots'  => $slots,
-			'closed' => empty( $slots ),
+			'slots'      => $slots,
+			// What the diner sees for each slot, in the site's Time format
+			// ("7:30 PM" on a US site). Values stay H:i — that's the API.
+			'slotLabels' => time_labels( $slots ),
+			'closed'     => empty( $slots ),
 		)
 	);
+}
+
+/**
+ * Display labels for a list of H:i times, following Settings → General → Time
+ * format. Parallel to the input so the client can pair value + label by index.
+ *
+ * @param string[] $times H:i times.
+ * @return string[]
+ */
+function time_labels( $times ) {
+	require_once DINEKIT_DIR . 'includes/hours.php';
+	return array_values( array_map( '\DineKit\Hours\format_time', (array) $times ) );
 }
 
 /**
@@ -1986,11 +2001,12 @@ function public_check( $request ) {
 
 	return rest_ensure_response(
 		array(
-			'available'   => $available,
-			'deposit'     => \DineKit\Bookings\Settings\needs_deposit( $party ),
+			'available'        => $available,
+			'deposit'          => \DineKit\Bookings\Settings\needs_deposit( $party ),
 			// Full, but the guest can still be penciled in on the waitlist.
-			'waitlist'    => ! $available && ! empty( $cfg['allow_waitlist'] ),
-			'suggestions' => $suggestions,
+			'waitlist'         => ! $available && ! empty( $cfg['allow_waitlist'] ),
+			'suggestions'      => $suggestions,
+			'suggestionLabels' => time_labels( $suggestions ),
 		)
 	);
 }

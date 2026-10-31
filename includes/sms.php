@@ -429,6 +429,7 @@ function booking_confirmed( $booking_id ) {
 	}
 	$date = (string) get_post_meta( $booking_id, 'dinekit_date', true );
 	$time = (string) get_post_meta( $booking_id, 'dinekit_time', true );
+	require_once DINEKIT_DIR . 'includes/hours.php';
 	$body = render_template(
 		'tpl_confirm',
 		array(
@@ -436,7 +437,8 @@ function booking_confirmed( $booking_id ) {
 			'{name}'  => (string) get_post_meta( $booking_id, 'dinekit_name', true ),
 			'{party}' => (string) max( 1, (int) get_post_meta( $booking_id, 'dinekit_party', true ) ),
 			'{date}'  => date_i18n( 'D j M', strtotime( $date . ' 12:00:00' ) ),
-			'{time}'  => $time,
+			// Site Time format — "7:30 PM" on a US site, "19:30" on a UK one.
+			'{time}'  => \DineKit\Hours\format_time( $time ),
 		)
 	);
 	if ( true === send( $phone, $body, 'booking confirmation' ) ) {
@@ -500,6 +502,7 @@ function run_reminders() {
 		if ( ! $at_ts || $at_ts < $now_ts || $at_ts > $max_ts ) {
 			continue; // Not inside the reminder window yet (or already started).
 		}
+		require_once DINEKIT_DIR . 'includes/hours.php';
 		$body = render_template(
 			'tpl_remind',
 			array(
@@ -507,7 +510,7 @@ function run_reminders() {
 				'{name}'  => (string) get_post_meta( $bid, 'dinekit_name', true ),
 				'{party}' => (string) max( 1, (int) get_post_meta( $bid, 'dinekit_party', true ) ),
 				'{date}'  => date_i18n( 'D j M', strtotime( $date . ' 12:00:00' ) ),
-				'{time}'  => $time,
+				'{time}'  => \DineKit\Hours\format_time( $time ),
 			)
 		);
 		if ( true === send( $phone, $body, 'booking reminder' ) ) {
