@@ -372,7 +372,7 @@ function send_request( $booking_id ) {
 
 	$token = review_token( $booking_id );
 	$link  = add_query_arg( 'dkfb', $token, feedback_page_url() );
-	$site  = get_bloginfo( 'name' );
+	$site  = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
 
 	$html  = '<div style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;max-width:520px;margin:0 auto;color:#0f172a">';
 	$html .= '<h2 style="font-size:20px;margin:0 0 8px">' . esc_html( $site ) . '</h2>';
@@ -428,7 +428,7 @@ function public_feedback( $request ) {
 	$cfg = get();
 	return rest_ensure_response(
 		array(
-			'site'      => get_bloginfo( 'name' ),
+			'site'      => wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ),
 			'message'   => $cfg['message'],
 			'googleUrl' => $cfg['google_url'],
 			'tripUrl'   => $cfg['tripadvisor_url'],

@@ -1209,7 +1209,7 @@ function get_state() {
 			'items'                 => $items,
 			'archived'              => $archived_items,
 			'menuPage'              => $menu_page,
-			'siteName'              => get_bloginfo( 'name' ),
+			'siteName'              => wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ),
 			'businessType'          => \DineKit\Settings\get()['businessType'],
 			'onboarded'             => (bool) get_option( 'dinekit_onboarded' ),
 			'currency'              => isset( \DineKit\Settings\get()['currency'] ) ? \DineKit\Settings\get()['currency'] : '£',

@@ -141,7 +141,7 @@ function order_vars( $d ) {
 	return array(
 		'name'   => (string) $d['name'],
 		'number' => (string) $d['number'],
-		'site'   => (string) get_bloginfo( 'name' ),
+		'site'   => (string) wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ),
 	);
 }
 
@@ -231,7 +231,7 @@ function receipt( $id, $to ) {
 	require_once DINEKIT_DIR . 'includes/emails.php';
 	$d = order_data( $id );
 	/* translators: %s: site name. */
-	$subject = sprintf( __( 'Your receipt from %s', 'dinekit' ), get_bloginfo( 'name' ) );
+	$subject = sprintf( __( 'Your receipt from %s', 'dinekit' ), wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ) );
 	$ok      = \DineKit\Emails\send( $to, $subject, order_inner( $d ), __( 'Thanks for dining with us — here’s your receipt:', 'dinekit' ) );
 	Ordering\log_email( $id, $to, 'receipt', $ok );
 	return $ok;

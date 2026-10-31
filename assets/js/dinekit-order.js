@@ -756,6 +756,17 @@
 			}
 
 			if ( deliver ) {
+				// The venue's own estimate and area note, as promised in Orders settings.
+				var hint = [];
+				if ( cfg.deliveryMins > 0 ) {
+					hint.push( ( t.deliveryEta || 'Delivered in about {mins} min' ).replace( '{mins}', cfg.deliveryMins ) );
+				}
+				if ( cfg.deliveryArea ) {
+					hint.push( cfg.deliveryArea );
+				}
+				if ( hint.length ) {
+					form.appendChild( el( 'p', 'dinekit-order__delivery-hint', hint.join( ' · ' ) ) );
+				}
 				form.appendChild( field( 'address', t.address || 'Delivery address', 'textarea' ) );
 			}
 
@@ -780,7 +791,8 @@
 				// Dine-in rounds fire the moment they are sent, so a "Collection"
 				// time would be a promise the table flow cannot keep.
 				var whenL = el( 'label', 'dinekit-order__field' );
-				whenL.appendChild( el( 'span', null, t.collection || 'Collection' ) );
+				// Delivery orders get a delivery time, not a "Collection" one.
+				whenL.appendChild( el( 'span', null, deliver ? ( t.deliveryTime || 'Delivery time' ) : ( t.collection || 'Collection' ) ) );
 				var whenSel = document.createElement( 'select' );
 				whenSel.name = 'when';
 				function fillTimesToday() {

@@ -248,6 +248,22 @@
 	.dinekit-menu--cols-4 .dinekit-items {
 		grid-template-columns: minmax(0, 1fr);
 	}
+
+	/* Several sizes ("Regular £15.50  Large £17.00") cannot fit beside the dish
+	   name on a phone: let the prices wrap, keeping each label with its price. */
+	.dinekit-item__head {
+		flex-wrap: wrap;
+	}
+
+	.dinekit-item__prices {
+		white-space: normal;
+		min-width: 0;
+	}
+
+	.dinekit-price {
+		display: inline-block;
+		white-space: nowrap;
+	}
 }
 
 /*

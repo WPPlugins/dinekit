@@ -69,7 +69,7 @@ function get() {
 		'accent'    => '#4f46e5',
 		'logo'      => '',
 		'footer'    => '',
-		'from_name' => (string) get_bloginfo( 'name' ),
+		'from_name' => (string) wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ),
 		'reply_to'  => (string) get_option( 'admin_email' ),
 		'templates' => array(),
 	);
@@ -204,7 +204,7 @@ function headers() {
 function shell( $inner, $intro = '' ) {
 	$s      = get();
 	$accent = (string) $s['accent'];
-	$site   = get_bloginfo( 'name' );
+	$site   = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
 	$header = '';
 	if ( ! empty( $s['logo'] ) ) {
 		$header = '<img src="' . esc_url( $s['logo'] ) . '" alt="' . esc_attr( $site ) . '" style="max-height:48px;max-width:200px">';
@@ -240,7 +240,7 @@ function preview( $key ) {
 	$vars = array(
 		'name'   => __( 'Alex Taylor', 'dinekit' ),
 		'number' => '1042',
-		'site'   => (string) get_bloginfo( 'name' ),
+		'site'   => (string) wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ),
 		'date'   => date_i18n( (string) get_option( 'date_format', 'j M Y' ) ),
 		'time'   => \DineKit\Hours\format_time( '19:30' ),
 	);

@@ -321,7 +321,7 @@ export default function Wizard( { onDone } ) {
 					<Typography sx={ { color: tokens.muted, mb: 3, maxWidth: 460 } }>
 						We’ll switch on the right tools — and hide the ones you don’t need.
 					</Typography>
-					<Stack direction={ { xs: 'column', sm: 'row' } } spacing={ 1.5 } sx={ { width: '100%', maxWidth: 480 } }>
+					<Stack role="radiogroup" aria-label="How do you serve?" direction={ { xs: 'column', sm: 'row' } } spacing={ 1.5 } sx={ { width: '100%', maxWidth: 480 } }>
 						{ TYPES.map( ( t ) => {
 							const Icon = t.icon;
 							const on = type === t.key;
@@ -329,6 +329,15 @@ export default function Wizard( { onDone } ) {
 								<Box
 									key={ t.key }
 									onClick={ () => setType( t.key ) }
+									role="radio"
+									aria-checked={ on }
+									tabIndex={ 0 }
+									onKeyDown={ ( e ) => {
+										if ( 'Enter' === e.key || ' ' === e.key ) {
+											e.preventDefault();
+											setType( t.key );
+										}
+									} }
 									sx={ {
 										flex: 1,
 										p: 2.25,
@@ -339,6 +348,7 @@ export default function Wizard( { onDone } ) {
 										bgcolor: tokens.surface,
 										boxShadow: on ? `0 0 0 3px ${ tokens.accentSoft }` : 'none',
 										transition: 'all 0.15s ease',
+										'&:focus-visible': { outline: `2px solid ${ tokens.accent }`, outlineOffset: '2px' },
 										'&:hover': { borderColor: on ? tokens.accent : tokens.border2, boxShadow: on ? `0 0 0 3px ${ tokens.accentSoft }` : tokens.shadowMd, transform: 'translateY(-1px)' },
 									} }
 								>
@@ -393,13 +403,22 @@ export default function Wizard( { onDone } ) {
 					<Typography sx={ { color: tokens.muted, mb: 3, maxWidth: 460 } }>
 						Start from a sample you can edit, or a clean slate.
 					</Typography>
-					<Stack direction={ { xs: 'column', sm: 'row' } } spacing={ 1.5 } sx={ { width: '100%', maxWidth: 460 } }>
+					<Stack role="radiogroup" aria-label="Your menu" direction={ { xs: 'column', sm: 'row' } } spacing={ 1.5 } sx={ { width: '100%', maxWidth: 460 } }>
 						{ [ { k: true, t: 'Sample menu', d: 'Starters, mains & desserts to edit' }, { k: false, t: 'Start blank', d: 'Build from scratch' } ].map( ( o ) => {
 							const on = seedSample === o.k;
 							return (
 								<Box
 									key={ String( o.k ) }
 									onClick={ () => setSeedSample( o.k ) }
+									role="radio"
+									aria-checked={ on }
+									tabIndex={ 0 }
+									onKeyDown={ ( e ) => {
+										if ( 'Enter' === e.key || ' ' === e.key ) {
+											e.preventDefault();
+											setSeedSample( o.k );
+										}
+									} }
 									sx={ {
 										flex: 1, p: 2.25, borderRadius: '12px', cursor: 'pointer', textAlign: 'center',
 										border: `2px solid ${ on ? tokens.accent : tokens.border }`,
@@ -407,6 +426,7 @@ export default function Wizard( { onDone } ) {
 										boxShadow: on ? `0 0 0 3px ${ tokens.accentSoft }` : 'none',
 										transition: 'all 0.15s ease',
 										'&:hover': { borderColor: on ? tokens.accent : tokens.border2 },
+										'&:focus-visible': { outline: `2px solid ${ tokens.accent }`, outlineOffset: '2px' },
 									} }
 								>
 									<Typography sx={ { fontWeight: 650, color: on ? tokens.accentDark : tokens.ink } }>{ o.t }</Typography>

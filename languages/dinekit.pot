@@ -2,14 +2,14 @@
 # This file is distributed under the GPLv2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: DineKit 1.2.20\n"
+"Project-Id-Version: DineKit 1.2.21\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/dinekit\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-10-30T18:23:15+00:00\n"
+"POT-Creation-Date: 2026-10-31T17:39:53+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: dinekit\n"
@@ -220,7 +220,7 @@ msgstr ""
 #: includes/bookings/emails.php:85
 #: includes/bookings/form.php:149
 #: includes/emails.php:256
-#: includes/ordering/form.php:122
+#: includes/ordering/form.php:125
 #: includes/privacy.php:159
 #: includes/privacy.php:196
 #: includes/privacy.php:231
@@ -251,7 +251,7 @@ msgstr ""
 
 #: includes/bookings/emails.php:94
 #: includes/bookings/form.php:157
-#: includes/ordering/form.php:124
+#: includes/ordering/form.php:127
 #: includes/privacy.php:161
 #: includes/privacy.php:198
 #: includes/privacy.php:266
@@ -339,7 +339,7 @@ msgid "Next free:"
 msgstr ""
 
 #: includes/bookings/form.php:68
-#: includes/ordering/form.php:136
+#: includes/ordering/form.php:139
 msgid "Choose"
 msgstr ""
 
@@ -369,14 +369,14 @@ msgstr ""
 
 #: includes/bookings/form.php:75
 #: includes/events/form.php:76
-#: includes/ordering/form.php:133
+#: includes/ordering/form.php:136
 #: includes/reviews-form.php:46
 msgid "Sorry, something went wrong. Please try again."
 msgstr ""
 
 #: includes/bookings/form.php:76
 #: includes/events/form.php:77
-#: includes/ordering/form.php:134
+#: includes/ordering/form.php:137
 #: includes/reviews-form.php:47
 msgid "Network error — please try again."
 msgstr ""
@@ -390,12 +390,12 @@ msgid "Pay deposit"
 msgstr ""
 
 #: includes/bookings/form.php:79
-#: includes/ordering/form.php:140
+#: includes/ordering/form.php:143
 msgid "Processing…"
 msgstr ""
 
 #: includes/bookings/form.php:80
-#: includes/ordering/form.php:141
+#: includes/ordering/form.php:144
 msgid "Payment could not be completed. Please try again."
 msgstr ""
 
@@ -422,7 +422,7 @@ msgid "Parties of %1$d or more may require a %2$s%3$d per person deposit."
 msgstr ""
 
 #: includes/bookings/form.php:153
-#: includes/ordering/form.php:123
+#: includes/ordering/form.php:126
 #: includes/privacy.php:160
 #: includes/privacy.php:197
 #: includes/privacy.php:232
@@ -1003,50 +1003,50 @@ msgstr ""
 msgid "Avoid"
 msgstr ""
 
-#: includes/frontend/render.php:668
-#: includes/ordering/form.php:152
+#: includes/frontend/render.php:673
+#: includes/ordering/form.php:155
 #: includes/ordering/ordering.php:262
 msgid "Order online"
 msgstr ""
 
-#: includes/frontend/render.php:708
+#: includes/frontend/render.php:713
 msgid "may contain"
 msgstr ""
 
 #. translators: %s: allergen name.
-#: includes/frontend/render.php:712
-#: includes/frontend/render.php:729
+#: includes/frontend/render.php:717
+#: includes/frontend/render.php:734
 #, php-format
 msgid "May contain %s"
 msgstr ""
 
 #. translators: %s: comma-separated allergen names.
-#: includes/frontend/render.php:740
+#: includes/frontend/render.php:745
 #, php-format
 msgid "May contain: %s"
 msgstr ""
 
-#: includes/frontend/render.php:760
+#: includes/frontend/render.php:765
 msgid "Allergen key"
 msgstr ""
 
-#: includes/frontend/render.php:790
+#: includes/frontend/render.php:795
 msgid "Full allergen matrix (printable)"
 msgstr ""
 
-#: includes/frontend/render.php:795
+#: includes/frontend/render.php:800
 msgid "Dish"
 msgstr ""
 
-#: includes/frontend/render.php:817
+#: includes/frontend/render.php:822
 msgid "May contain (traces)"
 msgstr ""
 
-#: includes/frontend/render.php:828
+#: includes/frontend/render.php:833
 msgid "✓ contains · ± may contain (traces)"
 msgstr ""
 
-#: includes/frontend/render.php:878
+#: includes/frontend/render.php:883
 #: includes/post-types.php:58
 #: includes/sample.php:208
 msgid "Menu"
@@ -1410,7 +1410,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: includes/ordering/emails.php:99
-#: includes/ordering/form.php:116
+#: includes/ordering/form.php:119
 msgid "As soon as possible"
 msgstr ""
 
@@ -1577,114 +1577,123 @@ msgid "Collection"
 msgstr ""
 
 #: includes/ordering/form.php:106
-#: includes/ordering/form.php:112
+#: includes/ordering/form.php:113
 msgid "Delivery"
 msgstr ""
 
+#: includes/ordering/form.php:107
+msgid "Delivery time"
+msgstr ""
+
 #. translators: %s: the local word for a postal code (e.g. ZIP code, Postcode).
-#: includes/ordering/form.php:109
+#: includes/ordering/form.php:110
 #, php-format
 msgid "Delivery address (incl. %s)"
 msgstr ""
 
-#: includes/ordering/form.php:113
+#: includes/ordering/form.php:114
 msgid "Subtotal"
 msgstr ""
 
-#: includes/ordering/form.php:114
+#: includes/ordering/form.php:115
 msgid "Please enter your delivery address."
 msgstr ""
 
-#: includes/ordering/form.php:115
+#: includes/ordering/form.php:116
 msgid "We’ll deliver it to you."
 msgstr ""
 
-#: includes/ordering/form.php:117
-msgid "fully booked"
-msgstr ""
-
+#. translators: {mins} is replaced in the browser with the delivery estimate in minutes.
 #: includes/ordering/form.php:118
-msgid "Day"
-msgstr ""
-
-#: includes/ordering/form.php:119
-msgid "Today"
+msgid "Delivered in about {mins} min"
 msgstr ""
 
 #: includes/ordering/form.php:120
-msgid "Tomorrow"
+msgid "fully booked"
 msgstr ""
 
 #: includes/ordering/form.php:121
+msgid "Day"
+msgstr ""
+
+#: includes/ordering/form.php:122
+msgid "Today"
+msgstr ""
+
+#: includes/ordering/form.php:123
+msgid "Tomorrow"
+msgstr ""
+
+#: includes/ordering/form.php:124
 msgid "We’re closed that day"
 msgstr ""
 
-#: includes/ordering/form.php:125
+#: includes/ordering/form.php:128
 msgid "Notes (allergies, requests…)"
 msgstr ""
 
-#: includes/ordering/form.php:126
+#: includes/ordering/form.php:129
 msgid "Back to menu"
 msgstr ""
 
-#: includes/ordering/form.php:127
+#: includes/ordering/form.php:130
 msgid "Please enter your name and an email or phone."
 msgstr ""
 
-#: includes/ordering/form.php:128
+#: includes/ordering/form.php:131
 msgid "Order placed!"
 msgstr ""
 
-#: includes/ordering/form.php:129
+#: includes/ordering/form.php:132
 msgid "Order received!"
 msgstr ""
 
-#: includes/ordering/form.php:130
+#: includes/ordering/form.php:133
 msgid "The restaurant is checking your order now — we’ll email you as soon as it’s accepted."
 msgstr ""
 
-#: includes/ordering/form.php:131
+#: includes/ordering/form.php:134
 msgid "Your order number is"
 msgstr ""
 
-#: includes/ordering/form.php:132
+#: includes/ordering/form.php:135
 msgid "We’ll have it ready for collection."
 msgstr ""
 
-#: includes/ordering/form.php:135
+#: includes/ordering/form.php:138
 msgid "Remove"
 msgstr ""
 
-#: includes/ordering/form.php:137
+#: includes/ordering/form.php:140
 msgid "optional"
 msgstr ""
 
-#: includes/ordering/form.php:138
+#: includes/ordering/form.php:141
 msgid "Pay for your order"
 msgstr ""
 
-#: includes/ordering/form.php:139
+#: includes/ordering/form.php:142
 msgid "Pay now"
 msgstr ""
 
-#: includes/ordering/form.php:142
+#: includes/ordering/form.php:145
 #: includes/pay.php:253
 msgid "Payment received — thank you!"
 msgstr ""
 
-#: includes/ordering/form.php:143
+#: includes/ordering/form.php:146
 msgid "Card authorised — we’ll confirm your order shortly, then take payment."
 msgstr ""
 
-#: includes/ordering/form.php:144
+#: includes/ordering/form.php:147
 msgid "The card form could not load, so we can’t take payment online right now. Your order has not been charged — please contact the restaurant."
 msgstr ""
 
-#: includes/ordering/form.php:145
+#: includes/ordering/form.php:148
 msgid "Charges"
 msgstr ""
 
-#: includes/ordering/form.php:157
+#: includes/ordering/form.php:160
 msgid "Loading menu…"
 msgstr ""
 

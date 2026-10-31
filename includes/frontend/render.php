@@ -600,6 +600,11 @@ function price_html( $prices, $currency, $position = 'before' ) {
 		if ( '' === $amount ) {
 			continue;
 		}
+		// "12.5" reads as a typo on a menu: show one decimal place as two ("12.50").
+		// Whole amounts ("15") stay as typed — many menus price that way on purpose.
+		if ( preg_match( '/^[0-9]+[.,][0-9]$/', $amount ) ) {
+			$amount .= '0';
+		}
 		// Add the currency symbol only if the amount is bare digits.
 		if ( preg_match( '/^[0-9]/', $amount ) ) {
 			$display = ( 'after' === $position ) ? $amount . $currency : $currency . $amount;

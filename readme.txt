@@ -4,7 +4,7 @@ Tags: restaurant menu, online ordering, restaurant reservations, qr menu, allerg
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.2.20
+Stable tag: 1.2.21
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -13,6 +13,8 @@ Run your restaurant on WordPress — menus & allergens, online ordering, table b
 == Description ==
 
 DineKit turns WordPress into a complete, commission-free restaurant platform — menus, online ordering, table bookings and card payments — with nothing to pay per cover, per order or per month. You bring your own Stripe account and keep 100% of every sale.
+
+Official site, live demo and step-by-step guides: [dinekit.co.uk](https://dinekit.co.uk/).
 
 **Menus & allergens**
 
@@ -71,7 +73,7 @@ DineKit turns WordPress into a complete, commission-free restaurant platform —
 
 No WooCommerce required and no page builder needed. The menu, allergens and QR codes work with no external accounts; card payments use your own Stripe account (see External Services below). Works with any theme, on any host.
 
-Built by Web Level Up, a UK web agency that builds commercial WordPress software. Guides and docs: [dinekit.co.uk](https://dinekit.co.uk/).
+Built by Web Level Up in the UK. Official site: [dinekit.co.uk](https://dinekit.co.uk/).
 
 == Frequently Asked Questions ==
 
@@ -155,6 +157,9 @@ To build the admin app from source: `npm install` then `npm run build` (Vite).
 14. The till knows the guest — open a table and see who's sitting there: VIP flag, allergies, the booking's note and their standing service note, right above the order pad.
 
 == Changelog ==
+
+= 1.2.21 =
+* Fix: fixed some issues and addressed customer requests.
 
 = 1.2.20 =
 * Improved: a round of updates based on feedback from restaurants using DineKit, making everyday tasks smoother and more reliable.

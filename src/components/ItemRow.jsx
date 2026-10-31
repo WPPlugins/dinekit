@@ -8,10 +8,17 @@ import { tokens, hashTint } from '../theme';
 
 // Presentational item row (also used as the drag overlay). Interaction wiring
 // lives in SortableItem.
+// Same rule as the public menu (render.php price_html): one decimal place reads
+// as a typo, so "12.5" shows as "12.50"; whole amounts stay as typed.
+const showAmount = ( a ) => {
+	const s = String( a ?? '' ).trim();
+	return /^[0-9]+[.,][0-9]$/.test( s ) ? s + '0' : s;
+};
+
 export default function ItemRow( { item, dragHandleProps, onEdit, onDuplicate, onDelete, overlay } ) {
 	const priceText = item.prices && item.prices.length
 		? item.prices
-				.map( ( p ) => ( p.label ? `${ p.label } ${ p.amount }` : p.amount ) )
+				.map( ( p ) => ( p.label ? `${ p.label } ${ showAmount( p.amount ) }` : showAmount( p.amount ) ) )
 				.filter( Boolean )
 				.join( ' · ' )
 		: '';

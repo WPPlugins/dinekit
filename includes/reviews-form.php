@@ -32,7 +32,7 @@ function render( $token ) {
 	wp_enqueue_script( 'dinekit-feedback' );
 
 	$cfg       = \DineKit\Reviews\get();
-	$site      = get_bloginfo( 'name' );
+	$site      = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
 	$submitted = '' !== (string) get_post_meta( $booking->ID, 'dinekit_fb_at', true );
 
 	$config = wp_json_encode(

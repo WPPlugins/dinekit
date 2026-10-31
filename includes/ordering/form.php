@@ -104,6 +104,7 @@ function render( $menu_id = 0, $heading = '' ) {
 				'minOrder'      => __( 'Minimum order', 'dinekit' ),
 				'collection'    => __( 'Collection', 'dinekit' ),
 				'delivery'      => __( 'Delivery', 'dinekit' ),
+				'deliveryTime'  => __( 'Delivery time', 'dinekit' ),
 				'address'       => sprintf(
 					/* translators: %s: the local word for a postal code (e.g. ZIP code, Postcode). */
 					__( 'Delivery address (incl. %s)', 'dinekit' ),
@@ -113,6 +114,8 @@ function render( $menu_id = 0, $heading = '' ) {
 				'subtotal'      => __( 'Subtotal', 'dinekit' ),
 				'needAddress'   => __( 'Please enter your delivery address.', 'dinekit' ),
 				'deliverMsg'    => __( 'We’ll deliver it to you.', 'dinekit' ),
+				/* translators: {mins} is replaced in the browser with the delivery estimate in minutes. */
+				'deliveryEta'   => __( 'Delivered in about {mins} min', 'dinekit' ),
 				'asap'          => __( 'As soon as possible', 'dinekit' ),
 				'slotFull'      => __( 'fully booked', 'dinekit' ),
 				'day'           => __( 'Day', 'dinekit' ),

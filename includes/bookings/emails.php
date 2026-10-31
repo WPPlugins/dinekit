@@ -120,7 +120,7 @@ function booking_inner( $d ) {
 function booking_vars( $d ) {
 	return array(
 		'name' => (string) $d['name'],
-		'site' => (string) get_bloginfo( 'name' ),
+		'site' => (string) wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ),
 		'date' => (string) ( $d['dateFmt'] ? $d['dateFmt'] : $d['date'] ),
 		'time' => (string) $d['timeFmt'],
 	);
@@ -139,7 +139,7 @@ function new_booking( $id, $notify_staff = true ) {
 	}
 	require_once DINEKIT_DIR . 'includes/emails.php';
 	$d     = booking_data( $id );
-	$site  = get_bloginfo( 'name' );
+	$site  = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
 	$inner = booking_inner( $d );
 
 	// Diner.

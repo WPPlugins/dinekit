@@ -336,6 +336,11 @@
 	color: var(--dko-muted);
 	margin-bottom: 8px;
 }
+.dinekit-order__delivery-hint {
+	margin: 0 0 8px;
+	font-size: 14px;
+	color: var(--dko-muted);
+}
 .dinekit-order__opt {
 	display: flex;
 	align-items: center;
@@ -349,6 +354,12 @@
 }
 .dinekit-order__opt:hover {
 	background: var(--dko-soft);
+}
+/* A chosen option reads as chosen at a glance, not only by its small tick. */
+.dinekit-order__opt:has(input:checked) {
+	background: var(--dko-soft);
+	font-weight: 600;
+	box-shadow: inset 0 0 0 1.5px var(--dko-accent);
 }
 .dinekit-order__opt input {
 	width: 18px;

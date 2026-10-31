@@ -233,7 +233,7 @@ function maybe_render_page() {
 	<meta charset="<?php bloginfo( 'charset' ); ?>">
 	<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 	<meta name="robots" content="noindex, nofollow">
-	<title><?php echo esc_html( sprintf( /* translators: %s: site name. */ __( 'Pay your bill · %s', 'dinekit' ), get_bloginfo( 'name' ) ) ); ?></title>
+	<title><?php echo esc_html( sprintf( /* translators: %s: site name. */ __( 'Pay your bill · %s', 'dinekit' ), wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ) ) ); ?></title>
 	<script src="https://js.stripe.com/v3/"></script>
 	<script>window.DINEKIT_PAY = <?php echo $cfg; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- wp_json_encode output. ?>;</script>
 	<link rel="stylesheet" href="<?php echo esc_url( DINEKIT_URL . 'assets/css/pay.css' ); ?>?v=<?php echo esc_attr( DINEKIT_VERSION ); ?>">
@@ -241,7 +241,7 @@ function maybe_render_page() {
 <body class="dinekit-pay-body">
 	<div class="dinekit-pay-card">
 		<div class="dinekit-pay-head">
-			<div class="dinekit-pay-site"><?php echo esc_html( get_bloginfo( 'name' ) ); ?></div>
+			<div class="dinekit-pay-site"><?php echo esc_html( wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ) ); ?></div>
 			<div id="dk-pay-sub" class="dinekit-pay-sub"></div>
 		</div>
 		<div id="dk-pay-amount" class="dinekit-pay-amount"></div>

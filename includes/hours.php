@@ -45,7 +45,7 @@ function defaults() {
 	return array(
 		'week'     => $week,
 		'holidays' => array(), // [ { date:Y-m-d, closed:bool, periods:[{open,close}], note } ].
-		'name'     => get_bloginfo( 'name' ),
+		'name'     => wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ),
 	);
 }
 
@@ -412,7 +412,7 @@ function schema_jsonld( $data ) {
 	$node = array(
 		'@context' => 'https://schema.org',
 		'@type'    => \DineKit\Settings\venue_schema_type(),
-		'name'     => $data['name'] ? $data['name'] : get_bloginfo( 'name' ),
+		'name'     => $data['name'] ? $data['name'] : wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ),
 	);
 	if ( ! empty( $address ) ) {
 		$node['address'] = array_merge( array( '@type' => 'PostalAddress' ), $address );

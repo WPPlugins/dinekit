@@ -126,7 +126,9 @@ function slots_for( $date, $ignore_floor = false ) {
 		if ( $close <= $open ) {
 			$close += 1440; // Over-midnight service (e.g. 18:00 → 01:00).
 		}
-		for ( $m = $open; $m <= $close; $m += $step ) {
+		// Stop before closing time: a table booked at the moment the doors shut is
+		// not a real booking.
+		for ( $m = $open; $m < $close; $m += $step ) {
 			if ( $m < $floor ) {
 				continue;
 			}
