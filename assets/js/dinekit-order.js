@@ -795,27 +795,56 @@
 				whenL.appendChild( el( 'span', null, deliver ? ( t.deliveryTime || 'Delivery time' ) : ( t.collection || 'Collection' ) ) );
 				var whenSel = document.createElement( 'select' );
 				whenSel.name = 'when';
+				// Bumped on every refill so a slow answer for a day the diner has
+				// already switched away from can't overwrite the current list.
+				var fillSeq = 0;
+				// Today: ASAP straight away, then the times the server says it will
+				// accept (now + prep, inside today's opening hours). Only if that
+				// call fails do we fall back to counting forward locally; the server
+				// still refuses an invalid time at checkout either way.
 				function fillTimesToday() {
+					var seq = ++fillSeq;
 					whenSel.innerHTML = '';
 					var o0 = document.createElement( 'option' );
 					o0.value = 'asap';
 					o0.textContent = t.asap || 'As soon as possible';
 					whenSel.appendChild( o0 );
-					buildSlots().forEach( function ( hm ) {
-						var o = document.createElement( 'option' );
-						o.value = hm;
-						o.textContent = timeLabel( hm );
-						whenSel.appendChild( o );
-					} );
-					markFullSlots( whenSel );
+					var addTimes = function ( slots ) {
+						if ( seq !== fillSeq ) {
+							return;
+						}
+						slots.forEach( function ( hm ) {
+							var o = document.createElement( 'option' );
+							o.value = hm;
+							o.textContent = timeLabel( hm );
+							whenSel.appendChild( o );
+						} );
+						markFullSlots( whenSel );
+					};
+					if ( ! cfg.restUrl ) {
+						addTimes( buildSlots() );
+						return;
+					}
+					fetch( cfg.restUrl + 'checkout-slots', { credentials: 'same-origin' } )
+						.then( function ( r ) { return r.ok ? r.json() : null; } )
+						.then( function ( d ) {
+							addTimes( d && d.slots ? d.slots : buildSlots() );
+						} )
+						.catch( function () {
+							addTimes( buildSlots() );
+						} );
 				}
 				// A future day: ask the server for that day's open periods (and slot
 				// capacity) and offer only real trading times — no ASAP.
 				function fillTimesForDay( iso ) {
+					var seq = ++fillSeq;
 					whenSel.innerHTML = '';
 					fetch( cfg.restUrl + 'checkout-slots?date=' + encodeURIComponent( iso ), { credentials: 'same-origin' } )
 						.then( function ( r ) { return r.ok ? r.json() : null; } )
 						.then( function ( d ) {
+							if ( seq !== fillSeq ) {
+								return;
+							}
 							var slots = buildSlotsForPeriods( d && d.periods );
 							if ( ! slots.length ) {
 								var oc = document.createElement( 'option' );

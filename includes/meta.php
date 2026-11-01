@@ -130,10 +130,19 @@ function register() {
 }
 
 /**
- * Sanitize the modifiers structure — an array of groups, each with a name, a
+ * Option name holding the shared customization groups ("option groups"): one
+ * group defined once, referenced by any number of dishes.
+ */
+const OPTION_GROUPS = 'dinekit_option_groups';
+
+/**
+ * Sanitize the modifiers structure: an array of groups, each with a name, a
  * type ("remove" ingredients | "choose" options), min/max selectable, and a
  * list of options ({ label, price }). One model covers "no onions" and
  * "choose your base / sauce / toppings" for any dish.
+ *
+ * An entry may instead be a reference to a shared group, { ref: "og_..." },
+ * kept in place so a dish can mix its own groups with shared ones in order.
  *
  * @param mixed $value Raw meta value.
  * @return array<int,array<string,mixed>>
@@ -143,46 +152,171 @@ function sanitize_modifiers( $value ) {
 		return array();
 	}
 	$clean = array();
+	$refs  = array();
 	foreach ( $value as $group ) {
 		if ( ! is_array( $group ) ) {
 			continue;
 		}
-		$name = isset( $group['name'] ) ? sanitize_text_field( (string) $group['name'] ) : '';
-		$type = ( isset( $group['type'] ) && 'remove' === $group['type'] ) ? 'remove' : 'choose';
-		$min  = isset( $group['min'] ) ? absint( $group['min'] ) : 0;
-		$max  = isset( $group['max'] ) ? absint( $group['max'] ) : 0;
-
-		$options = array();
-		if ( isset( $group['options'] ) && is_array( $group['options'] ) ) {
-			foreach ( $group['options'] as $opt ) {
-				if ( ! is_array( $opt ) ) {
-					continue;
-				}
-				$label = isset( $opt['label'] ) ? sanitize_text_field( (string) $opt['label'] ) : '';
-				if ( '' === $label ) {
-					continue;
-				}
-				$options[] = array(
-					'label'    => $label,
-					'price'    => isset( $opt['price'] ) ? sanitize_text_field( (string) $opt['price'] ) : '',
-					// Optional per-option cost (private) + calories, for ingredient-level detail.
-					'cost'     => isset( $opt['cost'] ) ? preg_replace( '/[^0-9.]/', '', (string) $opt['cost'] ) : '',
-					'calories' => isset( $opt['calories'] ) ? preg_replace( '/[^0-9]/', '', (string) $opt['calories'] ) : '',
-				);
+		if ( isset( $group['ref'] ) ) {
+			$ref = sanitize_group_id( $group['ref'] );
+			if ( '' !== $ref && ! isset( $refs[ $ref ] ) ) {
+				$refs[ $ref ] = true;
+				$clean[]      = array( 'ref' => $ref );
 			}
-		}
-		if ( '' === $name && empty( $options ) ) {
 			continue;
 		}
-		$clean[] = array(
-			'name'    => $name,
-			'type'    => $type,
-			'min'     => $min,
-			'max'     => $max,
-			'options' => $options,
-		);
+		$row = sanitize_group( $group );
+		if ( null !== $row ) {
+			$clean[] = $row;
+		}
 	}
 	return $clean;
+}
+
+/**
+ * Sanitize one customization group. Null when it has no name and no options.
+ *
+ * @param array<string,mixed> $group Raw group.
+ * @return array<string,mixed>|null
+ */
+function sanitize_group( $group ) {
+	$name = isset( $group['name'] ) ? sanitize_text_field( (string) $group['name'] ) : '';
+	$type = ( isset( $group['type'] ) && 'remove' === $group['type'] ) ? 'remove' : 'choose';
+	$min  = isset( $group['min'] ) ? absint( $group['min'] ) : 0;
+	$max  = isset( $group['max'] ) ? absint( $group['max'] ) : 0;
+
+	$options = array();
+	if ( isset( $group['options'] ) && is_array( $group['options'] ) ) {
+		foreach ( $group['options'] as $opt ) {
+			if ( ! is_array( $opt ) ) {
+				continue;
+			}
+			$label = isset( $opt['label'] ) ? sanitize_text_field( (string) $opt['label'] ) : '';
+			if ( '' === $label ) {
+				continue;
+			}
+			$options[] = array(
+				'label'    => $label,
+				'price'    => isset( $opt['price'] ) ? sanitize_text_field( (string) $opt['price'] ) : '',
+				// Optional per-option cost (private) + calories, for ingredient-level detail.
+				'cost'     => isset( $opt['cost'] ) ? preg_replace( '/[^0-9.]/', '', (string) $opt['cost'] ) : '',
+				'calories' => isset( $opt['calories'] ) ? preg_replace( '/[^0-9]/', '', (string) $opt['calories'] ) : '',
+			);
+		}
+	}
+	if ( '' === $name && empty( $options ) ) {
+		return null;
+	}
+	return array(
+		'name'    => $name,
+		'type'    => $type,
+		'min'     => $min,
+		'max'     => $max,
+		'options' => $options,
+	);
+}
+
+/**
+ * A shared group id ("og_" + lowercase letters/digits), or '' if malformed.
+ *
+ * @param mixed $id Raw id.
+ * @return string
+ */
+function sanitize_group_id( $id ) {
+	$id = is_scalar( $id ) ? (string) $id : '';
+	return preg_match( '/^og_[a-z0-9]{6,20}$/', $id ) ? $id : '';
+}
+
+/**
+ * All shared customization groups, keyed by id. Each row has an `id` plus the
+ * same fields as a dish's own group.
+ *
+ * @param bool $refresh Drop the per-request cache first.
+ * @return array<string,array<string,mixed>>
+ */
+function option_groups( $refresh = false ) {
+	static $cache = null;
+	if ( null !== $cache && ! $refresh ) {
+		return $cache;
+	}
+	$raw = get_option( OPTION_GROUPS, array() );
+	if ( ! is_array( $raw ) ) {
+		$cache = array();
+		return $cache;
+	}
+	$out = array();
+	foreach ( $raw as $id => $group ) {
+		$id = sanitize_group_id( $id );
+		if ( '' === $id || ! is_array( $group ) ) {
+			continue;
+		}
+		$row = sanitize_group( $group );
+		if ( null === $row ) {
+			$row = array(
+				'name'    => '',
+				'type'    => 'choose',
+				'min'     => 0,
+				'max'     => 0,
+				'options' => array(),
+			);
+		}
+		$out[ $id ] = array( 'id' => $id ) + $row;
+	}
+	$cache = $out;
+	return $out;
+}
+
+/**
+ * Persist the shared groups (keyed by id, without the id inside each row).
+ *
+ * @param array<string,array<string,mixed>> $groups Groups keyed by id.
+ * @return void
+ */
+function save_option_groups( $groups ) {
+	$store = array();
+	foreach ( $groups as $id => $group ) {
+		unset( $group['id'] );
+		$store[ $id ] = $group;
+	}
+	update_option( OPTION_GROUPS, $store, false );
+	option_groups( true );
+}
+
+/**
+ * A dish's customizations with every shared-group reference expanded into the
+ * live group. This is what guests, the POS and the price check see. References
+ * to a deleted group are dropped. Expanded groups carry `shared` (their id).
+ *
+ * @param int|array<int,mixed> $item_or_mods Item ID, or an already-loaded raw array.
+ * @return array<int,array<string,mixed>>
+ */
+function resolved_modifiers( $item_or_mods ) {
+	$mods = is_array( $item_or_mods ) ? $item_or_mods : get_post_meta( (int) $item_or_mods, 'dinekit_modifiers', true );
+	if ( ! is_array( $mods ) ) {
+		return array();
+	}
+	$shared = null;
+	$out    = array();
+	foreach ( $mods as $group ) {
+		if ( ! is_array( $group ) ) {
+			continue;
+		}
+		if ( isset( $group['ref'] ) ) {
+			if ( null === $shared ) {
+				$shared = option_groups();
+			}
+			$ref = (string) $group['ref'];
+			if ( isset( $shared[ $ref ] ) ) {
+				$row = $shared[ $ref ];
+				unset( $row['id'] );
+				$row['shared'] = $ref;
+				$out[]         = $row;
+			}
+			continue;
+		}
+		$out[] = $group;
+	}
+	return $out;
 }
 
 /**

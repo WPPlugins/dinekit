@@ -39,6 +39,7 @@ delete_option( 'dinekit_delete_data_on_uninstall' );
 delete_option( 'dinekit_hours' );
 delete_option( 'dinekit_sms' );
 delete_option( 'dinekit_settings' );
+delete_option( 'dinekit_option_groups' );
 delete_option( 'dinekit_onboarded' );
 delete_option( 'dinekit_booking_settings' );
 delete_option( 'dinekit_integrations' );

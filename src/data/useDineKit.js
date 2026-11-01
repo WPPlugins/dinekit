@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api/client';
 import { saveBus } from '../lib/saveBus';
 import { useToast } from '../components/Toast';
+import { resolveModifiers } from '../lib/optionGroups';
 
 // Central data store for the app: loads /state once, then applies optimistic
 // updates while persisting through the REST API. `saveStatus` drives the
@@ -78,12 +79,87 @@ export function useDineKit() {
 
 	const updateItem = useCallback(
 		async ( id, changes ) => {
-			patchLocalItem( id, changes ); // optimistic
+			// optimistic; keep the resolved list (what the POS reads) in step
+			// with the editable source when customizations change.
+			if ( changes.modifierSource ) {
+				setData( ( prev ) => ( {
+					...prev,
+					items: prev.items.map( ( it ) =>
+						it.id === id
+							? { ...it, ...changes, modifiers: resolveModifiers( changes.modifierSource, prev.optionGroups ) }
+							: it
+					),
+				} ) );
+			} else {
+				patchLocalItem( id, changes );
+			}
 			const saved = await track( api.updateItem( id, changes ) );
 			patchLocalItem( id, saved );
 			return saved;
 		},
 		[ track, patchLocalItem ]
+	);
+
+	// --- Shared customization groups ------------------------------------------
+	// Re-resolve every dish against a new group list (after an edit or delete),
+	// so open views (POS, builder) see the change without a reload.
+	const applyGroups = ( prev, groups ) => ( {
+		...prev,
+		optionGroups: groups,
+		items: prev.items.map( ( it ) =>
+			it.modifierSource ? { ...it, modifiers: resolveModifiers( it.modifierSource, groups ) } : it
+		),
+	} );
+
+	const createOptionGroup = useCallback(
+		async ( fields ) => {
+			const created = await track( api.createOptionGroup( fields ) );
+			setData( ( prev ) => ( { ...prev, optionGroups: [ ...( prev.optionGroups || [] ), created ] } ) );
+			return created;
+		},
+		[ track ]
+	);
+
+	const updateOptionGroup = useCallback(
+		async ( id, fields ) => {
+			setData( ( prev ) =>
+				applyGroups( prev, ( prev.optionGroups || [] ).map( ( g ) => ( g.id === id ? { ...g, ...fields } : g ) ) )
+			);
+			const saved = await track( api.updateOptionGroup( id, fields ) );
+			setData( ( prev ) =>
+				applyGroups( prev, ( prev.optionGroups || [] ).map( ( g ) => ( g.id === id ? saved : g ) ) )
+			);
+			return saved;
+		},
+		[ track ]
+	);
+
+	const deleteOptionGroup = useCallback(
+		async ( id ) => {
+			await track( api.deleteOptionGroup( id ) );
+			const strip = ( it ) =>
+				it.modifierSource && it.modifierSource.some( ( e ) => e && e.ref === id )
+					? { ...it, modifierSource: it.modifierSource.filter( ( e ) => ! ( e && e.ref === id ) ) }
+					: it;
+			setData( ( prev ) => {
+				const next = applyGroups( prev, ( prev.optionGroups || [] ).filter( ( g ) => g.id !== id ) );
+				return { ...next, items: next.items.map( strip ), archived: ( next.archived || [] ).map( strip ) };
+			} );
+		},
+		[ track ]
+	);
+
+	const assignOptionGroup = useCallback(
+		async ( id, itemIds ) => {
+			const res = await track( api.assignOptionGroup( id, itemIds ) );
+			const byId = {};
+			( res.items || [] ).forEach( ( it ) => {
+				byId[ it.id ] = it;
+			} );
+			setData( ( prev ) => ( { ...prev, items: prev.items.map( ( it ) => byId[ it.id ] || it ) } ) );
+			return res.items || [];
+		},
+		[ track ]
 	);
 
 	// Archive, never delete. The dish moves out of `items` and into `archived`,
@@ -258,6 +334,10 @@ export function useDineKit() {
 		saveStatus,
 		createItem,
 		updateItem,
+		createOptionGroup,
+		updateOptionGroup,
+		deleteOptionGroup,
+		assignOptionGroup,
 		deleteItem,
 		discardItem,
 		restoreItem,

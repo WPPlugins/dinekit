@@ -187,14 +187,14 @@ function orderable_menu( $menu_id = 0 ) {
 		if ( empty( $prices ) ) {
 			continue;
 		}
-		$mods     = get_post_meta( $post->ID, 'dinekit_modifiers', true );
+		$mods     = \DineKit\Meta\resolved_modifiers( $post->ID );
 		$thumb_id = get_post_thumbnail_id( $post );
 		$item     = array(
 			'id'        => (int) $post->ID,
 			'title'     => $post->post_title,
 			'desc'      => wp_strip_all_tags( (string) $post->post_content ),
 			'prices'    => $prices,
-			'modifiers' => is_array( $mods ) ? array_values( $mods ) : array(),
+			'modifiers' => array_values( $mods ),
 			'image'     => $thumb_id ? array( 'thumb' => (string) wp_get_attachment_image_url( $thumb_id, 'medium' ) ) : null,
 			// 86'd (out of stock) — staff can see + toggle it; the public feed
 			// filters these out before rendering the order page.
@@ -575,6 +575,80 @@ function open_at( $date, $time ) {
 }
 
 /**
+ * Same-day collection/delivery times a guest may choose right now, as HH:MM in
+ * 15-minute steps: from now + prep time, and (when ordering follows Opening
+ * Hours) only inside today's open periods. The order form offers exactly these
+ * and place_order() checks a submitted time against the same rule, so the
+ * picker and the server cannot disagree (support ticket #27).
+ *
+ * @return string[]
+ */
+function today_slots() {
+	$out = array();
+	foreach ( namespace\today_windows() as $w ) {
+		for ( $m = (int) ( ceil( $w[0] / 15 ) * 15 ); $m < $w[1]; $m += 15 ) {
+			$out[] = sprintf( '%02d:%02d', intdiv( $m, 60 ), $m % 60 );
+		}
+	}
+	return array_slice( array_values( array_unique( $out ) ), 0, 60 );
+}
+
+/**
+ * Is a same-day HH:MM a time a guest may order for right now?
+ *
+ * Same rule as today_slots(), but any minute counts (not only 15-minute
+ * steps), with a few minutes' grace on the prep lead so a guest who sat on the
+ * checkout form isn't refused for the slot they were shown.
+ *
+ * @param string $when HH:MM.
+ * @return bool
+ */
+function valid_today_time( $when ) {
+	if ( ! preg_match( '/^(\d{1,2}):(\d{2})$/', (string) $when, $mm ) ) {
+		return false;
+	}
+	$t = (int) $mm[1] * 60 + (int) $mm[2];
+	foreach ( namespace\today_windows( 10 ) as $w ) {
+		if ( $t >= $w[0] && $t < $w[1] ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/**
+ * Today's orderable windows as [from, to) minute-of-day pairs.
+ *
+ * @param int $grace Minutes knocked off the prep lead time.
+ * @return array<int,array{0:int,1:int}>
+ */
+function today_windows( $grace = 0 ) {
+	$s     = namespace\get_settings();
+	$now   = new \DateTimeImmutable( 'now', wp_timezone() );
+	$start = (int) $now->format( 'G' ) * 60 + (int) $now->format( 'i' ) + max( 0, (int) $s['prep_mins'] - (int) $grace );
+	$end   = 24 * 60; // A same-day time can't name tomorrow.
+	if ( empty( $s['hours_gate'] ) ) {
+		return $start < $end ? array( array( $start, $end ) ) : array();
+	}
+	$out = array();
+	foreach ( namespace\periods_for_date( $now->format( 'Y-m-d' ) ) as $p ) {
+		if ( ! isset( $p['open'], $p['close'] ) || ! preg_match( '/^\d{2}:\d{2}$/', $p['open'] ) || ! preg_match( '/^\d{2}:\d{2}$/', $p['close'] ) ) {
+			continue;
+		}
+		$open  = (int) substr( $p['open'], 0, 2 ) * 60 + (int) substr( $p['open'], 3, 2 );
+		$close = (int) substr( $p['close'], 0, 2 ) * 60 + (int) substr( $p['close'], 3, 2 );
+		if ( $close <= $open ) {
+			$close = $end; // Open past midnight: today's part runs to midnight.
+		}
+		$from = max( $open, $start );
+		if ( $from < $close ) {
+			$out[] = array( $from, min( $close, $end ) );
+		}
+	}
+	return $out;
+}
+
+/**
  * Live order counts per slot key for a day, as slot_key => count.
  *
  * @param string $date Y-m-d; defaults to today in site time.
@@ -746,10 +820,32 @@ function log_event( $id, $event ) {
  * kitchen that runs the day from the KDS alone never took the money — the
  * Stripe hold simply expired a week later.
  *
+ * Runs once per order: a second Accept (two tablets, a double tap, Accept on
+ * Orders after Start on the KDS) is a no-op, so the card, ticket and email are
+ * never doubled.
+ *
+ * Integrations (printing, POS bridges) hook in without touching core:
+ * - `dinekit_before_accept_order( $id, $context )` fires before anything changes.
+ * - `dinekit_order_accepted( $id, $context )` fires after the order is
+ *   preparing, the payment is captured, the ticket printed and the email sent.
+ * $context is 'staff' here; auto-accepted orders fire the same pair with 'auto'
+ * (see fire_accepted()).
+ *
  * @param int $id Order id.
  * @return void
  */
 function accept_order( $id ) {
+	$id = (int) $id;
+	if ( ! namespace\claim_acceptance( $id ) ) {
+		return;
+	}
+	/**
+	 * Fires just before a held online order is accepted.
+	 *
+	 * @param int    $id      Order id.
+	 * @param string $context 'staff' (Orders Accept, KDS Start, staff app) or 'auto'.
+	 */
+	do_action( 'dinekit_before_accept_order', $id, 'staff' );
 	update_post_meta( $id, 'dinekit_order_status', 'preparing' );
 	log_event( $id, __( 'Accepted', 'dinekit' ) );
 	capture_payment( $id ); // Captures an authorized hold when present (no-op otherwise).
@@ -759,6 +855,38 @@ function accept_order( $id ) {
 	require_once DINEKIT_DIR . 'includes/activity.php';
 	/* translators: %d: order number. */
 	\DineKit\Activity\log( 'order', sprintf( __( 'Accepted order #%d', 'dinekit' ), (int) get_post_meta( $id, 'dinekit_order_number', true ) ) );
+	namespace\fire_accepted( $id, 'staff' );
+}
+
+/**
+ * Mark an order as accepted, once. Returns false when it already was, so the
+ * accept lifecycle (and the hooks around it) can never run twice for one order.
+ *
+ * @param int $id Order id.
+ * @return bool True when this call claimed the acceptance.
+ */
+function claim_acceptance( $id ) {
+	return (bool) add_post_meta( (int) $id, 'dinekit_order_accepted_at', time(), true );
+}
+
+/**
+ * Fire the public "order accepted" action for integrations.
+ *
+ * @param int    $id      Order id.
+ * @param string $context 'staff' or 'auto'.
+ * @return void
+ */
+function fire_accepted( $id, $context ) {
+	/**
+	 * Fires once an online order has been accepted: it is preparing, any card
+	 * hold has been captured, the kitchen ticket printed and the customer told.
+	 * Fires once per order.
+	 *
+	 * @param int    $id      Order id.
+	 * @param string $context 'staff' (Orders Accept, KDS Start, staff app) or
+	 *                        'auto' (auto-accept on arrival).
+	 */
+	do_action( 'dinekit_order_accepted', (int) $id, (string) $context );
 }
 
 /**
@@ -1048,8 +1176,7 @@ function recompute( $lines ) {
 		$unit   = isset( $row['amount'] ) ? (float) $row['amount'] : 0.0;
 		$plabel = isset( $row['label'] ) ? (string) $row['label'] : '';
 
-		$mods    = get_post_meta( $item_id, 'dinekit_modifiers', true );
-		$mods    = is_array( $mods ) ? $mods : array();
+		$mods    = \DineKit\Meta\resolved_modifiers( $item_id );
 		$chosen  = array();
 		$removed = array();
 

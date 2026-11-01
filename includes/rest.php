@@ -139,6 +139,45 @@ function register_routes() {
 		)
 	);
 
+	// Shared customization groups ("option groups"): defined once, referenced
+	// by any number of dishes, so one edit applies everywhere.
+	register_rest_route(
+		'dinekit/v1',
+		'/option-groups',
+		array(
+			'methods'             => \WP_REST_Server::CREATABLE,
+			'callback'            => __NAMESPACE__ . '\\create_option_group',
+			'permission_callback' => __NAMESPACE__ . '\\can_menu',
+		)
+	);
+
+	register_rest_route(
+		'dinekit/v1',
+		'/option-groups/(?P<gid>og_[a-z0-9]{6,20})',
+		array(
+			array(
+				'methods'             => \WP_REST_Server::EDITABLE,
+				'callback'            => __NAMESPACE__ . '\\update_option_group',
+				'permission_callback' => __NAMESPACE__ . '\\can_menu',
+			),
+			array(
+				'methods'             => \WP_REST_Server::DELETABLE,
+				'callback'            => __NAMESPACE__ . '\\delete_option_group',
+				'permission_callback' => __NAMESPACE__ . '\\can_menu',
+			),
+		)
+	);
+
+	register_rest_route(
+		'dinekit/v1',
+		'/option-groups/(?P<gid>og_[a-z0-9]{6,20})/assign',
+		array(
+			'methods'             => \WP_REST_Server::CREATABLE,
+			'callback'            => __NAMESPACE__ . '\\assign_option_group',
+			'permission_callback' => __NAMESPACE__ . '\\can_menu',
+		)
+	);
+
 	// Restoring an archived dish puts it back on the public menu, so it needs the
 	// same capability as deleting/archiving it — not merely editing.
 	register_rest_route(
@@ -1049,10 +1088,12 @@ function item_response( $post ) {
 		$prices = array();
 	}
 
-	$modifiers = get_post_meta( $post->ID, 'dinekit_modifiers', true );
-	if ( ! is_array( $modifiers ) ) {
-		$modifiers = array();
+	// Raw (with shared-group refs) for the dish editor; resolved for everyone else.
+	$modifier_source = get_post_meta( $post->ID, 'dinekit_modifiers', true );
+	if ( ! is_array( $modifier_source ) ) {
+		$modifier_source = array();
 	}
+	$modifiers = Meta\resolved_modifiers( $modifier_source );
 
 	$term_ids = static function ( $taxonomy ) use ( $post ) {
 		$terms = get_the_terms( $post, $taxonomy );
@@ -1085,6 +1126,7 @@ function item_response( $post ) {
 		'order'           => (int) $post->menu_order,
 		'prices'          => array_values( $prices ),
 		'modifiers'       => array_values( $modifiers ),
+		'modifierSource'  => array_values( $modifier_source ),
 		'badge'           => (string) get_post_meta( $post->ID, 'dinekit_badge', true ),
 		'station'         => 'bar' === get_post_meta( $post->ID, 'dinekit_station', true ) ? 'bar' : 'kitchen',
 		'available'       => 'out' !== (string) get_post_meta( $post->ID, 'dinekit_stock', true ),
@@ -1208,6 +1250,7 @@ function get_state() {
 			'allergenSourceOptions' => \DineKit\PostTypes\allergen_sources(),
 			'items'                 => $items,
 			'archived'              => $archived_items,
+			'optionGroups'          => option_groups_list(),
 			'menuPage'              => $menu_page,
 			'siteName'              => wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ),
 			'businessType'          => \DineKit\Settings\get()['businessType'],
@@ -1217,6 +1260,190 @@ function get_state() {
 			'servicePct'            => (float) \DineKit\Ordering\get_settings()['service_pct'],
 		)
 	);
+}
+
+/**
+ * The shared groups as a list (for the admin state + responses).
+ *
+ * @return array<int,array<string,mixed>>
+ */
+function option_groups_list() {
+	return array_values( Meta\option_groups() );
+}
+
+/**
+ * Group fields from a request, sanitized like a dish's own group. A group may
+ * be saved before it has a name or options (the editor creates it first).
+ *
+ * @param \WP_REST_Request $request Request.
+ * @return array<string,mixed>
+ */
+function option_group_from_request( $request ) {
+	$row = Meta\sanitize_group(
+		array(
+			'name'    => $request->get_param( 'name' ),
+			'type'    => $request->get_param( 'type' ),
+			'min'     => $request->get_param( 'min' ),
+			'max'     => $request->get_param( 'max' ),
+			'options' => $request->get_param( 'options' ),
+		)
+	);
+	if ( null === $row ) {
+		$row = array(
+			'name'    => '',
+			'type'    => 'remove' === $request->get_param( 'type' ) ? 'remove' : 'choose',
+			'min'     => absint( $request->get_param( 'min' ) ),
+			'max'     => absint( $request->get_param( 'max' ) ),
+			'options' => array(),
+		);
+	}
+	return $row;
+}
+
+/**
+ * POST /option-groups — create a shared group.
+ *
+ * @param \WP_REST_Request $request Request.
+ * @return \WP_REST_Response
+ */
+function create_option_group( $request ) {
+	$groups = Meta\option_groups();
+	do {
+		$id = 'og_' . strtolower( wp_generate_password( 8, false, false ) );
+	} while ( isset( $groups[ $id ] ) );
+	$groups[ $id ] = array( 'id' => $id ) + option_group_from_request( $request );
+	Meta\save_option_groups( $groups );
+	return rest_ensure_response( $groups[ $id ] );
+}
+
+/**
+ * PATCH /option-groups/{gid} — edit a shared group; every dish using it
+ * follows (they hold a reference, not a copy).
+ *
+ * @param \WP_REST_Request $request Request.
+ * @return \WP_REST_Response|\WP_Error
+ */
+function update_option_group( $request ) {
+	$id     = Meta\sanitize_group_id( $request['gid'] );
+	$groups = Meta\option_groups();
+	if ( ! isset( $groups[ $id ] ) ) {
+		return new \WP_Error( 'dinekit_not_found', __( 'That shared group no longer exists.', 'dinekit' ), array( 'status' => 404 ) );
+	}
+	$groups[ $id ] = array( 'id' => $id ) + option_group_from_request( $request );
+	Meta\save_option_groups( $groups );
+	return rest_ensure_response( $groups[ $id ] );
+}
+
+/**
+ * IDs of dishes (any status, archived included) whose customizations
+ * reference a shared group.
+ *
+ * @param string $id Group id.
+ * @return int[]
+ */
+function items_using_group( $id ) {
+	$query = new \WP_Query(
+		array(
+			'post_type'      => 'dinekit_menu_item',
+			'post_status'    => 'any',
+			'posts_per_page' => -1,
+			'fields'         => 'ids',
+			'no_found_rows'  => true,
+			// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+			'meta_query'     => array(
+				array(
+					'key'     => 'dinekit_modifiers',
+					'value'   => '"' . $id . '"',
+					'compare' => 'LIKE',
+				),
+			),
+		)
+	);
+	return array_map( 'intval', $query->posts );
+}
+
+/**
+ * DELETE /option-groups/{gid} — delete a shared group and take it off every
+ * dish. Past orders keep their own snapshot, so they are unaffected.
+ *
+ * @param \WP_REST_Request $request Request.
+ * @return \WP_REST_Response|\WP_Error
+ */
+function delete_option_group( $request ) {
+	$id     = Meta\sanitize_group_id( $request['gid'] );
+	$groups = Meta\option_groups();
+	if ( ! isset( $groups[ $id ] ) ) {
+		return new \WP_Error( 'dinekit_not_found', __( 'That shared group no longer exists.', 'dinekit' ), array( 'status' => 404 ) );
+	}
+	unset( $groups[ $id ] );
+	Meta\save_option_groups( $groups );
+
+	$changed = array();
+	foreach ( items_using_group( $id ) as $item_id ) {
+		$mods = get_post_meta( $item_id, 'dinekit_modifiers', true );
+		if ( ! is_array( $mods ) ) {
+			continue;
+		}
+		$kept = array();
+		foreach ( $mods as $group ) {
+			if ( is_array( $group ) && isset( $group['ref'] ) && $id === $group['ref'] ) {
+				continue;
+			}
+			$kept[] = $group;
+		}
+		update_post_meta( $item_id, 'dinekit_modifiers', Meta\sanitize_modifiers( $kept ) );
+		$changed[] = $item_id;
+	}
+	return rest_ensure_response(
+		array(
+			'deleted' => $id,
+			'items'   => $changed,
+		)
+	);
+}
+
+/**
+ * POST /option-groups/{gid}/assign { items: [ids] } — add the group (as a
+ * reference) to each dish, skipping dishes that already have it. Returns the
+ * updated dishes.
+ *
+ * @param \WP_REST_Request $request Request.
+ * @return \WP_REST_Response|\WP_Error
+ */
+function assign_option_group( $request ) {
+	$id     = Meta\sanitize_group_id( $request['gid'] );
+	$groups = Meta\option_groups();
+	if ( ! isset( $groups[ $id ] ) ) {
+		return new \WP_Error( 'dinekit_not_found', __( 'That shared group no longer exists.', 'dinekit' ), array( 'status' => 404 ) );
+	}
+	$ids = $request->get_param( 'items' );
+	$ids = is_array( $ids ) ? array_unique( array_map( 'absint', $ids ) ) : array();
+
+	$updated = array();
+	foreach ( $ids as $item_id ) {
+		$post = get_post( $item_id );
+		if ( ! $post || 'dinekit_menu_item' !== $post->post_type || ! current_user_can( 'edit_post', $item_id ) ) {
+			continue;
+		}
+		$mods = get_post_meta( $item_id, 'dinekit_modifiers', true );
+		$mods = is_array( $mods ) ? $mods : array();
+		$has  = false;
+		foreach ( $mods as $group ) {
+			if ( is_array( $group ) && isset( $group['ref'] ) && $id === $group['ref'] ) {
+				$has = true;
+				break;
+			}
+		}
+		if ( ! $has ) {
+			$mods[] = array( 'ref' => $id );
+			update_post_meta( $item_id, 'dinekit_modifiers', Meta\sanitize_modifiers( $mods ) );
+		}
+		$row = item_response( $post );
+		if ( null !== $row ) {
+			$updated[] = $row;
+		}
+	}
+	return rest_ensure_response( array( 'items' => $updated ) );
 }
 
 /**
@@ -1318,8 +1545,11 @@ function apply_item_fields( $post_id, $request ) {
 	if ( null !== $request->get_param( 'prices' ) ) {
 		update_post_meta( $post_id, 'dinekit_prices', Meta\sanitize_prices( $request->get_param( 'prices' ) ) );
 	}
-	if ( null !== $request->get_param( 'modifiers' ) ) {
-		update_post_meta( $post_id, 'dinekit_modifiers', Meta\sanitize_modifiers( $request->get_param( 'modifiers' ) ) );
+	// The dish editor sends `modifierSource` (may hold shared-group refs);
+	// `modifiers` is still accepted for API callers.
+	$mod_param = null !== $request->get_param( 'modifierSource' ) ? $request->get_param( 'modifierSource' ) : $request->get_param( 'modifiers' );
+	if ( null !== $mod_param ) {
+		update_post_meta( $post_id, 'dinekit_modifiers', Meta\sanitize_modifiers( $mod_param ) );
 	}
 	if ( null !== $request->get_param( 'badge' ) ) {
 		update_post_meta( $post_id, 'dinekit_badge', sanitize_text_field( (string) $request->get_param( 'badge' ) ) );

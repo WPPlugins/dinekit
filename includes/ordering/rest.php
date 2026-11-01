@@ -191,6 +191,10 @@ function checkout_slots( $request ) {
 	);
 	if ( '' !== $date ) {
 		$out['periods'] = Ordering\periods_for_date( $date );
+	} else {
+		// Today: the exact times the server will accept (now + prep, inside
+		// today's opening hours), so the picker never offers one it would refuse.
+		$out['slots'] = Ordering\today_slots();
 	}
 	return rest_ensure_response( $out );
 }
@@ -1159,6 +1163,10 @@ function place_order( $request ) {
 		if ( ! Ordering\open_at( $when_date, $when ) ) {
 			return new \WP_Error( 'dinekit_order_when', __( 'We’re closed at that time — please choose another.', 'dinekit' ), array( 'status' => 400 ) );
 		}
+	} elseif ( 'asap' !== $when && ! Ordering\valid_today_time( $when ) ) {
+		// Today: a chosen time must still be ahead (prep time included) and, when
+		// ordering follows Opening Hours, while the venue is open.
+		return new \WP_Error( 'dinekit_order_when', __( 'That time is no longer available — please choose another.', 'dinekit' ), array( 'status' => 400 ) );
 	}
 
 	// Slot capacity: throttle how many orders target the same kitchen time slot so
@@ -1230,8 +1238,18 @@ function place_order( $request ) {
 	\DineKit\Ordering\Emails\new_order( $post_id );
 	// Auto-accepted orders are confirmed on arrival — print the kitchen ticket
 	// now. Held orders print when a staff member accepts them (see update_order).
+	// Integrations get the same accept hooks as a staff accept, once per order.
+	// QR table rounds are fired, not accepted, so they are left out.
+	$auto_accept = $auto && 'dine_in' !== (string) get_post_meta( $post_id, 'dinekit_order_channel', true ) && Ordering\claim_acceptance( $post_id );
+	if ( $auto_accept ) {
+		/** This action is documented in includes/ordering/ordering.php */
+		do_action( 'dinekit_before_accept_order', $post_id, 'auto' );
+	}
 	if ( $auto ) {
 		\DineKit\Ordering\Emails\printer_ticket( $post_id );
+	}
+	if ( $auto_accept ) {
+		Ordering\fire_accepted( $post_id, 'auto' );
 	}
 
 	// Honest copy: a held order has been *received*, not confirmed — the

@@ -23,6 +23,7 @@ import ImageIcon from '@mui/icons-material/Image';
 import { tokens } from '../theme';
 import PriceRepeater from './PriceRepeater';
 import ModifierEditor from './ModifierEditor';
+import { resolveModifiers, sourceOf, usageCount } from '../lib/optionGroups';
 import ConfirmDialog from './ui/ConfirmDialog';
 import SavePill from './ui/SavePill';
 import { openMediaPicker } from '../lib/media';
@@ -207,8 +208,9 @@ export default function ItemEditor( { item, store, onArchive, onClose } ) {
 
 	// If the dish is built from ingredients/options that carry their own cost +
 	// calories, add them up so the whole-dish figures can be filled in one tap.
-	const optCost = ( form.modifiers || [] ).reduce( ( s, g ) => s + ( g.options || [] ).reduce( ( t, o ) => t + ( Number( o.cost ) || 0 ), 0 ), 0 );
-	const optKcal = ( form.modifiers || [] ).reduce( ( s, g ) => s + ( g.options || [] ).reduce( ( t, o ) => t + ( Number( o.calories ) || 0 ), 0 ), 0 );
+	const resolvedMods = resolveModifiers( sourceOf( form ), data.optionGroups );
+	const optCost = resolvedMods.reduce( ( s, g ) => s + ( g.options || [] ).reduce( ( t, o ) => t + ( Number( o.cost ) || 0 ), 0 ), 0 );
+	const optKcal = resolvedMods.reduce( ( s, g ) => s + ( g.options || [] ).reduce( ( t, o ) => t + ( Number( o.calories ) || 0 ), 0 ), 0 );
 	const fillFromOptions = () => {
 		const c = Math.round( optCost * 100 ) / 100;
 		const k = Math.round( optKcal );
@@ -234,7 +236,7 @@ export default function ItemEditor( { item, store, onArchive, onClose } ) {
 			! ( f.description || '' ).trim() &&
 			! f.image &&
 			! hasPrice &&
-			! ( f.modifiers || [] ).length &&
+			! sourceOf( f ).length &&
 			! ( f.allergens || [] ).length &&
 			! ( f.dietary || [] ).length &&
 			! ( f.badge || '' ).trim() &&
@@ -357,7 +359,14 @@ export default function ItemEditor( { item, store, onArchive, onClose } ) {
 
 				<PriceRepeater prices={ form.prices || [] } onChange={ ( prices ) => setField( 'prices', prices ) } symbol={ data.currency || '£' } position={ data.currencyPosition || 'before' } />
 
-				<ModifierEditor modifiers={ form.modifiers || [] } onChange={ ( m ) => setNow( 'modifiers', m ) } />
+				<ModifierEditor
+					modifiers={ sourceOf( form ) }
+					onChange={ ( m ) => setNow( 'modifierSource', m ) }
+					shared={ data.optionGroups || [] }
+					usage={ ( id ) => usageCount( data.items, id ) }
+					onCreateShared={ store.createOptionGroup }
+					onUpdateShared={ store.updateOptionGroup }
+				/>
 
 				<Section title="Nutrition &amp; cost" subtitle="Calories show on the menu · cost is private.">
 					<Box>

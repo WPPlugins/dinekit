@@ -24,6 +24,7 @@ import ItemEditor from './ItemEditor';
 import LiveMenuBanner from './LiveMenuBanner';
 import MenuTabs from './MenuTabs';
 import ArchivedDishes from './ArchivedDishes';
+import SharedCustomizations from './SharedCustomizations';
 import ConfirmDialog from './ui/ConfirmDialog';
 import Page from './ui/Page';
 import SectionMediaDialog from './ui/SectionMediaDialog';
@@ -793,6 +794,8 @@ export default function MenuBuilder( { store, openItemId, onOpenItem } ) {
 			) }
 			</>
 			) }
+
+			{ ! q && <SharedCustomizations store={ store } /> }
 
 			{ ! q && <ArchivedDishes archived={ data.archived } onRestore={ store.restoreItem } /> }
 

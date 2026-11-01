@@ -143,6 +143,11 @@ export const api = {
 	itemUsage: ( id ) => request( 'GET', `items/${ id }/usage` ),
 	duplicateItem: ( id ) => request( 'POST', `items/${ id }/duplicate` ),
 	duplicateSection: ( id ) => request( 'POST', `sections/${ id }/duplicate` ),
+	// Shared customization groups, referenced (not copied) by dishes.
+	createOptionGroup: ( data ) => request( 'POST', 'option-groups', data ),
+	updateOptionGroup: ( id, data ) => request( 'PATCH', `option-groups/${ id }`, data ),
+	deleteOptionGroup: ( id ) => request( 'DELETE', `option-groups/${ id }` ),
+	assignOptionGroup: ( id, items ) => request( 'POST', `option-groups/${ id }/assign`, { items } ),
 	createTerm: ( tax, name, extra = {} ) => request( 'POST', `terms/${ tax }`, { name, ...extra } ),
 	updateTerm: ( tax, id, name, extra = {} ) => request( 'PATCH', `terms/${ tax }/${ id }`, { name, ...extra } ),
 	deleteTerm: ( tax, id ) => request( 'DELETE', `terms/${ tax }/${ id }` ),
