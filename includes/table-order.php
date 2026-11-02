@@ -275,6 +275,7 @@ function rest_place( $request ) {
 		require_once DINEKIT_DIR . 'includes/ordering/emails.php';
 		\DineKit\Ordering\Emails\printer_ticket( $oid );
 	}
+	\DineKit\Ordering\fire_round( $oid, $round_id, 'qr' );
 
 	return rest_ensure_response(
 		array(

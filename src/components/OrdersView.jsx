@@ -328,8 +328,15 @@ export default function OrdersView() {
 		api.updateOrder( id, { status } );
 	};
 	const accept = ( id ) => {
+		const was = orders.find( ( o ) => o.id === id );
 		patchLocal( id, { status: 'preparing' } );
-		api.updateOrder( id, { action: 'accept' } ).then( ( o ) => o && patchLocal( id, o ) );
+		api.updateOrder( id, { action: 'accept' } )
+			.then( ( o ) => o && patchLocal( id, o ) )
+			.catch( ( e ) => {
+				// Not accepted (e.g. the card payment failed): put it back as waiting.
+				patchLocal( id, { status: ( was && was.status ) || 'new' } );
+				toast.error( 'Order not accepted', e.message || 'Could not accept that order.' );
+			} );
 	};
 	const reject = ( id ) => {
 		const was = orders.find( ( o ) => o.id === id );

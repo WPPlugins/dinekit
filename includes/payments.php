@@ -185,6 +185,36 @@ function stripe_post( $path, $body ) {
 }
 
 /**
+ * GET from the Stripe API with the merchant's secret key.
+ *
+ * @param string $path Endpoint path, e.g. 'payment_intents/pi_123'.
+ * @return array<string,mixed>|\WP_Error Decoded JSON, or WP_Error.
+ */
+function stripe_get( $path ) {
+	require_once DINEKIT_DIR . 'includes/integrations.php';
+	$sk = \DineKit\Integrations\active_secret();
+	if ( '' === $sk ) {
+		return new \WP_Error( 'dinekit_pay_nokey', __( 'Stripe is not connected.', 'dinekit' ), array( 'status' => 400 ) );
+	}
+	$res = wp_remote_get(
+		'https://api.stripe.com/v1/' . $path,
+		array(
+			'headers' => array( 'Authorization' => 'Bearer ' . $sk ),
+			'timeout' => 20,
+		)
+	);
+	if ( is_wp_error( $res ) ) {
+		return $res;
+	}
+	$json = json_decode( (string) wp_remote_retrieve_body( $res ), true );
+	if ( (int) wp_remote_retrieve_response_code( $res ) >= 300 ) {
+		$msg = isset( $json['error']['message'] ) ? (string) $json['error']['message'] : __( 'Payment could not be started.', 'dinekit' );
+		return new \WP_Error( 'dinekit_pay_api', $msg, array( 'status' => 402 ) );
+	}
+	return is_array( $json ) ? $json : array();
+}
+
+/**
  * Register routes.
  *
  * @return void

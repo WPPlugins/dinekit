@@ -2,14 +2,14 @@
 # This file is distributed under the GPLv2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: DineKit 1.2.21\n"
+"Project-Id-Version: DineKit 1.2.22\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/dinekit\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-01T19:36:40+00:00\n"
+"POT-Creation-Date: 2026-11-02T21:05:36+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: dinekit\n"
@@ -554,13 +554,22 @@ msgstr ""
 msgid "No-show"
 msgstr ""
 
+#. translators: %s: booking status label.
+#. translators: %s: order status label.
+#: includes/bookings/register.php:409
+#: includes/bookings/rest.php:1450
+#: includes/ordering/rest.php:911
+#, php-format
+msgid "Status changed to %s"
+msgstr ""
+
 #. translators: %s: error message.
-#: includes/bookings/register.php:411
+#: includes/bookings/register.php:470
 #, php-format
 msgid "Deposit refund failed (needs manual action): %s"
 msgstr ""
 
-#: includes/bookings/register.php:416
+#: includes/bookings/register.php:475
 msgid "Deposit refunded — please let the guest know"
 msgstr ""
 
@@ -611,14 +620,6 @@ msgstr ""
 msgid "You do not have permission to refund deposits."
 msgstr ""
 
-#. translators: %s: booking status label.
-#. translators: %s: order status label.
-#: includes/bookings/rest.php:1450
-#: includes/ordering/rest.php:884
-#, php-format
-msgid "Status changed to %s"
-msgstr ""
-
 #. translators: %s: guest name.
 #: includes/bookings/rest.php:1474
 #, php-format
@@ -632,68 +633,68 @@ msgid "Cancelled booking — %s"
 msgstr ""
 
 #: includes/bookings/rest.php:1486
-#: includes/bookings/rest.php:1512
-#: includes/ordering/rest.php:935
-#: includes/ordering/rest.php:954
+#: includes/bookings/rest.php:1515
+#: includes/ordering/rest.php:962
+#: includes/ordering/rest.php:981
 msgid "Archived"
 msgstr ""
 
 #: includes/bookings/rest.php:1486
-#: includes/ordering/rest.php:935
+#: includes/ordering/rest.php:962
 msgid "Restored from archive"
 msgstr ""
 
 #: includes/bookings/rest.php:1502
-#: includes/payments.php:258
+#: includes/payments.php:288
 #: includes/sms.php:733
 msgid "Booking not found."
 msgstr ""
 
-#: includes/bookings/rest.php:1750
+#: includes/bookings/rest.php:1753
 msgid "A guest email, phone or name is required."
 msgstr ""
 
-#: includes/bookings/rest.php:2029
+#: includes/bookings/rest.php:2032
 msgid "Online booking is currently closed."
 msgstr ""
 
-#: includes/bookings/rest.php:2038
+#: includes/bookings/rest.php:2041
 msgid "Thanks!"
 msgstr ""
 
-#: includes/bookings/rest.php:2048
+#: includes/bookings/rest.php:2051
 msgid "Too many attempts — please try again a little later."
 msgstr ""
 
-#: includes/bookings/rest.php:2061
+#: includes/bookings/rest.php:2064
 msgid "Please choose a valid date, time and party size."
 msgstr ""
 
-#: includes/bookings/rest.php:2064
+#: includes/bookings/rest.php:2067
 msgid "Please enter your name and a valid email address."
 msgstr ""
 
-#: includes/bookings/rest.php:2086
+#: includes/bookings/rest.php:2089
 msgid "Sorry, we’re fully booked at that time. Please try another time."
 msgstr ""
 
-#: includes/bookings/rest.php:2102
+#: includes/bookings/rest.php:2105
 msgid "Could not save your booking. Please try again."
 msgstr ""
 
-#: includes/bookings/rest.php:2119
+#: includes/bookings/rest.php:2122
 msgid "Booking received online"
 msgstr ""
 
-#: includes/bookings/rest.php:2129
+#: includes/bookings/rest.php:2132
 msgid "You’re on the waitlist — we’ll be in touch if a table frees up."
 msgstr ""
 
-#: includes/bookings/rest.php:2131
+#: includes/bookings/rest.php:2134
 msgid "Your table is booked — see you then!"
 msgstr ""
 
-#: includes/bookings/rest.php:2133
+#: includes/bookings/rest.php:2136
 msgid "Thanks! Your booking request has been sent — we’ll confirm shortly."
 msgstr ""
 
@@ -1418,7 +1419,7 @@ msgstr ""
 #: includes/ordering/emails.php:101
 #: includes/ordering/emails.php:294
 #: includes/ordering/rest.php:320
-#: includes/ordering/rest.php:1185
+#: includes/ordering/rest.php:1212
 #: includes/table-order.php:189
 #, php-format
 msgid "Order #%d"
@@ -1523,7 +1524,7 @@ msgid "Your order"
 msgstr ""
 
 #: includes/ordering/form.php:92
-#: includes/ordering/rest.php:1125
+#: includes/ordering/rest.php:1152
 msgid "Your basket is empty."
 msgstr ""
 
@@ -1536,7 +1537,7 @@ msgid "View order"
 msgstr ""
 
 #: includes/ordering/form.php:95
-#: includes/ordering/ordering.php:995
+#: includes/ordering/ordering.php:1050
 msgid "item"
 msgstr ""
 
@@ -1746,7 +1747,7 @@ msgid "Commission-free customer orders."
 msgstr ""
 
 #: includes/ordering/ordering.php:424
-#: includes/ordering/rest.php:1101
+#: includes/ordering/rest.php:1128
 msgid "Online ordering is currently unavailable."
 msgstr ""
 
@@ -1760,80 +1761,87 @@ msgstr ""
 msgid "Last orders were at %s. We’re no longer taking orders tonight."
 msgstr ""
 
-#: includes/ordering/ordering.php:850
+#. translators: %s: payment provider error message.
+#: includes/ordering/ordering.php:870
+#, php-format
+msgid "The card payment could not be taken (%s). The order has not been accepted — try Accept again, or reject it to release the customer’s card."
+msgstr ""
+
+#: includes/ordering/ordering.php:875
 msgid "Accepted"
 msgstr ""
 
 #. translators: %d: order number.
-#: includes/ordering/ordering.php:857
+#: includes/ordering/ordering.php:881
 #, php-format
 msgid "Accepted order #%d"
 msgstr ""
 
+#: includes/ordering/ordering.php:975
+#: includes/ordering/ordering.php:982
+msgid "Card captured — payment taken"
+msgstr ""
+
 #. translators: %s: error message.
-#: includes/ordering/ordering.php:924
+#: includes/ordering/ordering.php:978
 #, php-format
 msgid "Card capture failed: %s"
 msgstr ""
 
-#: includes/ordering/ordering.php:928
-msgid "Card captured — payment taken"
-msgstr ""
-
-#: includes/ordering/ordering.php:951
+#: includes/ordering/ordering.php:1006
 msgid "Hold released — customer was not charged"
 msgstr ""
 
 #. translators: %s: error message.
-#: includes/ordering/ordering.php:953
+#: includes/ordering/ordering.php:1008
 #, php-format
 msgid "Hold release failed: %s"
 msgstr ""
 
-#: includes/ordering/ordering.php:963
+#: includes/ordering/ordering.php:1018
 msgid "Refunded — please let the customer know"
 msgstr ""
 
 #. translators: %s: error message.
-#: includes/ordering/ordering.php:966
+#: includes/ordering/ordering.php:1021
 #, php-format
 msgid "Refund failed (needs manual action): %s"
 msgstr ""
 
 #. translators: %s: error message.
-#: includes/ordering/ordering.php:1020
+#: includes/ordering/ordering.php:1075
 #, php-format
 msgid "Partial refund failed (needs manual action): %s"
 msgstr ""
 
 #. translators: 1: amount, 2: item list.
-#: includes/ordering/ordering.php:1041
+#: includes/ordering/ordering.php:1096
 #, php-format
 msgid "Refunded %1$s (%2$s)"
 msgstr ""
 
 #. translators: 1: tender type, 2: amount.
-#: includes/ordering/ordering.php:1304
+#: includes/ordering/ordering.php:1359
 #, php-format
 msgid "Payment taken: %1$s %2$s"
 msgstr ""
 
-#: includes/ordering/ordering.php:1313
+#: includes/ordering/ordering.php:1368
 msgid "Tab settled & closed"
 msgstr ""
 
-#: includes/ordering/ordering.php:1426
-#: includes/ordering/ordering.php:1438
+#: includes/ordering/ordering.php:1481
+#: includes/ordering/ordering.php:1493
 #: includes/ordering/rest.php:305
 msgid "Walk-in"
 msgstr ""
 
-#: includes/ordering/ordering.php:1443
+#: includes/ordering/ordering.php:1498
 msgid "Walk-in booked into the diary from the till"
 msgstr ""
 
 #: includes/ordering/rest.php:301
-#: includes/ordering/rest.php:1009
+#: includes/ordering/rest.php:1036
 msgid "Add at least one item."
 msgstr ""
 
@@ -1845,274 +1853,274 @@ msgstr ""
 msgid "Order created by staff"
 msgstr ""
 
-#: includes/ordering/rest.php:492
-#: includes/ordering/rest.php:951
-#: includes/ordering/rest.php:1005
-#: includes/payments.php:313
+#: includes/ordering/rest.php:510
+#: includes/ordering/rest.php:978
+#: includes/ordering/rest.php:1032
+#: includes/payments.php:343
 #: includes/terminal.php:214
 msgid "Order not found."
 msgstr ""
 
-#: includes/ordering/rest.php:518
+#: includes/ordering/rest.php:536
 msgid "You do not have permission to void or refund orders."
 msgstr ""
 
-#: includes/ordering/rest.php:529
+#: includes/ordering/rest.php:551
 msgid "Rejected & cancelled"
-msgstr ""
-
-#. translators: %d: order number.
-#: includes/ordering/rest.php:534
-#, php-format
-msgid "Rejected & refunded order #%d"
-msgstr ""
-
-#. translators: 1: amount, 2: order number.
-#: includes/ordering/rest.php:544
-#, php-format
-msgid "Partially refunded %1$s on order #%2$d"
-msgstr ""
-
-#: includes/ordering/rest.php:554
-msgid "Refunded"
 msgstr ""
 
 #. translators: %d: order number.
 #: includes/ordering/rest.php:556
 #, php-format
+msgid "Rejected & refunded order #%d"
+msgstr ""
+
+#. translators: 1: amount, 2: order number.
+#: includes/ordering/rest.php:566
+#, php-format
+msgid "Partially refunded %1$s on order #%2$d"
+msgstr ""
+
+#: includes/ordering/rest.php:576
+msgid "Refunded"
+msgstr ""
+
+#. translators: %d: order number.
+#: includes/ordering/rest.php:578
+#, php-format
 msgid "Refunded order #%d"
 msgstr ""
 
-#: includes/ordering/rest.php:561
+#: includes/ordering/rest.php:583
 msgid "Receipt re-sent to customer"
 msgstr ""
 
-#: includes/ordering/rest.php:561
+#: includes/ordering/rest.php:583
 msgid "Receipt resend failed"
 msgstr ""
 
 #. translators: %s: station name (kitchen/bar/all).
-#: includes/ordering/rest.php:566
+#: includes/ordering/rest.php:588
 #, php-format
 msgid "Ticket printed (%s)"
 msgstr ""
 
 #. translators: %d: number of items fired.
-#: includes/ordering/rest.php:600
+#: includes/ordering/rest.php:622
 #, php-format
 msgid "Fired %d item to the kitchen"
 msgid_plural "Fired %d items to the kitchen"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/ordering/rest.php:681
+#: includes/ordering/rest.php:704
 msgid "You do not have permission to void a fired item."
 msgstr ""
 
 #. translators: %s: item name.
-#: includes/ordering/rest.php:693
+#: includes/ordering/rest.php:716
 #, php-format
 msgid "Removed %s from the tab"
 msgstr ""
 
-#: includes/ordering/rest.php:698
+#: includes/ordering/rest.php:721
 msgid "Table checked"
 msgstr ""
 
-#: includes/ordering/rest.php:705
+#: includes/ordering/rest.php:728
 msgid "Service/tip/discount updated"
 msgstr ""
 
-#: includes/ordering/rest.php:713
+#: includes/ordering/rest.php:736
 msgid "You do not have permission to comp a bill."
 msgstr ""
 
 #. translators: 1: order number, 2: currency symbol, 3: amount, 4: tender type.
-#: includes/ordering/rest.php:721
+#: includes/ordering/rest.php:744
 #, php-format
 msgid "Order #%1$d — %2$s%3$s taken (%4$s)"
 msgstr ""
 
-#: includes/ordering/rest.php:729
-#: includes/ordering/rest.php:790
+#: includes/ordering/rest.php:752
+#: includes/ordering/rest.php:813
 msgid "You do not have permission to amend payments."
 msgstr ""
 
-#: includes/ordering/rest.php:738
-#: includes/ordering/rest.php:803
+#: includes/ordering/rest.php:761
+#: includes/ordering/rest.php:826
 msgid "That payment list is out of date — reopen it and try again."
 msgstr ""
 
 #. translators: 1: tender type, 2: amount.
-#: includes/ordering/rest.php:743
+#: includes/ordering/rest.php:766
 #, php-format
 msgid "Payment removed by manager: %1$s %2$s"
 msgstr ""
 
-#: includes/ordering/rest.php:752
+#: includes/ordering/rest.php:775
 msgid "Tab reopened — balance outstanding"
 msgstr ""
 
-#: includes/ordering/rest.php:762
+#: includes/ordering/rest.php:785
 msgid "Only dine-in tabs can be cancelled this way."
 msgstr ""
 
-#: includes/ordering/rest.php:766
+#: includes/ordering/rest.php:789
 msgid "Money has been taken on this tab — settle or amend it instead."
 msgstr ""
 
-#: includes/ordering/rest.php:771
+#: includes/ordering/rest.php:794
 msgid "The kitchen already has part of this tab — void the lines instead."
 msgstr ""
 
-#: includes/ordering/rest.php:775
+#: includes/ordering/rest.php:798
 msgid "Tab cancelled — opened by mistake, nothing fired or paid"
 msgstr ""
 
-#: includes/ordering/rest.php:794
+#: includes/ordering/rest.php:817
 msgid "Unknown payment method."
 msgstr ""
 
 #. translators: 1: old tender type, 2: new tender type, 3: amount.
-#: includes/ordering/rest.php:809
+#: includes/ordering/rest.php:832
 #, php-format
 msgid "Payment method changed by manager: %1$s → %2$s (%3$s)"
 msgstr ""
 
-#: includes/ordering/rest.php:816
+#: includes/ordering/rest.php:839
 msgid "You do not have permission to reopen a settled tab."
 msgstr ""
 
-#: includes/ordering/rest.php:819
+#: includes/ordering/rest.php:842
 msgid "Only dine-in tabs can be reopened."
 msgstr ""
 
-#: includes/ordering/rest.php:822
+#: includes/ordering/rest.php:845
 msgid "Tab reopened by manager"
 msgstr ""
 
-#: includes/ordering/rest.php:831
+#: includes/ordering/rest.php:854
 msgid "Receipt emailed"
 msgstr ""
 
 #. translators: %s: table name.
-#: includes/ordering/rest.php:837
+#: includes/ordering/rest.php:860
 #, php-format
 msgid "Moved to %s"
 msgstr ""
 
 #. translators: %s: table name.
-#: includes/ordering/rest.php:837
+#: includes/ordering/rest.php:860
 msgid "no table"
 msgstr ""
 
-#: includes/ordering/rest.php:841
+#: includes/ordering/rest.php:864
 msgid "You do not have permission to reopen a closed bill."
 msgstr ""
 
-#: includes/ordering/rest.php:844
+#: includes/ordering/rest.php:867
 msgid "Tab reopened"
 msgstr ""
 
 #. translators: %d: points redeemed.
-#: includes/ordering/rest.php:862
+#: includes/ordering/rest.php:885
 #, php-format
 msgid "Redeemed %d loyalty points"
 msgstr ""
 
-#: includes/ordering/rest.php:867
+#: includes/ordering/rest.php:890
 msgid "Tab closed"
 msgstr ""
 
 #. translators: %d: order number.
-#: includes/ordering/rest.php:921
+#: includes/ordering/rest.php:948
 #, php-format
 msgid "Cancelled & refunded order #%d"
 msgstr ""
 
 #. translators: %s: payment status.
-#: includes/ordering/rest.php:929
+#: includes/ordering/rest.php:956
 #, php-format
 msgid "Payment marked %s"
 msgstr ""
 
-#: includes/ordering/rest.php:983
+#: includes/ordering/rest.php:1010
 msgid "Item not found."
 msgstr ""
 
 #. translators: %d: number of items added.
-#: includes/ordering/rest.php:1034
+#: includes/ordering/rest.php:1061
 #, php-format
 msgid "Added %d item to the tab"
 msgid_plural "Added %d items to the tab"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/ordering/rest.php:1086
+#: includes/ordering/rest.php:1113
 msgid "That day isn’t available for pre-orders."
 msgstr ""
 
-#: includes/ordering/rest.php:1118
+#: includes/ordering/rest.php:1145
 msgid "Too many attempts — please try again shortly."
 msgstr ""
 
-#: includes/ordering/rest.php:1128
+#: includes/ordering/rest.php:1155
 msgid "Your order is below the minimum."
 msgstr ""
 
-#: includes/ordering/rest.php:1139
+#: includes/ordering/rest.php:1166
 msgid "Please enter a delivery address."
 msgstr ""
 
-#: includes/ordering/rest.php:1142
+#: includes/ordering/rest.php:1169
 msgid "Your order is below the delivery minimum."
 msgstr ""
 
-#: includes/ordering/rest.php:1152
+#: includes/ordering/rest.php:1179
 msgid "Please enter your name and a contact email or phone."
 msgstr ""
 
-#: includes/ordering/rest.php:1161
+#: includes/ordering/rest.php:1188
 msgid "Please choose a time for your pre-order."
 msgstr ""
 
-#: includes/ordering/rest.php:1164
+#: includes/ordering/rest.php:1191
 msgid "We’re closed at that time — please choose another."
 msgstr ""
 
-#: includes/ordering/rest.php:1169
+#: includes/ordering/rest.php:1196
 msgid "That time is no longer available — please choose another."
 msgstr ""
 
-#: includes/ordering/rest.php:1176
+#: includes/ordering/rest.php:1203
 msgid "That time slot is fully booked — please choose another time."
 msgstr ""
 
-#: includes/ordering/rest.php:1190
+#: includes/ordering/rest.php:1217
 msgid "Could not place your order. Please try again."
 msgstr ""
 
-#: includes/ordering/rest.php:1226
+#: includes/ordering/rest.php:1253
 msgid "Order received online"
 msgstr ""
 
-#: includes/ordering/rest.php:1228
+#: includes/ordering/rest.php:1255
 msgid "Auto-accepted"
 msgstr ""
 
-#: includes/ordering/rest.php:1259
+#: includes/ordering/rest.php:1286
 msgid "Almost there — please pay to confirm your order."
 msgstr ""
 
-#: includes/ordering/rest.php:1261
+#: includes/ordering/rest.php:1288
 msgid "Order received! The restaurant is checking it now — we’ll email you as soon as it’s accepted."
 msgstr ""
 
-#: includes/ordering/rest.php:1264
+#: includes/ordering/rest.php:1291
 msgid "Order placed! We’ll deliver it to you."
 msgstr ""
 
-#: includes/ordering/rest.php:1265
+#: includes/ordering/rest.php:1292
 msgid "Order placed! We’ll have it ready for collection."
 msgstr ""
 
@@ -2140,32 +2148,34 @@ msgid "Card payments are not set up for this venue’s currency yet. Please pay 
 msgstr ""
 
 #: includes/payments.php:147
-#: includes/payments.php:317
+#: includes/payments.php:347
 msgid "This order has no payable total."
 msgstr ""
 
 #: includes/payments.php:163
+#: includes/payments.php:197
 #: includes/terminal.php:53
 msgid "Stripe is not connected."
 msgstr ""
 
 #: includes/payments.php:181
+#: includes/payments.php:211
 msgid "Payment could not be started."
 msgstr ""
 
-#: includes/payments.php:262
+#: includes/payments.php:292
 msgid "No deposit is required for this booking."
 msgstr ""
 
-#: includes/payments.php:265
+#: includes/payments.php:295
 msgid "This deposit has already been paid."
 msgstr ""
 
-#: includes/payments.php:401
+#: includes/payments.php:431
 msgid "Invalid signature."
 msgstr ""
 
-#: includes/payments.php:446
+#: includes/payments.php:476
 msgid "Deposit paid"
 msgstr ""
 

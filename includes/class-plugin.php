@@ -217,6 +217,20 @@ final class Plugin {
 			}
 		}
 
+		// One-time: cancel bookings that were archived while still active, so they
+		// stop holding tables and showing on Home.
+		if ( ! get_option( 'dinekit_archived_repaired' ) ) {
+			try {
+				require_once DINEKIT_DIR . 'includes/bookings/register.php';
+				Bookings\repair_archived_active();
+				update_option( 'dinekit_archived_repaired', 1 );
+			} catch ( \Throwable $e ) {
+				if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+					error_log( 'DineKit archived bookings: ' . $e->getMessage() ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+				}
+			}
+		}
+
 		// Opening Hours are the single source of truth for "are we trading?".
 		// Availability no longer falls back to an invisible default week, so make
 		// sure every install has a real, editable one. Runs above the version gate

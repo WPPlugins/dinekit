@@ -27,7 +27,23 @@ function bookings_where( $meta ) {
 			'post_status'    => 'publish',
 			'posts_per_page' => 500,
 			'no_found_rows'  => true,
-			'meta_query'     => array( $meta ), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+			// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+			'meta_query'     => array(
+				$meta,
+				// Archived ("Cancel & archive") bookings are hidden, as in the diary.
+				array(
+					'relation' => 'OR',
+					array(
+						'key'     => 'dinekit_archived',
+						'compare' => 'NOT EXISTS',
+					),
+					array(
+						'key'     => 'dinekit_archived',
+						'value'   => '1',
+						'compare' => '!=',
+					),
+				),
+			),
 		)
 	);
 	return $query->posts;

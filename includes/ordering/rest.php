@@ -480,6 +480,24 @@ function table_history( $request ) {
 }
 
 /**
+ * Drop an idempotency ref recorded for an action that then failed, so the
+ * client's retry (offline queue, second tap) runs again instead of replaying
+ * as already done.
+ *
+ * @param int    $id  Order id.
+ * @param string $ref The client's action ref ('' = none sent).
+ * @return void
+ */
+function forget_action_ref( $id, $ref ) {
+	if ( '' === $ref ) {
+		return;
+	}
+	$refs = json_decode( (string) get_post_meta( $id, 'dinekit_order_applied_refs', true ), true );
+	$refs = is_array( $refs ) ? array_values( array_diff( $refs, array( $ref ) ) ) : array();
+	update_post_meta( $id, 'dinekit_order_applied_refs', wp_slash( wp_json_encode( $refs ) ) );
+}
+
+/**
  * PATCH /orders/:id — accept/reject, change status/payment, or archive. Every
  * change is written to the order's history trail.
  *
@@ -523,7 +541,11 @@ function update_order( $request ) {
 	$num = (int) get_post_meta( $id, 'dinekit_order_number', true );
 
 	if ( 'accept' === $action ) {
-		Ordering\accept_order( $id );
+		$accepted = Ordering\accept_order( $id );
+		if ( is_wp_error( $accepted ) ) {
+			forget_action_ref( $id, $action_ref ); // A retry must run again, not replay as done.
+			return $accepted;
+		}
 	} elseif ( 'reject' === $action ) {
 		update_post_meta( $id, 'dinekit_order_status', 'cancelled' );
 		Ordering\log_event( $id, __( 'Rejected & cancelled', 'dinekit' ) );
@@ -598,6 +620,7 @@ function update_order( $request ) {
 			update_post_meta( $id, 'dinekit_order_status', 'sent' );
 			/* translators: %d: number of items fired. */
 			Ordering\log_event( $id, sprintf( _n( 'Fired %d item to the kitchen', 'Fired %d items to the kitchen', $new, 'dinekit' ), $new ) . ( '' !== $fnote ? ' — “' . $fnote . '”' : '' ) );
+			Ordering\fire_round( $id, $round_id, 'staff' );
 		}
 	} elseif ( 'kitchen_stage' === $action ) {
 		// Advance ONE fired round (identified by its firedAt) through the kitchen —
@@ -875,7 +898,11 @@ function update_order( $request ) {
 	// preparing IS accepting it — run the whole accept lifecycle, not a bare
 	// status write, or the card hold is never captured and no ticket prints.
 	if ( 'preparing' === $status && Ordering\awaiting_acceptance( $id ) ) {
-		Ordering\accept_order( $id );
+		$accepted = Ordering\accept_order( $id );
+		if ( is_wp_error( $accepted ) ) {
+			forget_action_ref( $id, $action_ref ); // A retry must run again, not replay as done.
+			return $accepted;
+		}
 		$status = '';
 	}
 	if ( '' !== $status && array_key_exists( $status, $statuses ) ) {

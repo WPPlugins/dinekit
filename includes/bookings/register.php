@@ -390,6 +390,65 @@ function log_event( $id, $event ) {
 }
 
 /**
+ * Mark a booking Cancelled if it is still active (pending, waitlist, confirmed
+ * or seated). Used by "Cancel & archive" so an archived booking can never keep
+ * holding its table or showing on Home. Completed, no-show and already
+ * cancelled bookings keep their status. Does not email the guest.
+ *
+ * @param int $id Booking id.
+ * @return bool True when the status was changed.
+ */
+function cancel_if_active( $id ) {
+	$status = (string) get_post_meta( $id, 'dinekit_status', true );
+	if ( ! in_array( $status, array( 'pending', 'provisional', 'confirmed', 'seated' ), true ) ) {
+		return false;
+	}
+	update_post_meta( $id, 'dinekit_status', 'cancelled' );
+	$labels = statuses();
+	/* translators: %s: booking status label. */
+	log_event( $id, sprintf( __( 'Status changed to %s', 'dinekit' ), $labels['cancelled'] ) );
+	return true;
+}
+
+/**
+ * One-time repair: bookings archived ("deleted") by earlier versions while
+ * still active kept their status, so they went on holding tables and showing
+ * on Home. Cancel them. Safe to re-run; touches archived bookings only.
+ *
+ * @return int Number of bookings repaired.
+ */
+function repair_archived_active() {
+	$query = new \WP_Query(
+		array(
+			'post_type'      => 'dinekit_booking',
+			'post_status'    => 'publish',
+			'posts_per_page' => -1,
+			'fields'         => 'ids',
+			'no_found_rows'  => true,
+			'meta_query'     => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+				array(
+					'key'   => 'dinekit_archived',
+					'value' => '1',
+				),
+				array(
+					'key'     => 'dinekit_status',
+					'value'   => array( 'pending', 'provisional', 'confirmed', 'seated' ),
+					'compare' => 'IN',
+				),
+			),
+		)
+	);
+
+	$n = 0;
+	foreach ( $query->posts as $id ) {
+		if ( cancel_if_active( (int) $id ) ) {
+			++$n;
+		}
+	}
+	return $n;
+}
+
+/**
  * When a booking with a paid deposit is cancelled, refund it via Stripe and
  * flag the guest for notification. No-op if there's no paid deposit.
  *

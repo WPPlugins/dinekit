@@ -10,6 +10,7 @@ import ShoppingBagIcon from '@mui/icons-material/ShoppingBag';
 import { tokens } from '../theme';
 import { api } from '../api/client';
 import { useSyncRevision } from '../lib/useSync';
+import { useToast } from './Toast';
 
 // The kitchen flow, left → right. Tapping a card's button advances it; from
 // "ready" it leaves the board (completed).
@@ -105,6 +106,7 @@ function buildTickets( orders ) {
 }
 
 export default function KitchenView() {
+	const toast = useToast();
 	const [ orders, setOrders ] = useState( null );
 	// A timed order joins the board this many minutes before its slot (0 = all
 	// day). Keeps a 19:00 collection from squatting on the pass since noon.
@@ -193,7 +195,10 @@ export default function KitchenView() {
 				await api.updateOrder( t.orderId, { status: next === 'done' ? 'completed' : next } );
 			}
 		} catch ( e ) {
-			// fall through to reload
+			// Usually "the card payment failed": say so, then reload (it stays in New).
+			if ( e && e.message ) {
+				toast.error( 'Not started', e.message );
+			}
 		} finally {
 			setBusy( ( b ) => { const n = { ...b }; delete n[ t.id ]; return n; } );
 			load(); // Reconcile the board (a round may have merged/left).

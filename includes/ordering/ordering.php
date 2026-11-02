@@ -831,13 +831,19 @@ function log_event( $id, $event ) {
  * $context is 'staff' here; auto-accepted orders fire the same pair with 'auto'
  * (see fire_accepted()).
  *
+ * The card hold is captured FIRST. If Stripe refuses the capture, nothing
+ * else happens: the order stays New (waiting), no ticket prints, the customer
+ * is not told it was accepted, `dinekit_order_accepted` does not fire, and
+ * `dinekit_order_accept_failed( $id, $context, $error )` fires instead. The
+ * claim is released so staff can retry Accept, or Reject to release the hold.
+ *
  * @param int $id Order id.
- * @return void
+ * @return true|\WP_Error True when accepted (or already accepted); WP_Error when the card capture failed.
  */
 function accept_order( $id ) {
 	$id = (int) $id;
 	if ( ! namespace\claim_acceptance( $id ) ) {
-		return;
+		return true;
 	}
 	/**
 	 * Fires just before a held online order is accepted.
@@ -846,9 +852,27 @@ function accept_order( $id ) {
 	 * @param string $context 'staff' (Orders Accept, KDS Start, staff app) or 'auto'.
 	 */
 	do_action( 'dinekit_before_accept_order', $id, 'staff' );
+	$captured = capture_payment( $id ); // Captures an authorized hold when present (no-op otherwise).
+	if ( is_wp_error( $captured ) ) {
+		delete_post_meta( $id, 'dinekit_order_accepted_at' ); // Let staff retry.
+		/**
+		 * Fires when accepting an order was stopped because the card payment
+		 * could not be taken. The order stays New (waiting for acceptance).
+		 *
+		 * @param int       $id      Order id.
+		 * @param string    $context 'staff'.
+		 * @param \WP_Error $error   The capture error.
+		 */
+		do_action( 'dinekit_order_accept_failed', $id, 'staff', $captured );
+		return new \WP_Error(
+			'dinekit_capture_failed',
+			/* translators: %s: payment provider error message. */
+			sprintf( __( 'The card payment could not be taken (%s). The order has not been accepted — try Accept again, or reject it to release the customer’s card.', 'dinekit' ), $captured->get_error_message() ),
+			array( 'status' => 402 )
+		);
+	}
 	update_post_meta( $id, 'dinekit_order_status', 'preparing' );
 	log_event( $id, __( 'Accepted', 'dinekit' ) );
-	capture_payment( $id ); // Captures an authorized hold when present (no-op otherwise).
 	require_once DINEKIT_DIR . 'includes/ordering/emails.php';
 	Emails\printer_ticket( $id ); // Auto-print the kitchen ticket on accept.
 	Emails\accepted( $id );
@@ -856,6 +880,7 @@ function accept_order( $id ) {
 	/* translators: %d: order number. */
 	\DineKit\Activity\log( 'order', sprintf( __( 'Accepted order #%d', 'dinekit' ), (int) get_post_meta( $id, 'dinekit_order_number', true ) ) );
 	namespace\fire_accepted( $id, 'staff' );
+	return true;
 }
 
 /**
@@ -867,6 +892,27 @@ function accept_order( $id ) {
  */
 function claim_acceptance( $id ) {
 	return (bool) add_post_meta( (int) $id, 'dinekit_order_accepted_at', time(), true );
+}
+
+/**
+ * Fire the public "round fired" action for integrations, once a dine-in round
+ * has been saved to the order. The round's lines are the order lines whose
+ * `firedId` equals $round_id.
+ *
+ * @param int    $id       Order (tab) id.
+ * @param string $round_id The round's firedId.
+ * @param string $context  'qr' (guest at the table) or 'staff' (POS / staff app).
+ * @return void
+ */
+function fire_round( $id, $round_id, $context ) {
+	/**
+	 * Fires after a dine-in round has been sent to the kitchen and saved.
+	 *
+	 * @param int    $id       Order (tab) id.
+	 * @param string $round_id The round id; its lines carry this as `firedId`.
+	 * @param string $context  'qr' (guest QR table ordering) or 'staff' (POS / staff app).
+	 */
+	do_action( 'dinekit_round_fired', (int) $id, (string) $round_id, (string) $context );
 }
 
 /**
@@ -907,25 +953,34 @@ function awaiting_acceptance( $id ) {
  * mode); immediately-charged and cash orders are left untouched.
  *
  * @param int $id Order id.
- * @return void
+ * @return true|\WP_Error True when captured or nothing to capture; WP_Error when the capture failed.
  */
 function capture_payment( $id ) {
 	$pi  = (string) get_post_meta( $id, 'dinekit_order_pi', true );
 	$pay = (string) get_post_meta( $id, 'dinekit_order_payment', true );
 	// 'authorized' = webhook confirmed the hold; 'pending' = hold placed but the
-	// webhook may not have landed yet — capture is safe either way (Stripe errors
-	// harmlessly if there's nothing to capture).
+	// webhook may not have landed yet. Either way the capture must succeed
+	// before the order counts as accepted.
 	if ( '' === $pi || ! in_array( $pay, array( 'authorized', 'pending' ), true ) ) {
-		return;
+		return true;
 	}
 	require_once DINEKIT_DIR . 'includes/payments.php';
 	$res = \DineKit\Payments\stripe_post( 'payment_intents/' . rawurlencode( $pi ) . '/capture', array() );
 	if ( is_wp_error( $res ) ) {
+		// Already captured elsewhere (e.g. in the Stripe dashboard)? Then the
+		// money IS taken — record it and carry on rather than block the order.
+		$intent = \DineKit\Payments\stripe_get( 'payment_intents/' . rawurlencode( $pi ) );
+		if ( ! is_wp_error( $intent ) && isset( $intent['status'] ) && 'succeeded' === $intent['status'] ) {
+			update_post_meta( $id, 'dinekit_order_payment', 'paid' );
+			log_event( $id, __( 'Card captured — payment taken', 'dinekit' ) );
+			return true;
+		}
 		log_event( $id, sprintf( /* translators: %s: error message. */ __( 'Card capture failed: %s', 'dinekit' ), $res->get_error_message() ) );
-		return;
+		return $res;
 	}
 	update_post_meta( $id, 'dinekit_order_payment', 'paid' );
 	log_event( $id, __( 'Card captured — payment taken', 'dinekit' ) );
+	return true;
 }
 
 /**

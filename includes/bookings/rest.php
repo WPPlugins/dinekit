@@ -1508,6 +1508,9 @@ function delete_booking( $request ) {
 		}
 	}
 	Bookings\refund_deposit( $id );
+	// "Cancel & archive": an active booking must stop being active, or it keeps
+	// holding its table, counting covers and showing on Home (ticket #24).
+	Bookings\cancel_if_active( $id );
 	update_post_meta( $id, 'dinekit_archived', 1 );
 	Bookings\log_event( $id, __( 'Archived', 'dinekit' ) );
 	return rest_ensure_response( booking_response( $id ) );
