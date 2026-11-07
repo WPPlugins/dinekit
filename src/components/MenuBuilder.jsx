@@ -29,20 +29,19 @@ import ConfirmDialog from './ui/ConfirmDialog';
 import Page from './ui/Page';
 import SectionMediaDialog from './ui/SectionMediaDialog';
 import { api } from '../api/client';
-import { __, _n, sprintf, tx } from '../lib/i18n';
 
 // Consequences the owner can't see from the menu screen: is this dish sitting on
 // an order the kitchen is cooking right now, and how much history references it?
 function ArchiveUsage( { usage } ) {
 	if ( ! usage ) {
 		return (
-			<Typography sx={ { fontSize: 12.5, color: tokens.muted2 } }>{ __( 'Checking orders…' ) }</Typography>
+			<Typography sx={ { fontSize: 12.5, color: tokens.muted2 } }>Checking orders…</Typography>
 		);
 	}
 	if ( ! usage.total ) {
 		return (
 			<Typography sx={ { fontSize: 12.5, color: tokens.muted2 } }>
-				{ __( 'No orders have ever included this dish.' ) }
+				No orders have ever included this dish.
 			</Typography>
 		);
 	}
@@ -58,15 +57,14 @@ function ArchiveUsage( { usage } ) {
 		>
 			{ live && (
 				<Typography sx={ { fontSize: 13, fontWeight: 600, color: tokens.amber, mb: 0.25 } }>
-					{ usage.liveNumbers?.length
-						? sprintf( _n( 'On %1$d live order (#%2$s)', 'On %1$d live orders (#%2$s)', usage.live ), usage.live, usage.liveNumbers.join( ', #' ) )
-						: sprintf( _n( 'On %d live order', 'On %d live orders', usage.live ), usage.live ) }
+					On { usage.live } live order{ usage.live === 1 ? '' : 's' }
+					{ usage.liveNumbers?.length ? ` (#${ usage.liveNumbers.join( ', #' ) })` : '' }
 				</Typography>
 			) }
 			<Typography sx={ { fontSize: 12.5, color: live ? tokens.ink2 : tokens.muted } }>
 				{ live
-					? __( 'Those orders are unaffected — they keep their own copy of the dish. It just won’t be orderable again.' )
-					: sprintf( _n( 'Used in %s past order, which keep their own copy.', 'Used in %s past orders, which keep their own copy.', usage.total ), usage.capped ? `${ usage.total }+` : usage.total ) }
+					? 'Those orders are unaffected — they keep their own copy of the dish. It just won’t be orderable again.'
+					: `Used in ${ usage.capped ? `${ usage.total }+` : usage.total } past order${ usage.total === 1 ? '' : 's' }, which keep their own copy.` }
 			</Typography>
 		</Box>
 	);
@@ -188,7 +186,7 @@ export default function MenuBuilder( { store, openItemId, onOpenItem } ) {
 	const exportCsv = async () => {
 		setCsvBusy( true );
 		try {
-			const res = await api.exportMenu( selectedMenu );
+			const res = await api.exportMenu();
 			const blob = new Blob( [ res.csv ], { type: 'text/csv;charset=utf-8;' } );
 			const url = URL.createObjectURL( blob );
 			const a = document.createElement( 'a' );
@@ -198,64 +196,41 @@ export default function MenuBuilder( { store, openItemId, onOpenItem } ) {
 			a.click();
 			a.remove();
 			URL.revokeObjectURL( url );
-			toast.info( __( 'Menu exported' ), sprintf( _n( '%d dish saved to CSV.', '%d dishes saved to CSV.', res.count ), res.count ) );
+			toast.info( 'Menu exported', `${ res.count } dish${ res.count === 1 ? '' : 'es' } saved to CSV.` );
 		} catch ( e ) {
-			toast.error( __( 'Export failed' ), e.message );
+			toast.error( 'Export failed', e.message );
 		} finally {
 			setCsvBusy( false );
 		}
 	};
-	// Import is two steps: a preview that changes nothing, then the real thing.
-	const [ csvPreview, setCsvPreview ] = useState( null ); // { csv, name, r }
-	const previewCsv = async ( file ) => {
+	const importCsv = async ( file ) => {
 		if ( ! file ) {
 			return;
 		}
 		setCsvBusy( true );
 		try {
 			const csv = await file.text();
-			const r = await api.importMenu( csv, selectedMenu, true );
-			setCsvPreview( { csv, name: file.name, r } );
-		} catch ( e ) {
-			toast.error( __( 'Import failed' ), e.message );
-		} finally {
-			setCsvBusy( false );
-			if ( fileRef.current ) {
-				fileRef.current.value = '';
-			}
-		}
-	};
-	const importCsv = async () => {
-		if ( ! csvPreview ) {
-			return;
-		}
-		setCsvBusy( true );
-		try {
-			const r = await api.importMenu( csvPreview.csv, selectedMenu, false );
-			setCsvPreview( null );
+			const r = await api.importMenu( csv );
 			await store.reload();
 			const bits = [];
 			if ( r.created ) {
-				bits.push( sprintf( __( '%d added' ), r.created ) );
+				bits.push( `${ r.created } added` );
 			}
 			if ( r.updated ) {
-				bits.push( sprintf( __( '%d updated' ), r.updated ) );
+				bits.push( `${ r.updated } updated` );
 			}
 			if ( r.sectionsCreated ) {
-				bits.push( sprintf( _n( '%d new section', '%d new sections', r.sectionsCreated ), r.sectionsCreated ) );
-			}
-			if ( r.unchanged ) {
-				bits.push( sprintf( __( '%d unchanged' ), r.unchanged ) );
+				bits.push( `${ r.sectionsCreated } new section${ r.sectionsCreated === 1 ? '' : 's' }` );
 			}
 			if ( r.skipped ) {
-				bits.push( sprintf( __( '%d skipped' ), r.skipped ) );
+				bits.push( `${ r.skipped } skipped` );
 			}
-			toast.info( __( 'Menu imported' ), bits.length ? bits.join( ' · ' ) : __( 'No changes.' ) );
+			toast.info( 'Menu imported', bits.length ? bits.join( ' · ' ) : 'No changes.' );
 			if ( r.unknownAllergens && r.unknownAllergens.length ) {
-				toast.error( __( 'Some allergens were not recognised' ), sprintf( __( 'Left off: %s. Add them under Allergens first, then re-import.' ), r.unknownAllergens.join( ', ' ) ) );
+				toast.error( 'Some allergens were not recognised', `Left off: ${ r.unknownAllergens.join( ', ' ) }. Add them under Allergens first, then re-import.` );
 			}
 		} catch ( e ) {
-			toast.error( __( 'Import failed' ), e.message );
+			toast.error( 'Import failed', e.message );
 		} finally {
 			setCsvBusy( false );
 			if ( fileRef.current ) {
@@ -277,9 +252,9 @@ export default function MenuBuilder( { store, openItemId, onOpenItem } ) {
 		try {
 			await store.updateSectionMedia( mediaSection.id, mediaSection.name, patch );
 			setMediaSection( null );
-			toast.success( __( 'Section updated' ), __( 'Photo and video changes are live on your menu.' ) );
+			toast.success( 'Section updated', 'Photo and video changes are live on your menu.' );
 		} catch ( e ) {
-			toast.error( __( 'Couldn’t save' ), e.message );
+			toast.error( 'Couldn’t save', e.message );
 		} finally {
 			setMediaBusy( false );
 		}
@@ -481,16 +456,16 @@ export default function MenuBuilder( { store, openItemId, onOpenItem } ) {
 		setStartBusy( true );
 		try {
 			const extra = selectedMenu ? { menu: selectedMenu } : {};
-			for ( const name of [ __( 'Starters' ), __( 'Mains' ), __( 'Desserts' ) ] ) {
+			for ( const name of [ 'Starters', 'Mains', 'Desserts' ] ) {
 				// eslint-disable-next-line no-await-in-loop
 				await store.createTerm( 'dinekit_section', name, extra );
 			}
 			toast.success(
-				__( 'Starters, Mains and Desserts added' ),
-				__( 'Add your dishes into them — rename or delete any section you don’t need.' )
+				'Starters, Mains and Desserts added',
+				'Add your dishes into them — rename or delete any section you don’t need.'
 			);
 		} catch ( e ) {
-			toast.error( __( 'Couldn’t add the sections' ), e.message );
+			toast.error( 'Couldn’t add the sections', e.message );
 		} finally {
 			setStartBusy( false );
 		}
@@ -508,9 +483,9 @@ export default function MenuBuilder( { store, openItemId, onOpenItem } ) {
 			const term = await store.createTerm( 'dinekit_section', name, selectedMenu ? { menu: selectedMenu } : {} );
 			await Promise.all( ids.map( ( id ) => store.updateItem( id, { sections: [ term.id ] } ) ) );
 			await store.reload();
-			toast.success( sprintf( __( '“%s” created' ), name ), sprintf( _n( '%d dish moved into the new section.', '%d dishes moved into the new section.', ids.length ), ids.length ) );
+			toast.success( `“${ name }” created`, `${ ids.length } dish${ ids.length === 1 ? '' : 'es' } moved into the new section.` );
 		} catch ( e ) {
-			toast.error( __( 'Couldn’t create the section' ), e.message );
+			toast.error( 'Couldn’t create the section', e.message );
 		}
 	};
 
@@ -572,7 +547,7 @@ export default function MenuBuilder( { store, openItemId, onOpenItem } ) {
 
 	const sectionLabel = ( item ) => {
 		const s = ( item.sections || [] ).map( ( id ) => sectionsById[ id ] ).find( Boolean );
-		return s ? s.name : __( 'No section' );
+		return s ? s.name : 'No section';
 	};
 
 	return (
@@ -587,30 +562,31 @@ export default function MenuBuilder( { store, openItemId, onOpenItem } ) {
 			{ firstRun && (
 				<Box sx={ { maxWidth: 560, mx: 'auto', mt: 4, mb: 2 } }>
 					<Typography sx={ { fontSize: 20, fontWeight: 650, color: tokens.ink, textAlign: 'center', letterSpacing: '-0.015em' } }>
-						{ selectedMenuName ? sprintf( __( 'Let’s fill your “%s”' ), selectedMenuName ) : __( 'Let’s build your menu' ) }
+						{ selectedMenuName ? `Let’s fill your “${ selectedMenuName }”` : 'Let’s build your menu' }
 					</Typography>
 					<Typography sx={ { fontSize: 13.5, color: tokens.muted, textAlign: 'center', mt: 0.75, mb: 2.5 } }>
-						{ __( 'Three ways to start — you can change everything later, and nothing goes live on your website until you’re happy with it.' ) }
+						Three ways to start — you can change everything later, and nothing goes live on your
+						website until you’re happy with it.
 					</Typography>
 					<Stack spacing={ 1.25 }>
 						<StartAction
 							primary
 							icon={ <RestaurantMenuIcon sx={ { fontSize: 20 } } /> }
-							label={ __( 'Add your first dish' ) }
-							hint={ __( 'Name, price, description, allergens — one dish at a time.' ) }
+							label="Add your first dish"
+							hint="Name, price, description, allergens — one dish at a time."
 							onClick={ () => addItem( NONE ) }
 						/>
 						<StartAction
 							icon={ <ViewAgendaOutlinedIcon sx={ { fontSize: 20 } } /> }
-							label={ __( 'Start with sections' ) }
-							hint={ __( 'Sets up Starters, Mains and Desserts for you to fill in.' ) }
+							label="Start with sections"
+							hint="Sets up Starters, Mains and Desserts for you to fill in."
 							disabled={ startBusy }
 							onClick={ startWithSections }
 						/>
 						<StartAction
 							icon={ <FileUploadIcon sx={ { fontSize: 20 } } /> }
-							label={ __( 'Import from a spreadsheet' ) }
-							hint={ __( 'Already typed up in Excel or Google Sheets? Bring it in as a CSV file.' ) }
+							label="Import from a spreadsheet"
+							hint="Already typed up in Excel or Google Sheets? Bring it in as a CSV file."
 							disabled={ csvBusy }
 							onClick={ () => fileRef.current && fileRef.current.click() }
 						/>
@@ -629,22 +605,23 @@ export default function MenuBuilder( { store, openItemId, onOpenItem } ) {
 				sx={ { mb: 1.5 } }
 			>
 				<Typography sx={ { fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: tokens.muted2 } }>
-					{ __( 'Dishes' ) }
+					Dishes
 				</Typography>
 				<Typography sx={ { fontSize: 13, color: tokens.muted, flex: 1 } }>
 					{ selectedMenuName
-						? sprintf( __( 'Everything on your “%s” menu. Sections are optional — group dishes when it helps.' ), selectedMenuName )
-						: __( 'All your dishes. Sections are optional — group into Starters, Mains… when it helps, and drag dishes between them.' ) }
+						? `Everything on your “${ selectedMenuName }” menu. Sections are optional — group dishes when it helps.`
+						: 'All your dishes. Sections are optional — group into Starters, Mains… when it helps, and drag dishes between them.' }
 				</Typography>
 				{ /* The primary action stays on screen however far the board scrolls. */ }
 				<Button size="small" variant="contained" startIcon={ <AddIcon /> } onClick={ () => addItem( NONE ) }>
-					{ __( 'Add dish' ) }
+					Add dish
 				</Button>
 			</Stack>
 
 			{ selectedMenu > 0 && boardItemCount === 0 && (
 				<Box sx={ { mb: 2, p: 2, bgcolor: tokens.accentSoft, borderRadius: 2, fontSize: 13, color: tokens.accentDark } }>
-					{ sprintf( __( 'No dishes are in the “%1$s” menu yet. Add dishes below (they’ll join this menu), or open any existing dish and tick “%1$s” under Menus.' ), selectedMenuName ) }
+					No dishes are in the “{ selectedMenuName }” menu yet. Add dishes below (they’ll join this
+					menu), or open any existing dish and tick “{ selectedMenuName }” under Menus.
 				</Box>
 			) }
 
@@ -654,7 +631,7 @@ export default function MenuBuilder( { store, openItemId, onOpenItem } ) {
 				<TextField
 					value={ query }
 					onChange={ ( e ) => setQuery( e.target.value ) }
-					placeholder={ __( 'Search dishes…' ) }
+					placeholder="Search dishes…"
 					size="small"
 					fullWidth
 					InputProps={ { startAdornment: <InputAdornment position="start"><SearchIcon sx={ { fontSize: 18, color: tokens.muted2 } } /></InputAdornment> } }
@@ -666,12 +643,12 @@ export default function MenuBuilder( { store, openItemId, onOpenItem } ) {
 			     quietly. Several is a mess worth a proper warning. */ }
 			{ dupTitles.length === 1 && (
 				<Typography sx={ { fontSize: 12.5, color: tokens.muted, mt: -1, mb: 2 } }>
-					{ tx( __( 'Two dishes are both called %1$s — fine if that’s on purpose.' ), <strong>{ dupTitles[ 0 ] }</strong> ) }
+					Two dishes are both called <strong>{ dupTitles[ 0 ] }</strong> — fine if that’s on purpose.
 				</Typography>
 			) }
 			{ dupTitles.length > 1 && (
 				<Alert severity="warning" sx={ { mb: 2, '& .MuiAlert-message': { fontSize: 13 } } }>
-					{ tx( __( 'Duplicate dish names: %1$s. Rename or remove copies so diners aren’t confused.' ), <strong>{ dupTitles.join( ', ' ) }</strong> ) }
+					Duplicate dish names: <strong>{ dupTitles.join( ', ' ) }</strong>. Rename or remove copies so diners aren’t confused.
 				</Alert>
 			) }
 
@@ -679,7 +656,7 @@ export default function MenuBuilder( { store, openItemId, onOpenItem } ) {
 			{ q && (
 				<Stack spacing={ 1 } sx={ { mb: 3 } }>
 					{ matches.length === 0 && (
-						<Typography sx={ { color: tokens.muted, fontSize: 14, py: 2, textAlign: 'center' } }>{ sprintf( __( 'No dishes match “%s”.' ), query ) }</Typography>
+						<Typography sx={ { color: tokens.muted, fontSize: 14, py: 2, textAlign: 'center' } }>No dishes match “{ query }”.</Typography>
 					) }
 					{ matches.map( ( it ) => (
 						<Stack
@@ -690,7 +667,7 @@ export default function MenuBuilder( { store, openItemId, onOpenItem } ) {
 							onClick={ () => setEditingId( it.id ) }
 							sx={ { bgcolor: tokens.surface, border: `1px solid ${ tokens.border }`, borderRadius: '10px', px: 1.75, py: 1.25, cursor: 'pointer', '&:hover': { borderColor: tokens.border2, boxShadow: tokens.shadowSm } } }
 						>
-							<Typography sx={ { flex: 1, fontWeight: 600, fontSize: 14, color: tokens.ink } } noWrap>{ it.title || __( 'Untitled dish' ) }</Typography>
+							<Typography sx={ { flex: 1, fontWeight: 600, fontSize: 14, color: tokens.ink } } noWrap>{ it.title || 'Untitled dish' }</Typography>
 							<Chip label={ sectionLabel( it ) } size="small" sx={ { bgcolor: tokens.soft, color: tokens.muted, fontWeight: 600 } } />
 						</Stack>
 					) ) }
@@ -746,7 +723,7 @@ export default function MenuBuilder( { store, openItemId, onOpenItem } ) {
 						   where this group IS the menu. Name it for what the owner is
 						   looking at. */
 						<SortableSection
-							section={ { id: NONE, name: sectionCount ? __( 'Other dishes' ) : __( 'Your dishes' ) } }
+							section={ { id: NONE, name: sectionCount ? 'Other dishes' : 'Your dishes' } }
 							itemIds={ board.map[ NONE ] }
 							containerId={ cid( NONE ) }
 							itemsById={ itemsById }
@@ -773,18 +750,14 @@ export default function MenuBuilder( { store, openItemId, onOpenItem } ) {
 					onClick={ () => setShowBulk( true ) }
 					sx={ { mt: 2, color: tokens.muted } }
 				>
-					{ __( 'Edit this menu in a spreadsheet' ) }
+					Edit this menu in a spreadsheet
 				</Button>
 			) : (
 				<Stack direction="row" spacing={ 1 } alignItems="center" flexWrap="wrap" sx={ { mt: 2, mb: 0.5 } }>
-					<Typography sx={ { fontSize: 12.5, color: tokens.muted, mr: 0.5 } }>{ __( 'Bulk edit' ) }</Typography>
-					<Button size="small" variant="outlined" startIcon={ <FileDownloadIcon /> } disabled={ csvBusy } onClick={ exportCsv }>{ __( 'Export CSV' ) }</Button>
-					<Button size="small" variant="outlined" startIcon={ <FileUploadIcon /> } disabled={ csvBusy } onClick={ () => fileRef.current && fileRef.current.click() }>{ __( 'Import CSV' ) }</Button>
-					<Typography sx={ { fontSize: 11.5, color: tokens.muted2 } }>
-						{ selectedMenuName
-							? sprintf( __( 'Exports the dishes on “%s” and imports into it. Dishes keep their ID so edits update the right dish, and you see what will change before anything is saved. Importing never deletes anything.' ), selectedMenuName )
-							: __( 'Exports every dish. Dishes keep their ID so edits update the right dish, and you see what will change before anything is saved. Importing never deletes anything.' ) }
-					</Typography>
+					<Typography sx={ { fontSize: 12.5, color: tokens.muted, mr: 0.5 } }>Bulk edit</Typography>
+					<Button size="small" variant="outlined" startIcon={ <FileDownloadIcon /> } disabled={ csvBusy } onClick={ exportCsv }>Export CSV</Button>
+					<Button size="small" variant="outlined" startIcon={ <FileUploadIcon /> } disabled={ csvBusy } onClick={ () => fileRef.current && fileRef.current.click() }>Import CSV</Button>
+					<Typography sx={ { fontSize: 11.5, color: tokens.muted2 } }>Export to a spreadsheet, edit, and re-import — dishes keep their ID so edits update the right dish. Importing never deletes anything.</Typography>
 				</Stack>
 			) }
 
@@ -800,20 +773,21 @@ export default function MenuBuilder( { store, openItemId, onOpenItem } ) {
 				} }
 			>
 				<TextField
-					placeholder={ __( 'Add a section — e.g. Starters, Mains, Desserts, Sides' ) }
+					placeholder="Add a section — e.g. Starters, Mains, Desserts, Sides"
 					value={ newSection }
 					onChange={ ( e ) => setNewSection( e.target.value ) }
 					onKeyDown={ ( e ) => e.key === 'Enter' && addSection() }
 					sx={ { flex: 1 } }
 				/>
 				<Button variant="contained" startIcon={ <AddIcon /> } onClick={ addSection }>
-					{ __( 'Add section' ) }
+					Add section
 				</Button>
 			</Stack>
 			<Typography sx={ { fontSize: 12, color: tokens.muted2, mt: 0.75 } }>
-				{ tx( __( 'Sections are optional — a short menu works fine as a simple list of dishes. When you do use them, they group dishes %1$s this menu (Starters, Mains…) and give diners headings to jump between when ordering.' ), <em>{ __( 'within' ) }</em> ) }
-				{ selectedMenu ? ' ' + __( 'Sections you add here belong to this menu only.' ) : '' }
-				{ ' ' + __( 'Running separate menus — Lunch, Dinner, Christmas? Use the menu switcher at the top instead.' ) }
+				Sections are optional — a short menu works fine as a simple list of dishes. When you do use
+				them, they group dishes <em>within</em> this menu (Starters, Mains…) and give diners headings
+				to jump between when ordering.{ selectedMenu ? ' Sections you add here belong to this menu only.' : '' } Running
+				separate menus — Lunch, Dinner, Christmas? Use the menu switcher at the top instead.
 			</Typography>
 
 			</>
@@ -844,12 +818,11 @@ export default function MenuBuilder( { store, openItemId, onOpenItem } ) {
 					} }
 				>
 					<Typography sx={ { fontSize: 12.5, color: tokens.muted, pl: 0.75 } }>
-						{ selectedMenuName
-							? sprintf( _n( '%1$d dish in %2$s', '%1$d dishes in %2$s', boardItemCount ), boardItemCount, selectedMenuName )
-							: sprintf( _n( '%d dish', '%d dishes', boardItemCount ), boardItemCount ) }
+						{ boardItemCount } dish{ boardItemCount === 1 ? '' : 'es' }
+						{ selectedMenuName ? ` in ${ selectedMenuName }` : '' }
 					</Typography>
 					<Button size="small" variant="contained" startIcon={ <AddIcon /> } onClick={ () => addItem( NONE ) }>
-						{ __( 'Add dish' ) }
+						Add dish
 					</Button>
 				</Stack>
 			) }
@@ -861,7 +834,7 @@ export default function MenuBuilder( { store, openItemId, onOpenItem } ) {
 				ref={ fileRef }
 				type="file"
 				accept=".csv,text/csv"
-				onChange={ ( e ) => previewCsv( e.target.files && e.target.files[ 0 ] ) }
+				onChange={ ( e ) => importCsv( e.target.files && e.target.files[ 0 ] ) }
 				sx={ { display: 'none' } }
 			/>
 
@@ -884,63 +857,17 @@ export default function MenuBuilder( { store, openItemId, onOpenItem } ) {
 			) }
 
 			<ConfirmDialog
-				open={ !! csvPreview }
-				destructive={ false }
-				title={ __( 'Check before you import' ) }
-				message={ csvPreview ? ( selectedMenuName
-					? sprintf( __( '%1$s, into “%2$s”. Nothing has been changed yet.' ), csvPreview.name, selectedMenuName )
-					: sprintf( __( '%s. Nothing has been changed yet.' ), csvPreview.name ) ) : '' }
-				confirmLabel={ __( 'Import' ) }
-				cancelLabel={ __( 'Cancel' ) }
-				busy={ csvBusy }
-				confirmDisabled={ !! csvPreview && ! csvPreview.r.created && ! csvPreview.r.updated }
-				onConfirm={ importCsv }
-				onCancel={ () => setCsvPreview( null ) }
-				details={ csvPreview && (
-					<Box data-dk="csv-preview">
-						<Stack direction="row" spacing={ 1 } flexWrap="wrap" useFlexGap sx={ { mb: 1 } }>
-							<Chip size="small" data-dk="csv-preview-created" label={ sprintf( _n( '%d new dish', '%d new dishes', csvPreview.r.created ), csvPreview.r.created ) } sx={ { bgcolor: tokens.soft, fontWeight: 600 } } />
-							<Chip size="small" data-dk="csv-preview-updated" label={ sprintf( _n( '%d dish updated', '%d dishes updated', csvPreview.r.updated ), csvPreview.r.updated ) } sx={ { bgcolor: tokens.soft, fontWeight: 600 } } />
-							<Chip size="small" data-dk="csv-preview-unchanged" label={ sprintf( __( '%d unchanged' ), csvPreview.r.unchanged || 0 ) } sx={ { bgcolor: tokens.soft, fontWeight: 600 } } />
-							{ csvPreview.r.skipped > 0 && <Chip size="small" data-dk="csv-preview-skipped" label={ sprintf( __( '%d skipped' ), csvPreview.r.skipped ) } sx={ { bgcolor: tokens.soft, fontWeight: 600 } } /> }
-							{ csvPreview.r.sectionsCreated > 0 && <Chip size="small" label={ sprintf( _n( '%d new section', '%d new sections', csvPreview.r.sectionsCreated ), csvPreview.r.sectionsCreated ) } sx={ { bgcolor: tokens.soft, fontWeight: 600 } } /> }
-						</Stack>
-						{ csvPreview.r.sharedUpdated > 0 && (
-							<Alert severity="warning" sx={ { mb: 1 } } data-dk="csv-preview-shared">
-								{ sprintf( _n( '%d of the dishes being updated is also on another menu. The change will show there too.', '%d of the dishes being updated are also on other menus. The changes will show there too.', csvPreview.r.sharedUpdated ), csvPreview.r.sharedUpdated ) }
-							</Alert>
-						) }
-						{ ( csvPreview.r.warnings || [] ).length > 0 && (
-							<Box data-dk="csv-preview-warnings" sx={ { maxHeight: 160, overflowY: 'auto', border: `1px solid ${ tokens.border }`, borderRadius: 1, p: 1 } }>
-								{ csvPreview.r.warnings.map( ( w, i ) => (
-									<Typography key={ i } sx={ { fontSize: 12.5, color: tokens.ink2, mb: 0.5 } }>{ w }</Typography>
-								) ) }
-								{ csvPreview.r.moreWarnings > 0 && <Typography sx={ { fontSize: 12.5, color: tokens.muted } }>{ sprintf( __( 'And %d more.' ), csvPreview.r.moreWarnings ) }</Typography> }
-							</Box>
-						) }
-						{ ( csvPreview.r.unknownAllergens || [] ).length > 0 && (
-							<Typography sx={ { fontSize: 12.5, color: tokens.ink2, mt: 1 } }>
-								{ sprintf( __( 'Allergens not recognised, which will be left off: %s. Add them under Allergens first.' ), csvPreview.r.unknownAllergens.join( ', ' ) ) }
-							</Typography>
-						) }
-						{ ! csvPreview.r.created && ! csvPreview.r.updated && (
-							<Typography sx={ { fontSize: 12.5, color: tokens.muted, mt: 1 } }>{ __( 'There is nothing to import: every dish in the file already matches your menu, or was skipped.' ) }</Typography>
-						) }
-					</Box>
-				) }
-			/>
-			<ConfirmDialog
 				open={ !! deletingSection }
-				title={ sprintf( __( 'Delete the “%s” section?' ), deletingSection?.name ) }
+				title={ `Delete the “${ deletingSection?.name }” section?` }
 				message={
 					( deletingSection?.count
-						? sprintf( _n( 'Its %d dish stays on the menu — they just lose their grouping and move back in with the other loose dishes.', 'Its %d dishes stay on the menu — they just lose their grouping and move back in with the other loose dishes.', deletingSection.count ), deletingSection.count )
-						: __( 'The section is empty, so nothing else changes.' ) ) +
+						? `Its ${ deletingSection.count } dish${ deletingSection.count === 1 ? '' : 'es' } stay${ deletingSection.count === 1 ? 's' : '' } on the menu — they just lose their grouping and move back in with the other loose dishes.`
+						: 'The section is empty, so nothing else changes.' ) +
 					( deletingSection?.shared
-						? ' ' + __( '⚠ This is a shared section (created before sections became per-menu), so deleting it removes the grouping from EVERY menu that uses it.' )
+						? ' ⚠ This is a shared section (created before sections became per-menu), so deleting it removes the grouping from EVERY menu that uses it.'
 						: '' )
 				}
-				confirmLabel={ __( 'Delete section' ) }
+				confirmLabel="Delete section"
 				busy={ deleteSectionBusy }
 				onConfirm={ doDeleteSection }
 				onCancel={ () => setDeletingSection( null ) }
@@ -948,9 +875,9 @@ export default function MenuBuilder( { store, openItemId, onOpenItem } ) {
 
 			<ConfirmDialog
 				open={ !! archiving }
-				title={ archiving?.title ? sprintf( __( 'Archive “%s”?' ), archiving.title ) : __( 'Archive this dish?' ) }
-				message={ __( 'It\'ll be hidden from your menu, your public page and online ordering. Past orders keep it, and you can restore it any time.' ) }
-				confirmLabel={ __( 'Archive dish' ) }
+				title={ `Archive ${ archiving?.title ? `“${ archiving.title }”` : 'this dish' }?` }
+				message="It'll be hidden from your menu, your public page and online ordering. Past orders keep it, and you can restore it any time."
+				confirmLabel="Archive dish"
 				busy={ archiveBusy }
 				onConfirm={ doArchive }
 				onCancel={ () => setArchiving( null ) }

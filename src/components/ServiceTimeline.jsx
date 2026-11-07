@@ -1,8 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Box, Stack, Typography, Tooltip } from '../ui';
 import { tokens } from '../theme';
-import { statusColor, statusMeta } from '../lib/bookings';
-import { __, _n, sprintf } from '../lib/i18n';
+import { statusColor } from '../lib/bookings';
 
 // Full-width service view: tables down the left, the day's clock across the top,
 // each booking a block on its table's row positioned by time + turn length.
@@ -44,7 +43,7 @@ export default function ServiceTimeline( { bookings, tables, areas, combos, even
 
 	const zones = ( areas || [] ).map( ( a ) => ( { id: a.id, name: a.name } ) );
 	if ( tables.some( ( t ) => ! ( t.areaId || 0 ) ) ) {
-		zones.push( { id: 0, name: __( 'Unzoned' ) } );
+		zones.push( { id: 0, name: 'Unzoned' } );
 	}
 
 	// ---- "Now" marker (today only): red line + greyed-out past -------------
@@ -89,9 +88,7 @@ export default function ServiceTimeline( { bookings, tables, areas, combos, even
 				return false;
 			}
 			const os = toMin( o.time );
-			// Each booking holds its table for its own length (large parties may stay longer).
-			const mine = ( bookings.find( ( x ) => x.id === selfId ) || {} ).duration || turnMin;
-			return os < startMin + mine && os + ( o.duration || turnMin ) > startMin;
+			return os < startMin + turnMin && os + turnMin > startMin;
 		} );
 
 	// The drag listens on WINDOW, not the block: React re-renders while the
@@ -175,16 +172,12 @@ export default function ServiceTimeline( { bookings, tables, areas, combos, even
 	const Block = ( { b } ) => {
 		const start = Math.max( openMin, toMin( b.time ) );
 		const left = ( ( start - openMin ) / span ) * 100;
-		const width = Math.max( 4, Math.min( 100 - left, ( ( b.duration || turnMin ) / span ) * 100 ) );
+		const width = Math.max( 4, Math.min( 100 - left, ( turnMin / span ) * 100 ) );
 		const soft = 'provisional' === b.status || 'waitlist' === b.status;
 		const isOrigin = drag && drag.id === b.id;
-		let tip = sprintf( __( '%1$s · %2$s · %3$sp · %4$s' ), b.time, b.name || __( 'Guest' ), b.party, 'waitlist' === b.status ? __( 'Waitlist' ) : statusMeta( b.status ).label );
-		if ( b.notes ) {
-			tip = sprintf( __( '%1$s — “%2$s”' ), tip, b.notes );
-		}
-		if ( onMove ) {
-			tip = sprintf( __( '%s — drag to move, click to edit' ), tip );
-		}
+		const tip = `${ b.time } · ${ b.name || 'Guest' } · ${ b.party }p · ${ b.status }`
+			+ ( b.notes ? ` — “${ b.notes }”` : '' )
+			+ ( onMove ? ' — drag to move, click to edit' : '' );
 		return (
 			<Tooltip title={ tip }>
 				<Box
@@ -220,12 +213,12 @@ export default function ServiceTimeline( { bookings, tables, areas, combos, even
 						// While dragging, the ORIGIN stays put as a dashed outline so you
 						// can see where it came from; the solid preview is the real thing.
 						opacity: isOrigin ? 0.3 : ( soft ? 0.82 : 1 ),
-						border: isOrigin ? '1px dashed rgba(255,255,255,0.9)' : ( soft ? '1px dashed rgba(255,255,255,0.6)' : '1px solid rgba(255,255,255,0.25)' ), // wording-ignore
+						border: isOrigin ? '1px dashed rgba(255,255,255,0.9)' : ( soft ? '1px dashed rgba(255,255,255,0.6)' : '1px solid rgba(255,255,255,0.25)' ),
 					} }
 				>
 					{ !! b.notes && <span aria-hidden="true" style={ { flexShrink: 0, fontSize: 10 } } title={ b.notes }>📝</span> }
 					<span style={ { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }>
-						{ b.time } { b.name || __( 'Guest' ) } · { b.party }
+						{ b.time } { b.name || 'Guest' } · { b.party }
 					</span>
 				</Box>
 			</Tooltip>
@@ -236,8 +229,7 @@ export default function ServiceTimeline( { bookings, tables, areas, combos, even
 	// the row under the pointer. Red = collides with another booking there.
 	const DragPreview = () => {
 		const left = ( ( drag.min - openMin ) / span ) * 100;
-		const dragged = ( bookings.find( ( x ) => x.id === drag.id ) || {} ).duration || turnMin;
-		const width = Math.max( 4, Math.min( 100 - left, ( dragged / span ) * 100 ) );
+		const width = Math.max( 4, Math.min( 100 - left, ( turnMin / span ) * 100 ) );
 		return (
 			<Box
 				sx={ {
@@ -263,7 +255,7 @@ export default function ServiceTimeline( { bookings, tables, areas, combos, even
 				} }
 			>
 				<span style={ { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }>
-					{ drag.valid ? `${ hhmm( drag.min ) } ${ drag.name || __( 'Guest' ) } · ${ drag.party }` : sprintf( __( '✕ %s — table already booked' ), hhmm( drag.min ) ) }
+					{ drag.valid ? `${ hhmm( drag.min ) } ${ drag.name || 'Guest' } · ${ drag.party }` : `✕ ${ hhmm( drag.min ) } — table already booked` }
 				</span>
 			</Box>
 		);
@@ -299,14 +291,14 @@ export default function ServiceTimeline( { bookings, tables, areas, combos, even
 						}
 					} : undefined }
 					onClick={ clickable ? ( e ) => createAt( tableId, e ) : undefined }
-					title={ clickable && ! drag ? __( 'Click to add a booking here' ) : undefined }
+					title={ clickable && ! drag ? 'Click to add a booking here' : undefined }
 					sx={ {
 						position: 'relative',
 						flex: 1,
 						minWidth: 0,
 						cursor: drag ? 'grabbing' : ( clickable ? 'copy' : 'default' ),
 						// Per-hour vertical gridlines for clear separation.
-						backgroundImage: head ? 'none' : `repeating-linear-gradient(to right, ${ tokens.border } 0 1px, transparent 1px ${ hourPct }%)`, // wording-ignore
+						backgroundImage: head ? 'none' : `repeating-linear-gradient(to right, ${ tokens.border } 0 1px, transparent 1px ${ hourPct }%)`,
 						'&:hover': clickable && ! drag ? { bgcolor: tokens.soft } : {},
 					} }
 				>
@@ -323,7 +315,7 @@ export default function ServiceTimeline( { bookings, tables, areas, combos, even
 				{ /* Clock axis */ }
 				<Stack direction="row" sx={ { bgcolor: tokens.soft } }>
 					<Box sx={ { width: LABEL_W, flexShrink: 0, px: 1.5, py: 1, borderRight: `1px solid ${ tokens.border }` } }>
-						<Typography sx={ { fontSize: 12, fontWeight: 700, color: tokens.muted } }>{ __( 'Tables' ) }</Typography>
+						<Typography sx={ { fontSize: 12, fontWeight: 700, color: tokens.muted } }>Tables</Typography>
 					</Box>
 					<Box ref={ axisRef } sx={ { position: 'relative', flex: 1, height: 32 } }>
 						{ ticks.map( ( m ) => (
@@ -340,7 +332,7 @@ export default function ServiceTimeline( { bookings, tables, areas, combos, even
 					return (
 						<Stack key={ 'ev' + ev.id } direction="row" sx={ { borderTop: `1px solid ${ tokens.border }`, minHeight: 34, bgcolor: tokens.violetSoft } }>
 							<Box sx={ { width: LABEL_W, flexShrink: 0, px: 1.5, py: 0.75, borderRight: `1px solid ${ tokens.border }` } }>
-								<Typography sx={ { fontSize: 11, fontWeight: 700, color: tokens.violet, textTransform: 'uppercase', letterSpacing: '0.03em' } }>{ __( 'Event' ) }</Typography>
+								<Typography sx={ { fontSize: 11, fontWeight: 700, color: tokens.violet, textTransform: 'uppercase', letterSpacing: '0.03em' } }>Event</Typography>
 							</Box>
 							<Box sx={ { position: 'relative', flex: 1, minWidth: 0 } }>
 								<Box sx={ { position: 'absolute', left: `${ left }%`, top: 4, bottom: 4, display: 'flex', alignItems: 'center', px: 1, bgcolor: tokens.violet, color: '#fff', borderRadius: '6px', fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap', maxWidth: '96%', overflow: 'hidden' } }>
@@ -351,7 +343,7 @@ export default function ServiceTimeline( { bookings, tables, areas, combos, even
 					);
 				} ) }
 
-				{ unassigned.length > 0 && <Row label={ sprintf( __( 'Unassigned · %d' ), unassigned.length ) } blocks={ unassigned } head /> }
+				{ unassigned.length > 0 && <Row label={ `Unassigned · ${ unassigned.length }` } blocks={ unassigned } head /> }
 
 				{ zones.map( ( z ) => {
 					const zt = tables.filter( ( t ) => ( t.areaId || 0 ) === z.id );
@@ -361,14 +353,14 @@ export default function ServiceTimeline( { bookings, tables, areas, combos, even
 					return (
 						<React.Fragment key={ z.id }>
 							<Row label={ z.name } head />
-							{ zt.map( ( t ) => <Row key={ t.id } label={ t.name } sub={ sprintf( _n( '%s seat', '%s seats', t.seats ), t.seats ) } blocks={ rowsFor( t.id ) } tableId={ t.id } /> ) }
+							{ zt.map( ( t ) => <Row key={ t.id } label={ t.name } sub={ `${ t.seats } seats` } blocks={ rowsFor( t.id ) } tableId={ t.id } /> ) }
 						</React.Fragment>
 					);
 				} ) }
 
 				{ active.length === 0 && (
 					<Box sx={ { p: 3, textAlign: 'center' } }>
-						<Typography sx={ { fontSize: 13, color: tokens.muted2 } }>{ __( 'No bookings for this day yet.' ) }</Typography>
+						<Typography sx={ { fontSize: 13, color: tokens.muted2 } }>No bookings for this day yet.</Typography>
 					</Box>
 				) }
 

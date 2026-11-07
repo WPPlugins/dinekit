@@ -23,9 +23,7 @@ import EditIcon from '@mui/icons-material/Edit';
 import { tokens } from '../theme';
 import { isMoneyish, isIntish } from '../lib/numbers';
 import { blankGroup } from '../lib/optionGroups';
-import { useTaxRates, rateLabel } from '../lib/taxRates';
 import SharedGroupDialog from './SharedGroupDialog';
-import { __, _n, sprintf } from '../lib/i18n';
 
 const labelSx = {
 	textTransform: 'uppercase',
@@ -77,7 +75,6 @@ export default function ModifierEditor( {
 			type: g.type,
 			min: g.min,
 			max: g.max,
-			tax: g.tax || '',
 			options: g.options || [],
 		} );
 		if ( created && created.id ) {
@@ -92,14 +89,14 @@ export default function ModifierEditor( {
 	return (
 		<Box>
 			<Stack direction="row" justifyContent="space-between" alignItems="center" sx={ { mb: 0.75 } }>
-				<Typography sx={ labelSx } component="span">{ __( 'Customizations' ) }</Typography>
+				<Typography sx={ labelSx } component="span">Customizations</Typography>
 				<Button
 					size="small"
 					startIcon={ <AddIcon /> }
 					onClick={ ( e ) => ( canShare && shared.length ? setAddAnchor( e.currentTarget ) : addGroup() ) }
 					sx={ { color: tokens.accent } }
 				>
-					{ __( 'Add' ) }
+					Add
 				</Button>
 			</Stack>
 			<Menu anchorEl={ addAnchor } open={ !! addAnchor } onClose={ () => setAddAnchor( null ) }>
@@ -109,7 +106,7 @@ export default function ModifierEditor( {
 						addGroup();
 					} }
 				>
-					{ __( 'New for this dish' ) }
+					New for this dish
 				</MenuItem>
 				{ available.map( ( g ) => (
 					<MenuItem
@@ -120,17 +117,18 @@ export default function ModifierEditor( {
 						} }
 					>
 						<LinkIcon sx={ { fontSize: 16, mr: 1, color: tokens.muted2 } } />
-						{ g.name || __( 'Untitled shared group' ) }
+						{ g.name || 'Untitled shared group' }
 					</MenuItem>
 				) ) }
 				{ available.length === 0 && (
-					<MenuItem disabled>{ __( 'All shared customizations are already on this dish' ) }</MenuItem>
+					<MenuItem disabled>All shared customizations are already on this dish</MenuItem>
 				) }
 			</Menu>
 
 			{ groups.length === 0 && (
 				<Typography sx={ { fontSize: 13, color: tokens.muted2 } }>
-					{ __( 'Let diners tweak this dish — remove ingredients (“no onions”), or offer choices (base, sauce, extra toppings) with optional prices.' ) }
+					Let diners tweak this dish — remove ingredients (“no onions”), or offer choices
+					(base, sauce, extra toppings) with optional prices.
 				</Typography>
 			) }
 
@@ -150,19 +148,19 @@ export default function ModifierEditor( {
 							<Stack direction="row" spacing={ 1 } alignItems="center" sx={ { mb: 1 } }>
 								<TextField
 									size="small"
-									placeholder={ g.type === 'remove' ? __( 'Group (e.g. Ingredients)' ) : __( 'Group (e.g. Base)' ) }
+									placeholder={ g.type === 'remove' ? 'Group (e.g. Ingredients)' : 'Group (e.g. Base)' }
 									value={ g.name }
 									onChange={ ( e ) => update( gi, { name: e.target.value } ) }
 									sx={ { flex: 1 } }
 								/>
 								{ canShare && (
-									<Tooltip title={ __( 'Save as shared, to reuse on other dishes' ) }>
-										<IconButton size="small" aria-label={ __( 'Save as shared customization' ) } onClick={ () => saveAsShared( gi ) } sx={ { color: tokens.muted2 } }>
+									<Tooltip title="Save as shared, to reuse on other dishes">
+										<IconButton size="small" aria-label="Save as shared customization" onClick={ () => saveAsShared( gi ) } sx={ { color: tokens.muted2 } }>
 											<BookmarkAddOutlinedIcon fontSize="small" />
 										</IconButton>
 									</Tooltip>
 								) }
-								<IconButton size="small" aria-label={ __( 'Remove customization' ) } onClick={ () => removeGroup( gi ) } sx={ { color: tokens.muted2 } }>
+								<IconButton size="small" aria-label="Remove customization" onClick={ () => removeGroup( gi ) } sx={ { color: tokens.muted2 } }>
 									<DeleteOutlineIcon fontSize="small" />
 								</IconButton>
 							</Stack>
@@ -192,44 +190,35 @@ export function optionSummary( g ) {
 
 // A shared group on a dish: read-only here (it belongs to every dish using it).
 function SharedCard( { g, usedBy, onEdit, onCopy, onRemove } ) {
-	let kind;
-	if ( g.type === 'remove' ) {
-		kind = __( 'Removable' );
-	} else if ( g.min === g.max ) {
-		kind = sprintf( __( 'Choose %s' ), g.max );
-	} else if ( g.max ) {
-		kind = sprintf( __( 'Choose %1$s–%2$s' ), g.min, g.max );
-	} else {
-		kind = sprintf( __( 'Choose %s–any' ), g.min );
-	}
+	const kind = g.type === 'remove' ? 'Removable' : `Choose ${ g.min === g.max ? g.max : `${ g.min }–${ g.max || 'any' }` }`;
 	return (
 		<Box sx={ { ...cardSx, borderStyle: 'dashed', bgcolor: tokens.soft } }>
 			<Stack direction="row" spacing={ 1 } alignItems="center" sx={ { mb: 0.5 } }>
 				<LinkIcon sx={ { fontSize: 16, color: tokens.accent } } />
 				<Typography sx={ { fontSize: 14, fontWeight: 600, color: tokens.ink, flex: 1, minWidth: 0 } }>
-					{ g.name || __( 'Untitled shared group' ) }
+					{ g.name || 'Untitled shared group' }
 				</Typography>
-				<Tooltip title={ __( 'Edit for every dish using it' ) }>
-					<IconButton size="small" aria-label={ __( 'Edit shared customization' ) } onClick={ onEdit } sx={ { color: tokens.muted2 } }>
+				<Tooltip title="Edit for every dish using it">
+					<IconButton size="small" aria-label="Edit shared customization" onClick={ onEdit } sx={ { color: tokens.muted2 } }>
 						<EditIcon sx={ { fontSize: 16 } } />
 					</IconButton>
 				</Tooltip>
-				<Tooltip title={ __( 'Copy for this dish only, to change it here without touching other dishes' ) }>
-					<IconButton size="small" aria-label={ __( 'Copy for this dish only' ) } onClick={ onCopy } sx={ { color: tokens.muted2 } }>
+				<Tooltip title="Copy for this dish only, to change it here without touching other dishes">
+					<IconButton size="small" aria-label="Copy for this dish only" onClick={ onCopy } sx={ { color: tokens.muted2 } }>
 						<ContentCopyIcon sx={ { fontSize: 16 } } />
 					</IconButton>
 				</Tooltip>
-				<Tooltip title={ __( 'Take off this dish (other dishes keep it)' ) }>
-					<IconButton size="small" aria-label={ __( 'Remove from this dish' ) } onClick={ onRemove } sx={ { color: tokens.muted2 } }>
+				<Tooltip title="Take off this dish (other dishes keep it)">
+					<IconButton size="small" aria-label="Remove from this dish" onClick={ onRemove } sx={ { color: tokens.muted2 } }>
 						<DeleteOutlineIcon fontSize="small" />
 					</IconButton>
 				</Tooltip>
 			</Stack>
 			<Stack direction="row" spacing={ 0.75 } alignItems="center" flexWrap="wrap" useFlexGap sx={ { mb: 0.5, rowGap: 0.5 } }>
-				<Chip size="small" label={ sprintf( _n( 'Shared · %d dish', 'Shared · %d dishes', usedBy ), usedBy ) } sx={ { height: 20, fontSize: 11, fontWeight: 600, bgcolor: tokens.surface, color: tokens.accent } } />
+				<Chip size="small" label={ `Shared · ${ usedBy } dish${ usedBy === 1 ? '' : 'es' }` } sx={ { height: 20, fontSize: 11, fontWeight: 600, bgcolor: tokens.surface, color: tokens.accent } } />
 				<Chip size="small" label={ kind } sx={ { height: 20, fontSize: 11, bgcolor: tokens.surface, color: tokens.muted } } />
 			</Stack>
-			<Typography sx={ { fontSize: 12.5, color: tokens.muted } }>{ optionSummary( g ) || __( 'No options yet' ) }</Typography>
+			<Typography sx={ { fontSize: 12.5, color: tokens.muted } }>{ optionSummary( g ) || 'No options yet' }</Typography>
 		</Box>
 	);
 }
@@ -237,7 +226,6 @@ function SharedCard( { g, usedBy, onEdit, onCopy, onRemove } ) {
 // Type, min/max and the option rows of one group (shared by the dish editor
 // and the shared-group dialog).
 export function GroupFields( { g, onPatch } ) {
-	const rates = useTaxRates();
 	const setOpt = ( oi, patch ) => onPatch( { options: ( g.options || [] ).map( ( o, idx ) => ( idx === oi ? { ...o, ...patch } : o ) ) } );
 	const addOpt = () => onPatch( { options: [ ...( g.options || [] ), { label: '', price: '' } ] } );
 	const removeOpt = ( oi ) => onPatch( { options: ( g.options || [] ).filter( ( _, idx ) => idx !== oi ) } );
@@ -250,15 +238,15 @@ export function GroupFields( { g, onPatch } ) {
 					value={ g.type }
 					onChange={ ( e, v ) => v && onPatch( { type: v } ) }
 				>
-					<ToggleButton value="remove">{ __( 'Removable' ) }</ToggleButton>
-					<ToggleButton value="choose">{ __( 'Choose' ) }</ToggleButton>
+					<ToggleButton value="remove">Removable</ToggleButton>
+					<ToggleButton value="choose">Choose</ToggleButton>
 				</ToggleButtonGroup>
 				{ g.type === 'choose' && (
 					<>
 						<TextField
 							size="small"
 							type="number"
-							label={ __( 'Min' ) }
+							label="Min"
 							value={ g.min }
 							onChange={ ( e ) => onPatch( { min: Math.max( 0, parseInt( e.target.value, 10 ) || 0 ) } ) }
 							sx={ { width: 74 } }
@@ -266,27 +254,11 @@ export function GroupFields( { g, onPatch } ) {
 						<TextField
 							size="small"
 							type="number"
-							label={ __( 'Max' ) }
+							label="Max"
 							value={ g.max }
 							onChange={ ( e ) => onPatch( { max: Math.max( 0, parseInt( e.target.value, 10 ) || 0 ) } ) }
 							sx={ { width: 74 } }
 						/>
-						{ rates.length > 0 && (
-							<TextField
-								select
-								size="small"
-								label={ __( 'Tax' ) }
-								value={ g.tax || '' }
-								onChange={ ( e ) => onPatch( { tax: e.target.value } ) }
-								sx={ { minWidth: 160 } }
-								data-dk="group-tax"
-							>
-								<MenuItem value="">{ __( 'Same as the dish' ) }</MenuItem>
-								{ rates.map( ( r ) => (
-									<MenuItem key={ r.id } value={ r.id }>{ rateLabel( r ) }</MenuItem>
-								) ) }
-							</TextField>
-						) }
 					</>
 				) }
 			</Stack>
@@ -297,13 +269,12 @@ export function GroupFields( { g, onPatch } ) {
 						key={ oi }
 						g={ g }
 						o={ o }
-						rates={ rates }
 						onChange={ ( patch ) => setOpt( oi, patch ) }
 						onRemove={ () => removeOpt( oi ) }
 					/>
 				) ) }
 				<Button size="small" startIcon={ <AddIcon /> } onClick={ addOpt } sx={ { alignSelf: 'flex-start', color: tokens.muted } }>
-					{ __( 'Option' ) }
+					Option
 				</Button>
 			</Stack>
 		</>
@@ -312,15 +283,14 @@ export function GroupFields( { g, onPatch } ) {
 
 // One option row, with an optional (collapsed by default) cost + calories detail
 // so ingredient-level pricing/nutrition stays subtle until you want it.
-function OptionRow( { g, o, rates = [], onChange, onRemove } ) {
-	const [ open, setOpen ] = React.useState( !! ( o.cost || o.calories || o.tax ) );
-	const taxable = g.type === 'choose' && rates.length > 0;
+function OptionRow( { g, o, onChange, onRemove } ) {
+	const [ open, setOpen ] = React.useState( !! ( o.cost || o.calories ) );
 	return (
 		<Box>
 			<Stack direction="row" spacing={ 1 } alignItems="center" flexWrap="wrap" useFlexGap sx={ { rowGap: 1 } }>
 				<TextField
 					size="small"
-					placeholder={ g.type === 'remove' ? __( 'Ingredient (e.g. Onions)' ) : __( 'Option (e.g. Thin base)' ) }
+					placeholder={ g.type === 'remove' ? 'Ingredient (e.g. Onions)' : 'Option (e.g. Thin base)' }
 					value={ o.label }
 					onChange={ ( e ) => onChange( { label: e.target.value } ) }
 					sx={ { flex: 1 } }
@@ -328,14 +298,14 @@ function OptionRow( { g, o, rates = [], onChange, onRemove } ) {
 				{ g.type === 'choose' && (
 					<TextField
 						size="small"
-						placeholder={ __( '+ price' ) }
+						placeholder="+ price"
 						value={ o.price }
 						error={ ! isMoneyish( o.price ) }
 						onChange={ ( e ) => onChange( { price: e.target.value } ) }
 						sx={ { width: 84 } }
 					/>
 				) }
-				<IconButton size="small" title={ taxable ? __( 'Cost, calories and tax (optional)' ) : __( 'Cost & calories (optional)' ) } onClick={ () => setOpen( ( v ) => ! v ) } sx={ { color: open ? tokens.accent : tokens.muted2 } }>
+				<IconButton size="small" title="Cost &amp; calories (optional)" onClick={ () => setOpen( ( v ) => ! v ) } sx={ { color: open ? tokens.accent : tokens.muted2 } }>
 					<TuneIcon sx={ { fontSize: 16 } } />
 				</IconButton>
 				<IconButton size="small" onClick={ onRemove } sx={ { color: tokens.muted2 } }>
@@ -344,16 +314,8 @@ function OptionRow( { g, o, rates = [], onChange, onRemove } ) {
 			</Stack>
 			{ open && (
 				<Stack direction="row" spacing={ 1 } sx={ { mt: 0.75, pl: 0.5 } }>
-					<TextField size="small" placeholder={ __( 'Cost' ) } value={ o.cost || '' } error={ ! isMoneyish( o.cost ) } onChange={ ( e ) => onChange( { cost: e.target.value } ) } sx={ { width: 100 } } />
-					<TextField size="small" placeholder={ __( 'kcal' ) } value={ o.calories || '' } error={ ! isIntish( o.calories ) } onChange={ ( e ) => onChange( { calories: e.target.value } ) } sx={ { width: 100 } } />
-					{ taxable && (
-						<TextField select size="small" value={ o.tax || '' } onChange={ ( e ) => onChange( { tax: e.target.value } ) } sx={ { minWidth: 160 } } inputProps={ { 'aria-label': __( 'Tax for this option' ) } }>
-							<MenuItem value="">{ __( 'Same as the group' ) }</MenuItem>
-							{ rates.map( ( r ) => (
-								<MenuItem key={ r.id } value={ r.id }>{ rateLabel( r ) }</MenuItem>
-							) ) }
-						</TextField>
-					) }
+					<TextField size="small" placeholder="Cost" value={ o.cost || '' } error={ ! isMoneyish( o.cost ) } onChange={ ( e ) => onChange( { cost: e.target.value } ) } sx={ { width: 100 } } />
+					<TextField size="small" placeholder="kcal" value={ o.calories || '' } error={ ! isIntish( o.calories ) } onChange={ ( e ) => onChange( { calories: e.target.value } ) } sx={ { width: 100 } } />
 				</Stack>
 			) }
 		</Box>

@@ -44,94 +44,13 @@
 }
 
 /* Menu */
-/* A section heading leads its dishes: larger than a dish name, with a rule in
-   the accent (or the section's own colour from the Menu Builder). */
 .dinekit-order__section {
-	font-size: 21px;
+	font-size: 12px;
 	font-weight: 800;
-	line-height: 1.25;
-	letter-spacing: -0.02em;
-	color: var(--dko-ink);
-	margin: 30px 0 14px;
-	padding-bottom: 8px;
-	border-bottom: 2px solid var(--dko-accent);
-}
-.dinekit-order__section--tinted {
-	color: var(--dko-section, var(--dko-ink));
-	border-bottom-color: var(--dko-section, var(--dko-accent));
-}
-
-/* Dish badge ("New", "Chef's pick"): the menu's badge, on the order page too. */
-.dinekit-order__badge {
-	display: inline-block;
-	vertical-align: middle;
-	font-size: 10.5px;
-	font-weight: 700;
 	text-transform: uppercase;
-	letter-spacing: 0.04em;
-	line-height: 1.5;
-	color: #fff;
-	background: var(--dko-badge, var(--dko-accent));
-	border-radius: 999px;
-	padding: 1px 8px;
-	white-space: nowrap;
-}
-/* "Colour by badge" (Design): the same six tones as the menu. */
-.dinekit-order--badges-varied .dinekit-order__badge--h0 { --dko-badge: #b45309; }
-.dinekit-order--badges-varied .dinekit-order__badge--h1 { --dko-badge: #b91c1c; }
-.dinekit-order--badges-varied .dinekit-order__badge--h2 { --dko-badge: #15803d; }
-.dinekit-order--badges-varied .dinekit-order__badge--h3 { --dko-badge: #0e7490; }
-.dinekit-order--badges-varied .dinekit-order__badge--h4 { --dko-badge: #6d28d9; }
-.dinekit-order--badges-varied .dinekit-order__badge--h5 { --dko-badge: #475569; }
-
-/* Picture grid (Orders → Settings → Order page layout): photo on top, the
-   dish under it, as many across as fit. */
-/* Two across even in a narrow page column, three across when there is room. */
-.dinekit-order--grid .dinekit-order__items {
-	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(max(130px, 30%), 1fr));
-	gap: 14px;
-}
-.dinekit-order--grid .dinekit-order__item {
-	flex-direction: column;
-	align-items: stretch;
-	gap: 0;
-	padding: 0;
-	margin-bottom: 0;
-	overflow: hidden;
-}
-.dinekit-order--grid .dinekit-order__item-img {
-	order: 0;
-	width: 100%;
-	height: auto;
-	aspect-ratio: 4 / 3;
-	border-radius: 0;
-}
-.dinekit-order--grid .dinekit-order__item-info {
-	padding: 12px 14px 4px;
-}
-.dinekit-order--grid .dinekit-order__item-desc {
-	display: -webkit-box;
-	-webkit-line-clamp: 3;
-	-webkit-box-orient: vertical;
-	overflow: hidden;
-}
-.dinekit-order--grid .dinekit-order__add {
-	margin: 8px 14px 14px;
-	align-self: stretch;
-}
-.dinekit-order--grid .dinekit-order__item:not(.dinekit-order__item--has-img) .dinekit-order__item-info {
-	padding-top: 16px;
-}
-@media ( max-width: 720px ) {
-	/* Two across on a phone. */
-	.dinekit-order--grid .dinekit-order__items {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: 10px;
-	}
-	.dinekit-order__section {
-		font-size: 19px;
-	}
+	letter-spacing: 0.08em;
+	color: var(--dko-muted);
+	margin: 26px 0 12px;
 }
 .dinekit-order__section:first-child {
 	margin-top: 0;
@@ -517,38 +436,6 @@
 	grid-template-columns: 1fr 1fr;
 	gap: 12px;
 }
-.dinekit-order__allergens {
-	margin: 6px 0 2px;
-	font-size: 12.5px;
-	line-height: 1.45;
-}
-.dinekit-order__contains {
-	color: #7a2e0e;
-	font-weight: 600;
-}
-.dinekit-order__traces {
-	color: #6b6b6b;
-}
-.dinekit-order__diet {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 4px;
-	margin-bottom: 3px;
-}
-.dinekit-order__diet-tag {
-	padding: 1px 7px;
-	border-radius: 999px;
-	background: #eef6ee;
-	color: #24603a;
-	font-size: 11.5px;
-	font-weight: 600;
-}
-.dinekit-order__when-note {
-	margin: 6px 0 0;
-	font-size: 13px;
-	line-height: 1.4;
-	color: #6b4e16;
-}
 .dinekit-order__result {
 	margin: 12px 0 0;
 	font-size: 14px;
@@ -586,14 +473,6 @@
 .dinekit-order--off p {
 	color: var(--dko-muted);
 }
-.dinekit-order__preview {
-	margin: 0 0 12px;
-	padding: 8px 12px;
-	border-radius: 8px;
-	background: var(--dko-soft);
-	color: var(--dko-muted);
-	font-size: 13px;
-}
 
 /* Fulfilment toggle (collection / delivery) */
 .dinekit-order__fulfil {
@@ -621,75 +500,6 @@
 	background: #fff;
 	color: var(--dko-ink);
 	box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
-}
-
-/* Delivery zone: what the postcode lookup found. */
-.dinekit-order__zone-note {
-	margin: -6px 0 12px;
-	font-size: 13px;
-	color: var(--dko-muted);
-}
-.dinekit-order__zone-note.is-ok {
-	color: #047857;
-	font-weight: 600;
-}
-.dinekit-order__zone-note.is-no {
-	color: #b91c1c;
-	font-weight: 600;
-}
-
-/* "Follow your order" on the order-placed screen. */
-.dinekit-order__follow {
-	display: inline-block;
-	margin-top: 14px;
-	padding: 10px 20px;
-	border-radius: 999px;
-	background: var(--dko-accent-soft);
-	color: var(--dko-accent-dark);
-	font-weight: 700;
-	font-size: 14px;
-	text-decoration: none;
-}
-.dinekit-order__follow:hover {
-	text-decoration: underline;
-}
-
-/* Pay now or on collection, and the loyalty tick-box (checkout). */
-.dinekit-order__paychoice {
-	margin: 4px 0 0;
-}
-.dinekit-order__paychoice-title {
-	font-weight: 700;
-	font-size: 14px;
-	color: var(--dko-ink);
-	margin: 0 0 8px;
-}
-.dinekit-order__loyalty {
-	display: flex;
-	align-items: flex-start;
-	gap: 10px;
-	margin: 0 0 16px;
-	cursor: pointer;
-}
-.dinekit-order__loyalty input {
-	margin: 3px 0 0;
-	width: 18px;
-	height: 18px;
-	flex-shrink: 0;
-}
-.dinekit-order__loyalty-text {
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-}
-.dinekit-order__loyalty-title {
-	font-weight: 600;
-	font-size: 14px;
-	color: var(--dko-ink);
-}
-.dinekit-order__loyalty-help {
-	font-size: 12.5px;
-	color: var(--dko-muted);
 }
 
 /* Order payment step (Stripe Payment Element). */
@@ -933,55 +743,4 @@
 	border-radius: 10px;
 	padding: 10px 14px;
 	margin-bottom: 12px;
-}
-
-/* Language picker (Languages): shown only when the restaurant offers more than one. */
-.dinekit-order__lang {
-	float: right;
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	margin: 4px 0 8px 12px;
-	padding: 0 4px 0 10px;
-	border: 1px solid rgba(0, 0, 0, 0.16);
-	border-radius: 999px;
-	background: #fff;
-	color: #1f2937;
-	font-size: 14px;
-	line-height: 1;
-}
-.dinekit-order[dir="rtl"] .dinekit-order__lang {
-	float: left;
-	margin: 4px 12px 8px 0;
-}
-.dinekit-order__lang-icon {
-	display: inline-flex;
-}
-.dinekit-order__lang-select {
-	appearance: auto;
-	border: 0;
-	background: transparent;
-	color: inherit;
-	font: inherit;
-	min-height: 36px;
-	max-width: 180px;
-	padding: 0 4px;
-	cursor: pointer;
-}
-/* Focus is shown on the pill, in its own shape, not as a dark ring on the
-   square select inside it (which also lingered after a tap in Chrome). */
-.dinekit-order__lang-select:focus,
-.dinekit-order__lang-select:focus-visible {
-	outline: none;
-}
-.dinekit-order__lang:focus-within {
-	border-color: var(--dko-accent, #4338ca);
-}
-.dinekit-order__lang:has(.dinekit-order__lang-select:focus-visible) {
-	border-color: var(--dko-accent, #4338ca);
-	box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.28);
-}
-.dinekit-order.is-switching .dinekit-order__app {
-	opacity: 0.55;
-	transition: opacity 0.15s;
 }

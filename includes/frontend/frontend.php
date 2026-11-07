@@ -120,8 +120,6 @@ function render_hours_block( $attributes ) {
 		array(
 			'show_status' => ! isset( $attributes['showStatus'] ) || (bool) $attributes['showStatus'],
 			'title'       => isset( $attributes['title'] ) ? (string) $attributes['title'] : '',
-			// The block editor's own alignment control (Align centre / right).
-			'align'       => isset( $attributes['align'] ) ? (string) $attributes['align'] : '',
 		)
 	);
 }
@@ -137,8 +135,6 @@ function hours_shortcode( $atts ) {
 		array(
 			'status' => 'yes',
 			'title'  => '',
-			'align'  => '',
-			'width'  => '',
 		),
 		$atts,
 		'dinekit_hours'
@@ -148,8 +144,6 @@ function hours_shortcode( $atts ) {
 		array(
 			'show_status' => in_array( strtolower( (string) $atts['status'] ), array( 'yes', 'true', '1', 'on' ), true ),
 			'title'       => (string) $atts['title'],
-			'align'       => 'centre' === strtolower( (string) $atts['align'] ) ? 'center' : strtolower( (string) $atts['align'] ),
-			'width'       => (string) $atts['width'],
 		)
 	);
 }

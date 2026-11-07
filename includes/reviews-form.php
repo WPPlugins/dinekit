@@ -30,7 +30,6 @@ function render( $token ) {
 
 	wp_enqueue_style( 'dinekit-booking' );
 	wp_enqueue_script( 'dinekit-feedback' );
-	require_once DINEKIT_DIR . 'includes/frontend/render.php'; // The language links.
 
 	$cfg       = \DineKit\Reviews\get();
 	$site      = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
@@ -40,7 +39,6 @@ function render( $token ) {
 		array(
 			'restUrl' => esc_url_raw( rest_url( 'dinekit/v1/' ) ),
 			'token'   => $token,
-			'lang'    => function_exists( '\DineKit\Languages\current' ) ? \DineKit\Languages\current() : '',
 			'nonce'   => wp_create_nonce( 'wp_rest' ),
 			'i18n'    => array(
 				'thanks'       => __( 'Thank you — your feedback is in.', 'dinekit' ),
@@ -70,7 +68,6 @@ function render( $token ) {
 	ob_start();
 	?>
 	<div class="dinekit-booking dinekit-feedback" data-dinekit-feedback="<?php echo esc_attr( $config ); ?>">
-		<?php echo \DineKit\Render\render_languages(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts. ?>
 		<h3 class="dinekit-booking__heading"><?php echo esc_html( $site ); ?></h3>
 		<?php if ( $submitted ) : ?>
 			<p class="dinekit-booking__intro"><?php esc_html_e( 'Thanks — we’ve already got your feedback.', 'dinekit' ); ?></p>

@@ -1,6 +1,5 @@
 import React from 'react';
 import { sxResolve, cx } from './sx';
-import { __ } from '../lib/i18n';
 
 // Our drop-in for MUI's <Chip>. Neutral by default (the app tints most chips via
 // sx); supports label/children, an optional leading icon, delete and click.
@@ -24,7 +23,7 @@ const Chip = React.forwardRef( function Chip(
 				<button
 					type="button"
 					className="dk-chip__delete"
-					aria-label={ __( 'Remove' ) }
+					aria-label="Remove"
 					onClick={ ( e ) => { e.stopPropagation(); onDelete( e ); } }
 				>
 					✕

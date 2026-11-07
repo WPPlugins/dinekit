@@ -59,18 +59,10 @@ function money( $n ) {
  */
 function order_data( $id ) {
 	$items = json_decode( (string) get_post_meta( $id, 'dinekit_order_items', true ), true );
-	require_once DINEKIT_DIR . 'includes/tax.php';
-	$tax_added = \DineKit\Tax\added( $id ); // Tax on top of the prices (0 when included).
 	return array(
-		'id'         => (int) $id,
 		'number'     => (int) get_post_meta( $id, 'dinekit_order_number', true ),
 		'items'      => is_array( $items ) ? $items : array(),
-		// What the guest pays: food, service charge, tip, less discounts, plus any tax on top.
-		'total'      => \DineKit\Ordering\grand_total( $id ),
-		'service'    => (float) get_post_meta( $id, 'dinekit_order_service', true ),
-		'tip'        => (float) get_post_meta( $id, 'dinekit_order_tip', true ),
-		'tax_added'  => $tax_added,
-		'rounding'   => \DineKit\Ordering\cash_rounding_total( $id ), // Cash rounding (signed, 0 when none).
+		'total'      => (float) get_post_meta( $id, 'dinekit_order_total', true ),
 		'name'       => (string) get_post_meta( $id, 'dinekit_order_name', true ),
 		'email'      => (string) get_post_meta( $id, 'dinekit_order_email', true ),
 		'phone'      => (string) get_post_meta( $id, 'dinekit_order_phone', true ),
@@ -104,65 +96,23 @@ function order_data( $id ) {
  * @return string
  */
 function order_inner( $d ) {
-	// Dish names, sizes and options follow the language the email is written
-	// in (the guest's, when it is to a guest who ordered in another language).
-	$tx   = static function ( $text ) {
-		return function_exists( '\DineKit\Languages\tr' ) ? \DineKit\Languages\tr( (string) $text ) : (string) $text;
-	};
 	$when = 'asap' === $d['when'] ? __( 'As soon as possible', 'dinekit' ) : $d['when'];
 	/* translators: %d: order number. */
-	$head = sprintf( __( 'Order #%d', 'dinekit' ), $d['number'] );
-	$rno  = ! empty( $d['id'] ) ? (string) get_post_meta( (int) $d['id'], 'dinekit_order_receipt_no', true ) : '';
-	if ( '' !== $rno ) {
-		/* translators: %s: receipt number. */
-		$head .= ' · ' . sprintf( __( 'Receipt no. %s', 'dinekit' ), $rno );
-	}
-	$html  = '<p style="font-size:14px;color:#64748b;margin:0 0 12px">' . esc_html( $head ) . '</p>';
+	$html  = '<p style="font-size:14px;color:#64748b;margin:0 0 12px">' . esc_html( sprintf( __( 'Order #%d', 'dinekit' ), $d['number'] ) ) . '</p>';
 	$html .= '<table style="width:100%;border-collapse:collapse;font-size:14px">';
 	foreach ( $d['items'] as $line ) {
 		$mods = array();
 		foreach ( (array) ( $line['chosen'] ?? array() ) as $c ) {
-			$mods[] = $tx( $c['label'] );
+			$mods[] = $c['label'];
 		}
 		foreach ( (array) ( $line['removed'] ?? array() ) as $r ) {
-			$mods[] = sprintf( /* translators: %s: removed ingredient. */ __( 'no %s', 'dinekit' ), $tx( $r ) );
+			$mods[] = 'no ' . $r;
 		}
-		$name  = $line['qty'] . '× ' . $tx( $line['title'] ) . ( ! empty( $line['priceLabel'] ) ? ' (' . $tx( $line['priceLabel'] ) . ')' : '' );
+		$name  = $line['qty'] . '× ' . $line['title'] . ( ! empty( $line['priceLabel'] ) ? ' (' . $line['priceLabel'] . ')' : '' );
 		$html .= '<tr><td style="padding:6px 10px;border-bottom:1px solid #e2e8f0">' .
 			'<strong>' . esc_html( $name ) . '</strong>' .
 			( $mods ? '<br><span style="color:#64748b;font-size:13px">' . esc_html( implode( ', ', $mods ) ) . '</span>' : '' ) .
 			'</td><td style="padding:6px 10px;border-bottom:1px solid #e2e8f0;text-align:right;white-space:nowrap">' . esc_html( money( $line['lineTotal'] ) ) . '</td></tr>';
-	}
-	// Discounts and complimentary items, each on its own line.
-	foreach ( array(
-		'service' => __( 'Service charge', 'dinekit' ),
-		'tip'     => __( 'Tip', 'dinekit' ),
-	) as $key => $label ) {
-		if ( ! empty( $d[ $key ] ) ) {
-			$html .= '<tr><td style="padding:4px 10px;color:#64748b">' . esc_html( $label ) . '</td><td style="padding:4px 10px;text-align:right;color:#64748b">' . esc_html( money( $d[ $key ] ) ) . '</td></tr>';
-		}
-	}
-	if ( ! empty( $d['id'] ) ) {
-		foreach ( \DineKit\Ordering\adjustments( (int) $d['id'] ) as $a ) {
-			if ( 'comp' === ( $a['kind'] ?? '' ) ) {
-				/* translators: 1: quantity, 2: item name. */
-				$label = sprintf( __( 'Complimentary: %1$d× %2$s', 'dinekit' ), (int) ( $a['qty'] ?? 1 ), (string) ( $a['title'] ?? '' ) );
-			} elseif ( 'loyalty' === ( $a['kind'] ?? '' ) ) {
-				$label = __( 'Loyalty points', 'dinekit' );
-			} else {
-				$label = ! empty( $a['pct'] )
-					/* translators: %s: percent. */
-					? sprintf( __( 'Discount %s%%', 'dinekit' ), (float) $a['pct'] + 0 )
-					: __( 'Discount', 'dinekit' );
-			}
-			$html .= '<tr><td style="padding:4px 10px;color:#64748b">' . esc_html( $label ) . '</td><td style="padding:4px 10px;text-align:right;color:#64748b">−' . esc_html( money( $a['amount'] ) ) . '</td></tr>';
-		}
-	}
-	if ( ! empty( $d['tax_added'] ) ) {
-		$html .= '<tr><td style="padding:4px 10px;color:#64748b">' . esc_html__( 'Tax', 'dinekit' ) . '</td><td style="padding:4px 10px;text-align:right;color:#64748b">' . esc_html( money( $d['tax_added'] ) ) . '</td></tr>';
-	}
-	if ( ! empty( $d['rounding'] ) ) {
-		$html .= '<tr><td style="padding:4px 10px;color:#64748b">' . esc_html__( 'Cash rounding', 'dinekit' ) . '</td><td style="padding:4px 10px;text-align:right;color:#64748b">' . esc_html( ( $d['rounding'] < 0 ? '−' : '+' ) . money( abs( (float) $d['rounding'] ) ) ) . '</td></tr>';
 	}
 	$html .= '<tr><td style="padding:8px 10px;font-weight:800">' . esc_html__( 'Total', 'dinekit' ) . '</td>' .
 		'<td style="padding:8px 10px;text-align:right;font-weight:800">' . esc_html( money( $d['total'] ) ) . '</td></tr>';
@@ -178,73 +128,7 @@ function order_inner( $d ) {
 	if ( $d['notes'] ) {
 		$html .= '<p style="font-size:13px;color:#64748b;margin:6px 0 0">' . esc_html( $d['notes'] ) . '</p>';
 	}
-	if ( ! empty( $d['id'] ) ) {
-		$html .= tax_html( (int) $d['id'] );
-	}
 	return $html;
-}
-
-/**
- * The order's tax summary as an email table, or '' when it has none.
- *
- * @param int $id Order id.
- * @return string
- */
-function tax_html( $id ) {
-	require_once DINEKIT_DIR . 'includes/tax.php';
-	$t = \DineKit\Tax\summary( $id );
-	if ( ! $t || empty( $t['rows'] ) ) {
-		return '';
-	}
-	$cell  = 'padding:3px 10px;font-size:12px;color:#475569';
-	$num   = $cell . ';text-align:right;white-space:nowrap';
-	$html  = '<table class="dinekit-email-tax" style="width:100%;border-collapse:collapse;margin-top:14px;border-top:1px solid #e2e8f0">';
-	$html .= '<tr><td style="' . $cell . ';font-weight:700">' . esc_html__( 'Rate', 'dinekit' ) . '</td><td style="' . $num . ';font-weight:700">' . esc_html__( 'Net', 'dinekit' ) . '</td><td style="' . $num . ';font-weight:700">' . esc_html__( 'Tax', 'dinekit' ) . '</td><td style="' . $num . ';font-weight:700">' . esc_html__( 'Gross', 'dinekit' ) . '</td></tr>';
-	foreach ( $t['rows'] as $r ) {
-		$html .= '<tr><td style="' . $cell . '">' . esc_html( $r['name'] . ' ' . ( 0 + $r['rate'] ) . '%' ) . '</td><td style="' . $num . '">' . esc_html( money( $r['net'] ) ) . '</td><td style="' . $num . '">' . esc_html( money( $r['tax'] ) ) . '</td><td style="' . $num . '">' . esc_html( money( $r['gross'] ) ) . '</td></tr>';
-	}
-	$html .= '<tr><td style="' . $cell . ';font-weight:700">' . esc_html__( 'Total tax', 'dinekit' ) . '</td><td style="' . $num . '">' . esc_html( money( $t['net'] ) ) . '</td><td style="' . $num . ';font-weight:700">' . esc_html( money( $t['tax'] ) ) . '</td><td style="' . $num . '">' . esc_html( money( $t['gross'] ) ) . '</td></tr>';
-	$note  = empty( $t['exclusive'] ) ? __( 'Prices include tax.', 'dinekit' ) : __( 'Tax added to prices.', 'dinekit' );
-	$html .= '</table><p style="font-size:12px;color:#64748b;margin:4px 0 0">' . esc_html( $note ) . '</p>';
-	return $html;
-}
-
-/**
- * The restaurant's business details as an email footer block, or '' when
- * none are filled in.
- *
- * @return string
- */
-function business_html() {
-	require_once DINEKIT_DIR . 'includes/tax.php';
-	$b = \DineKit\Tax\business();
-	if ( empty( $b ) ) {
-		return '';
-	}
-	$lines = array();
-	foreach ( array( 'name', 'legal_name', 'address' ) as $k ) {
-		$same_as_name = 'legal_name' === $k && ( $b['name'] ?? '' ) === $b['legal_name'];
-		if ( ! empty( $b[ $k ] ) && ! $same_as_name ) {
-			$lines[] = $b[ $k ];
-		}
-	}
-	if ( ! empty( $b['reg_address'] ) ) {
-		/* translators: %s: registered office address. */
-		$lines[] = sprintf( __( 'Registered office: %s', 'dinekit' ), $b['reg_address'] );
-	}
-	if ( ! empty( $b['company_no'] ) ) {
-		/* translators: %s: company registration number. */
-		$lines[] = sprintf( __( 'Company no. %s', 'dinekit' ), $b['company_no'] );
-	}
-	if ( ! empty( $b['tax_no'] ) ) {
-		/* translators: %s: VAT or tax registration number. */
-		$lines[] = sprintf( __( 'VAT / tax no. %s', 'dinekit' ), $b['tax_no'] );
-	}
-	$contact = implode( ' · ', array_filter( array( $b['phone'] ?? '', $b['email'] ?? '' ) ) );
-	if ( '' !== $contact ) {
-		$lines[] = $contact;
-	}
-	return '<p class="dinekit-email-business" style="font-size:12px;color:#64748b;margin:16px 0 0;line-height:1.5">' . implode( '<br>', array_map( 'esc_html', $lines ) ) . '</p>';
 }
 
 /**
@@ -258,111 +142,7 @@ function order_vars( $d ) {
 		'name'   => (string) $d['name'],
 		'number' => (string) $d['number'],
 		'site'   => (string) wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ),
-		// When the order should be ready ('' until the restaurant has accepted it).
-		'ready'  => is_readable( DINEKIT_DIR . 'includes/track.php' ) ? namespace\ready_text( (int) $d['id'] ) : '',
 	);
-}
-
-/**
- * Write to the guest of an order in the language they ordered in. Everything
- * built inside (subject, wording, dish names) follows that language; the
- * request's own language is put back afterwards.
- *
- * @param int      $id   Order id.
- * @param callable $work What to build and send.
- * @return mixed
- */
-function to_guest( $id, $work ) {
-	if ( ! function_exists( '\DineKit\Languages\with_language' ) ) {
-		return $work();
-	}
-	return \DineKit\Languages\with_language( \DineKit\Languages\guest_language_of( (int) $id ), $work );
-}
-
-/**
- * The order's ready time as text ('' when not set yet).
- *
- * @param int $id Order id.
- * @return string
- */
-function ready_text( $id ) {
-	require_once DINEKIT_DIR . 'includes/track.php';
-	return \DineKit\Track\ready_label( $id );
-}
-
-/**
- * A short block for the guest's emails: the ready time (once known) and the
- * link to the page where they can follow the order. '' for table orders.
- *
- * @param int $id Order id.
- * @return string
- */
-function follow_html( $id ) {
-	if ( ! is_readable( DINEKIT_DIR . 'includes/track.php' ) || 'dine_in' === (string) get_post_meta( $id, 'dinekit_order_channel', true ) ) {
-		return '';
-	}
-	require_once DINEKIT_DIR . 'includes/track.php';
-	$ready = \DineKit\Track\ready_label( $id );
-	$html  = '<p style="margin:0 0 14px;font-size:15px">';
-	if ( '' !== $ready && in_array( \DineKit\Track\stage( $id ), array( 'received', 'preparing' ), true ) ) {
-		/* translators: %s: a time, e.g. 19:45. */
-		$html .= '<strong>' . esc_html( sprintf( __( 'Ready at about %s.', 'dinekit' ), $ready ) ) . '</strong> ';
-	}
-	$html .= '<a href="' . esc_url( \DineKit\Track\url( $id ) ) . '">' . esc_html__( 'Follow your order', 'dinekit' ) . '</a></p>';
-	return $html;
-}
-
-/**
- * Email the guest that their collection order is ready (Orders → Settings →
- * "Email the guest when their order is ready"). Once per order.
- *
- * @param int $id Order id.
- * @return void
- */
-function ready( $id ) {
-	if ( ! enabled() || 'dine_in' === (string) get_post_meta( $id, 'dinekit_order_channel', true ) || 'delivery' === get_post_meta( $id, 'dinekit_order_fulfilment', true ) ) {
-		return;
-	}
-	require_once DINEKIT_DIR . 'includes/emails.php';
-	$d = order_data( $id );
-	if ( ! is_email( $d['email'] ) || ! add_post_meta( $id, 'dinekit_order_ready_emailed', time(), true ) ) {
-		return;
-	}
-	$ok = to_guest(
-		$id,
-		static function () use ( $id ) {
-			$d = order_data( $id );
-			$t = \DineKit\Emails\template( 'order_ready', order_vars( $d ) );
-			return \DineKit\Emails\send( $d['email'], $t['subject'], order_inner( $d ) . business_html(), $t['intro'] );
-		}
-	);
-	Ordering\log_email( $id, $d['email'], 'ready', $ok );
-}
-
-/**
- * Email the guest that the ready time has changed.
- *
- * @param int $id Order id.
- * @return void
- */
-function ready_time_changed( $id ) {
-	if ( ! enabled() ) {
-		return;
-	}
-	require_once DINEKIT_DIR . 'includes/emails.php';
-	$d = order_data( $id );
-	if ( ! is_email( $d['email'] ) ) {
-		return;
-	}
-	$ok = to_guest(
-		$id,
-		static function () use ( $id ) {
-			$d = order_data( $id );
-			$t = \DineKit\Emails\template( 'order_ready_time', order_vars( $d ) );
-			return \DineKit\Emails\send( $d['email'], $t['subject'], follow_html( $id ) . order_inner( $d ), $t['intro'] );
-		}
-	);
-	Ordering\log_email( $id, $d['email'], 'ready_time', $ok );
 }
 
 /**
@@ -376,25 +156,18 @@ function new_order( $id ) {
 		return;
 	}
 	require_once DINEKIT_DIR . 'includes/emails.php';
-	$d = order_data( $id );
+	$d     = order_data( $id );
+	$inner = order_inner( $d );
 
 	if ( is_email( $d['email'] ) ) {
 		// A held order is not confirmed yet — say "received" and let the accept
 		// step send the real confirmation. Saying "confirmed" here and then
 		// rejecting was the complaint in support ticket #14.
 		$held = Ordering\awaiting_acceptance( $id );
-		$ok   = to_guest(
-			$id,
-			static function () use ( $id, $held ) {
-				$d = order_data( $id );
-				$t = \DineKit\Emails\template( $held ? 'order_received' : 'order_confirmation', order_vars( $d ) );
-				return \DineKit\Emails\send( $d['email'], $t['subject'], follow_html( $id ) . order_inner( $d ) . business_html(), $t['intro'] );
-			}
-		);
+		$t    = \DineKit\Emails\template( $held ? 'order_received' : 'order_confirmation', order_vars( $d ) );
+		$ok   = \DineKit\Emails\send( $d['email'], $t['subject'], $inner, $t['intro'] );
 		Ordering\log_email( $id, $d['email'], $held ? 'received' : 'confirmation', $ok );
 	}
-	// The kitchen's copy stays in the restaurant's own language.
-	$inner = order_inner( $d );
 
 	/* translators: %d: order number. */
 	$subject = sprintf( __( 'New order #%d', 'dinekit' ), $d['number'] );
@@ -418,14 +191,8 @@ function accepted( $id ) {
 	if ( ! is_email( $d['email'] ) ) {
 		return;
 	}
-	$ok = to_guest(
-		$id,
-		static function () use ( $id ) {
-			$d = order_data( $id );
-			$t = \DineKit\Emails\template( 'order_accepted', order_vars( $d ) );
-			return \DineKit\Emails\send( $d['email'], $t['subject'], follow_html( $id ) . order_inner( $d ) . business_html(), $t['intro'] );
-		}
-	);
+	$t  = \DineKit\Emails\template( 'order_accepted', order_vars( $d ) );
+	$ok = \DineKit\Emails\send( $d['email'], $t['subject'], order_inner( $d ), $t['intro'] );
 	Ordering\log_email( $id, $d['email'], 'accepted', $ok );
 }
 
@@ -444,14 +211,8 @@ function cancelled( $id ) {
 	if ( ! is_email( $d['email'] ) ) {
 		return;
 	}
-	$ok = to_guest(
-		$id,
-		static function () use ( $id ) {
-			$d = order_data( $id );
-			$t = \DineKit\Emails\template( 'order_cancelled', order_vars( $d ) );
-			return \DineKit\Emails\send( $d['email'], $t['subject'], order_inner( $d ), $t['intro'] );
-		}
-	);
+	$t  = \DineKit\Emails\template( 'order_cancelled', order_vars( $d ) );
+	$ok = \DineKit\Emails\send( $d['email'], $t['subject'], order_inner( $d ), $t['intro'] );
 	Ordering\log_email( $id, $d['email'], 'cancelled', $ok );
 }
 
@@ -471,7 +232,7 @@ function receipt( $id, $to ) {
 	$d = order_data( $id );
 	/* translators: %s: site name. */
 	$subject = sprintf( __( 'Your receipt from %s', 'dinekit' ), wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ) );
-	$ok      = \DineKit\Emails\send( $to, $subject, order_inner( $d ) . business_html(), __( 'Thanks for dining with us — here’s your receipt:', 'dinekit' ) );
+	$ok      = \DineKit\Emails\send( $to, $subject, order_inner( $d ), __( 'Thanks for dining with us — here’s your receipt:', 'dinekit' ) );
 	Ordering\log_email( $id, $to, 'receipt', $ok );
 	return $ok;
 }
@@ -495,10 +256,6 @@ function printer_ticket( $id ) {
 	$d    = order_data( $id );
 	$rule = str_repeat( '-', 32 );
 	$when = 'asap' === $d['when'] ? __( 'ASAP', 'dinekit' ) : $d['when'];
-	// Dish names, sizes and options in the kitchen's language (Languages).
-	$kt = static function ( $text ) {
-		return function_exists( '\DineKit\Languages\kitchen_text' ) ? \DineKit\Languages\kitchen_text( (string) $text ) : (string) $text;
-	};
 
 	$lines   = array();
 	$lines[] = 'delivery' === $d['fulfilment'] ? '*** ' . __( 'DELIVERY', 'dinekit' ) . ' ***' : '*** ' . __( 'COLLECTION', 'dinekit' ) . ' ***';
@@ -514,22 +271,19 @@ function printer_ticket( $id ) {
 	}
 	$lines[] = $rule;
 	foreach ( $d['items'] as $line ) {
-		$lines[] = $line['qty'] . 'x ' . $kt( $line['title'] ) . ( ! empty( $line['priceLabel'] ) ? ' (' . $kt( $line['priceLabel'] ) . ')' : '' );
+		$lines[] = $line['qty'] . 'x ' . $line['title'] . ( ! empty( $line['priceLabel'] ) ? ' (' . $line['priceLabel'] . ')' : '' );
 		$mods    = array();
 		foreach ( (array) ( $line['chosen'] ?? array() ) as $c ) {
-			$mods[] = $kt( $c['label'] );
+			$mods[] = $c['label'];
 		}
 		foreach ( (array) ( $line['removed'] ?? array() ) as $r ) {
-			$mods[] = sprintf( /* translators: %s: removed ingredient. */ __( 'no %s', 'dinekit' ), $kt( $r ) );
+			$mods[] = 'no ' . $r;
 		}
 		if ( $mods ) {
 			$lines[] = '   + ' . implode( ', ', $mods );
 		}
 	}
 	$lines[] = $rule;
-	if ( ! empty( $d['tax_added'] ) ) {
-		$lines[] = __( 'Tax', 'dinekit' ) . ' ' . money( $d['tax_added'] );
-	}
 	$lines[] = __( 'TOTAL', 'dinekit' ) . ' ' . money( $d['total'] );
 	if ( $d['notes'] ) {
 		$lines[] = '';

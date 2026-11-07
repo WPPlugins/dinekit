@@ -103,27 +103,18 @@ function maybe_schedule() {
  * @return string
  */
 function body( $greeting_name = '' ) {
-	/* translators: %s: the site owner's first name. */
-	$hello = $greeting_name ? sprintf( __( 'Hi %s,', 'dinekit' ), $greeting_name ) : __( 'Hi,', 'dinekit' );
+	$hello = $greeting_name ? sprintf( 'Hi %s,', $greeting_name ) : 'Hi,';
 
 	$lines = array(
 		$hello,
 		'',
-		__( 'Petras here — I built DineKit. Thanks for installing it.', 'dinekit' ),
+		'Petras here — I built DineKit. Thanks for installing it.',
 		'',
-		sprintf(
-			/* translators: %s: the commission rate, "0%". */
-			__( 'It\'s free, and it stays free: no subscription, no per-cover fee, and %s commission on your orders. What you take, you keep.', 'dinekit' ),
-			'0%'
-		),
+		'It\'s free, and it stays free: no subscription, no per-cover fee, and 0% commission on your orders. What you take, you keep.',
 		'',
-		sprintf(
-			/* translators: %s: the author's email address. */
-			__( 'If anything doesn\'t work or doesn\'t make sense, just reply to this email — or write to me directly at %s. Either way it comes to me, and I answer it myself; most things turn out to be a five-minute fix. If there\'s something your venue needs that DineKit doesn\'t do yet, tell me that too: the last few releases came almost entirely from restaurants asking.', 'dinekit' ),
-			REPLYTO
-		),
+		'If anything doesn\'t work or doesn\'t make sense, just reply to this email — or write to me directly at ' . REPLYTO . '. Either way it comes to me, and I answer it myself; most things turn out to be a five-minute fix. If there\'s something your venue needs that DineKit doesn\'t do yet, tell me that too: the last few releases came almost entirely from restaurants asking.',
 		'',
-		__( 'Good luck with service.', 'dinekit' ),
+		'Good luck with service.',
 		'',
 		'Petras',
 		'Web Level Up',

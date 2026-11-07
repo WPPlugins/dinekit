@@ -1,6 +1,5 @@
 import React from 'react';
 import { sxResolve, cx } from './sx';
-import { __ } from '../lib/i18n';
 
 // Default severity glyphs (overridable via the `icon` prop; icon={false} hides).
 const ICON = { error: '⚠', warning: '⚠', info: 'ℹ', success: '✓' };
@@ -24,7 +23,7 @@ const Alert = React.forwardRef( function Alert(
 			{ glyph && <span className="dk-alert__icon">{ glyph }</span> }
 			<div className="dk-alert__msg">{ children }</div>
 			{ onClose && (
-				<button type="button" className="dk-alert__close" aria-label={ __( 'Close' ) } onClick={ onClose }>✕</button>
+				<button type="button" className="dk-alert__close" aria-label="Close" onClick={ onClose }>✕</button>
 			) }
 		</div>
 	);

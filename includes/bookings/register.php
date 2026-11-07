@@ -27,8 +27,6 @@ function init() {
 	add_shortcode( 'dinekit_booking', __NAMESPACE__ . '\\booking_shortcode' );
 	require_once DINEKIT_DIR . 'includes/bookings/rest.php';
 	Rest\init();
-	require_once DINEKIT_DIR . 'includes/bookings/extras.php';
-	Extras\init();
 }
 
 /**

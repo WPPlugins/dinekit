@@ -2,45 +2,43 @@
 // includes/localisation.php — the labels a country uses for its postal code and
 // its sub-national region — so the Settings form reads naturally worldwide.
 
-import { __ } from './i18n';
-
 export const COUNTRIES = [
-	[ 'GB', __( 'United Kingdom' ) ], [ 'US', __( 'United States' ) ], [ 'IE', __( 'Ireland' ) ],
-	[ 'CA', __( 'Canada' ) ], [ 'AU', __( 'Australia' ) ], [ 'NZ', __( 'New Zealand' ) ],
-	[ 'AT', __( 'Austria' ) ], [ 'BE', __( 'Belgium' ) ], [ 'BG', __( 'Bulgaria' ) ], [ 'HR', __( 'Croatia' ) ],
-	[ 'CY', __( 'Cyprus' ) ], [ 'CZ', __( 'Czechia' ) ], [ 'DK', __( 'Denmark' ) ], [ 'EE', __( 'Estonia' ) ],
-	[ 'FI', __( 'Finland' ) ], [ 'FR', __( 'France' ) ], [ 'DE', __( 'Germany' ) ], [ 'GR', __( 'Greece' ) ],
-	[ 'HU', __( 'Hungary' ) ], [ 'IS', __( 'Iceland' ) ], [ 'IT', __( 'Italy' ) ], [ 'LV', __( 'Latvia' ) ],
-	[ 'LT', __( 'Lithuania' ) ], [ 'LU', __( 'Luxembourg' ) ], [ 'MT', __( 'Malta' ) ], [ 'NL', __( 'Netherlands' ) ],
-	[ 'NO', __( 'Norway' ) ], [ 'PL', __( 'Poland' ) ], [ 'PT', __( 'Portugal' ) ], [ 'RO', __( 'Romania' ) ],
-	[ 'SK', __( 'Slovakia' ) ], [ 'SI', __( 'Slovenia' ) ], [ 'ES', __( 'Spain' ) ], [ 'SE', __( 'Sweden' ) ],
-	[ 'CH', __( 'Switzerland' ) ], [ 'IN', __( 'India' ) ], [ 'SG', __( 'Singapore' ) ], [ 'AE', __( 'United Arab Emirates' ) ],
-	[ 'ZA', __( 'South Africa' ) ], [ 'MX', __( 'Mexico' ) ], [ 'BR', __( 'Brazil' ) ], [ 'JP', __( 'Japan' ) ],
+	[ 'GB', 'United Kingdom' ], [ 'US', 'United States' ], [ 'IE', 'Ireland' ],
+	[ 'CA', 'Canada' ], [ 'AU', 'Australia' ], [ 'NZ', 'New Zealand' ],
+	[ 'AT', 'Austria' ], [ 'BE', 'Belgium' ], [ 'BG', 'Bulgaria' ], [ 'HR', 'Croatia' ],
+	[ 'CY', 'Cyprus' ], [ 'CZ', 'Czechia' ], [ 'DK', 'Denmark' ], [ 'EE', 'Estonia' ],
+	[ 'FI', 'Finland' ], [ 'FR', 'France' ], [ 'DE', 'Germany' ], [ 'GR', 'Greece' ],
+	[ 'HU', 'Hungary' ], [ 'IS', 'Iceland' ], [ 'IT', 'Italy' ], [ 'LV', 'Latvia' ],
+	[ 'LT', 'Lithuania' ], [ 'LU', 'Luxembourg' ], [ 'MT', 'Malta' ], [ 'NL', 'Netherlands' ],
+	[ 'NO', 'Norway' ], [ 'PL', 'Poland' ], [ 'PT', 'Portugal' ], [ 'RO', 'Romania' ],
+	[ 'SK', 'Slovakia' ], [ 'SI', 'Slovenia' ], [ 'ES', 'Spain' ], [ 'SE', 'Sweden' ],
+	[ 'CH', 'Switzerland' ], [ 'IN', 'India' ], [ 'SG', 'Singapore' ], [ 'AE', 'United Arab Emirates' ],
+	[ 'ZA', 'South Africa' ], [ 'MX', 'Mexico' ], [ 'BR', 'Brazil' ], [ 'JP', 'Japan' ],
 ];
 
 export function postcodeLabel( country ) {
 	const c = String( country || '' ).toUpperCase();
 	if ( c === 'US' ) {
-		return __( 'ZIP code' );
+		return 'ZIP code';
 	}
 	if ( [ 'GB', 'IE', 'AU', 'NZ', 'IN', 'ZA', 'SG' ].includes( c ) ) {
-		return __( 'Postcode' );
+		return 'Postcode';
 	}
-	return __( 'Postal code' );
+	return 'Postal code';
 }
 
 export function regionLabel( country ) {
 	const c = String( country || '' ).toUpperCase();
 	if ( [ 'US', 'AU', 'IN', 'MX', 'BR' ].includes( c ) ) {
-		return __( 'State' );
+		return 'State';
 	}
 	if ( c === 'CA' ) {
-		return __( 'Province' );
+		return 'Province';
 	}
-	if ( [ 'GB', __( 'IE' ) ].includes( c ) ) {
-		return __( 'County' );
+	if ( [ 'GB', 'IE' ].includes( c ) ) {
+		return 'County';
 	}
-	return __( 'Region' );
+	return 'Region';
 }
 
 // The venue's currency symbol + position, as PHP injected them (Settings →

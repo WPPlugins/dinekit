@@ -5,7 +5,6 @@ import RestaurantMenuIcon from '@mui/icons-material/RestaurantMenu';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import { tokens, hashTint } from '../theme';
-import { __, sprintf } from '../lib/i18n';
 
 // Presentational item row (also used as the drag overlay). Interaction wiring
 // lives in SortableItem.
@@ -40,7 +39,7 @@ export default function ItemRow( { item, dragHandleProps, onEdit, onDuplicate, o
 				borderRadius: '8px',
 				px: 1,
 				py: 0.75,
-				boxShadow: overlay ? tokens.shadowMd || '0 18px 48px rgba(15,23,42,0.18)' : 'none', // wording-ignore
+				boxShadow: overlay ? tokens.shadowMd || '0 18px 48px rgba(15,23,42,0.18)' : 'none',
 				cursor: overlay ? 'grabbing' : 'default',
 				'&:hover': { borderColor: overlay ? tokens.accent : tokens.border2 },
 				'&:hover .dinekit-dup': { opacity: 1 },
@@ -94,7 +93,7 @@ export default function ItemRow( { item, dragHandleProps, onEdit, onDuplicate, o
 							textOverflow: 'ellipsis',
 						} }
 					>
-						{ item.title || __( 'Untitled item' ) }
+						{ item.title || 'Untitled item' }
 					</Typography>
 					{ item.badge && (
 						<Chip
@@ -105,7 +104,7 @@ export default function ItemRow( { item, dragHandleProps, onEdit, onDuplicate, o
 					) }
 					{ item.status === 'draft' && (
 						<Chip
-							label={ __( 'Draft' ) }
+							label="Draft"
 							size="small"
 							sx={ { height: 20, fontSize: 11, bgcolor: tokens.soft, color: tokens.muted } }
 						/>
@@ -115,7 +114,7 @@ export default function ItemRow( { item, dragHandleProps, onEdit, onDuplicate, o
 
 			{ item.allergens && item.allergens.length > 0 && (
 				<Chip
-					label={ item.allergens.length > 1 ? sprintf( __( '%d allergens' ), item.allergens.length ) : sprintf( __( '%d allergen' ), item.allergens.length ) }
+					label={ `${ item.allergens.length } allergen${ item.allergens.length > 1 ? 's' : '' }` }
 					size="small"
 					sx={ { height: 20, fontSize: 11, fontWeight: 600, bgcolor: tokens.amberSoft, color: tokens.amber } }
 				/>
@@ -138,7 +137,7 @@ export default function ItemRow( { item, dragHandleProps, onEdit, onDuplicate, o
 			) }
 
 			{ ! overlay && onDuplicate && (
-				<Tooltip title={ __( 'Duplicate this dish' ) }>
+				<Tooltip title="Duplicate this dish">
 					<IconButton
 						size="small"
 						className="dinekit-dup"
@@ -154,7 +153,7 @@ export default function ItemRow( { item, dragHandleProps, onEdit, onDuplicate, o
 			) }
 
 			{ ! overlay && onDelete && (
-				<Tooltip title={ __( 'Archive this dish' ) }>
+				<Tooltip title="Archive this dish">
 					<IconButton
 						size="small"
 						className="dinekit-dup"

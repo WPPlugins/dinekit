@@ -19,7 +19,6 @@ import BlockIcon from '@mui/icons-material/Block';
 import { tokens } from '../theme';
 import { api } from '../api/client';
 import Card from './ui/Card';
-import { __, sprintf, tx } from '../lib/i18n';
 
 const spanDays = ( from, to ) => {
 	const a = Date.parse( from + 'T00:00:00' );
@@ -31,9 +30,9 @@ const spanDays = ( from, to ) => {
 };
 
 const STATUS = {
-	pending: { label: __( 'Pending' ), bg: tokens.amberSoft, fg: tokens.amber },
-	approved: { label: __( 'Approved' ), bg: tokens.greenSoft, fg: tokens.green },
-	denied: { label: __( 'Denied' ), bg: tokens.redSoft, fg: tokens.red },
+	pending: { label: 'Pending', bg: tokens.amberSoft, fg: tokens.amber },
+	approved: { label: 'Approved', bg: tokens.greenSoft, fg: tokens.green },
+	denied: { label: 'Denied', bg: tokens.redSoft, fg: tokens.red },
 };
 
 // Holiday requests + balances. UK-correct posture: allowance in days, approve/
@@ -51,7 +50,7 @@ export default function StaffHoliday( { staff } ) {
 	useEffect( load, [] );
 
 	const staffById = useMemo( () => Object.fromEntries( staff.map( ( m ) => [ m.id, m ] ) ), [ staff ] );
-	const name = ( id ) => ( staffById[ id ] || {} ).name || __( 'Unknown' );
+	const name = ( id ) => ( staffById[ id ] || {} ).name || 'Unknown';
 	const active = staff.filter( ( m ) => m.active );
 
 	const openForm = () => setForm( { staffId: active[ 0 ] ? active[ 0 ].id : '', from: '', to: '', days: 0, note: '' } );
@@ -86,7 +85,9 @@ export default function StaffHoliday( { staff } ) {
 	return (
 		<Box>
 			<Alert severity="info" sx={ { mb: 2, '& .MuiAlert-message': { fontSize: 12.5 } } }>
-				{ tx( __( 'UK statutory minimum is 5.6 weeks (up to 28 days, incl. bank holidays). Irregular-hours / zero-hours staff accrue holiday at %1$s — set their allowance accordingly on their profile. DineKit tracks the days; run the money side through your payroll.' ), <strong>{ __( '12.07% of hours worked' ) }</strong> ) }
+				UK statutory minimum is 5.6 weeks (up to 28 days, incl. bank holidays). Irregular-hours / zero-hours
+				staff accrue holiday at <strong>12.07% of hours worked</strong> — set their allowance accordingly on
+				their profile. DineKit tracks the days; run the money side through your payroll.
 			</Alert>
 
 			{ /* Balances */ }
@@ -98,41 +99,41 @@ export default function StaffHoliday( { staff } ) {
 						<Card key={ m.id } sx={ { p: 1.75 } }>
 							<Stack direction="row" alignItems="center" spacing={ 1 } sx={ { mb: 1 } }>
 								<Box sx={ { width: 10, height: 10, borderRadius: '50%', bgcolor: m.color } } />
-								<Typography sx={ { fontWeight: 650, fontSize: 14, flex: 1 } } noWrap>{ m.name || __( 'Unnamed' ) }</Typography>
+								<Typography sx={ { fontWeight: 650, fontSize: 14, flex: 1 } } noWrap>{ m.name || 'Unnamed' }</Typography>
 								<Typography sx={ { fontSize: 13, fontWeight: 700, color: bal.remaining < 0 ? tokens.red : tokens.ink } }>
-									{ sprintf( __( '%s left' ), bal.remaining ) }
+									{ bal.remaining } left
 								</Typography>
 							</Stack>
 							<LinearProgress variant="determinate" value={ pct } sx={ { height: 6, borderRadius: 3, bgcolor: tokens.soft, '& .MuiLinearProgress-bar': { bgcolor: pct >= 100 ? tokens.red : tokens.accent } } } />
-							<Typography sx={ { fontSize: 11.5, color: tokens.muted, mt: 0.5 } }>{ sprintf( __( '%1$s of %2$s days taken' ), bal.taken, bal.allowance ) }</Typography>
+							<Typography sx={ { fontSize: 11.5, color: tokens.muted, mt: 0.5 } }>{ bal.taken } of { bal.allowance } days taken</Typography>
 						</Card>
 					);
 				} ) }
 			</Box>
 
 			<Stack direction="row" alignItems="center" sx={ { mb: 1.5 } }>
-				<Typography sx={ { fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: tokens.muted, flex: 1 } }>{ __( 'Requests' ) }</Typography>
-				<Button size="small" startIcon={ <AddIcon /> } onClick={ openForm }>{ __( 'Request leave' ) }</Button>
+				<Typography sx={ { fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: tokens.muted, flex: 1 } }>Requests</Typography>
+				<Button size="small" startIcon={ <AddIcon /> } onClick={ openForm }>Request leave</Button>
 			</Stack>
 
 			{ form && (
 				<Card sx={ { p: 2, mb: 2 } }>
 					<Stack direction="row" spacing={ 1.5 } flexWrap="wrap" useFlexGap alignItems="flex-end">
-						<TextField select size="small" label={ __( 'Team member' ) } value={ form.staffId } onChange={ ( e ) => setFormField( { staffId: e.target.value } ) } sx={ { minWidth: 180 } }>
-							{ active.map( ( m ) => <MenuItem key={ m.id } value={ m.id }>{ m.name || __( 'Unnamed' ) }</MenuItem> ) }
+						<TextField select size="small" label="Team member" value={ form.staffId } onChange={ ( e ) => setFormField( { staffId: e.target.value } ) } sx={ { minWidth: 180 } }>
+							{ active.map( ( m ) => <MenuItem key={ m.id } value={ m.id }>{ m.name || 'Unnamed' }</MenuItem> ) }
 						</TextField>
-						<TextField size="small" type="date" label={ __( 'From' ) } InputLabelProps={ { shrink: true } } value={ form.from } onChange={ ( e ) => setFormField( { from: e.target.value } ) } sx={ { width: 160 } } />
-						<TextField size="small" type="date" label={ __( 'To' ) } InputLabelProps={ { shrink: true } } value={ form.to } onChange={ ( e ) => setFormField( { to: e.target.value } ) } sx={ { width: 160 } } />
-						<TextField size="small" type="number" label={ __( 'Days' ) } value={ form.days } onChange={ ( e ) => setFormField( { days: Math.max( 0, parseFloat( e.target.value ) || 0 ) } ) } sx={ { width: 90 } } inputProps={ { step: 0.5 } } />
-						<TextField size="small" label={ __( 'Note' ) } value={ form.note } onChange={ ( e ) => setFormField( { note: e.target.value } ) } sx={ { flex: 1, minWidth: 160 } } />
-						<Button variant="contained" onClick={ submit }>{ __( 'Add' ) }</Button>
-						<Button onClick={ () => setForm( null ) } sx={ { color: tokens.muted } }>{ __( 'Cancel' ) }</Button>
+						<TextField size="small" type="date" label="From" InputLabelProps={ { shrink: true } } value={ form.from } onChange={ ( e ) => setFormField( { from: e.target.value } ) } sx={ { width: 160 } } />
+						<TextField size="small" type="date" label="To" InputLabelProps={ { shrink: true } } value={ form.to } onChange={ ( e ) => setFormField( { to: e.target.value } ) } sx={ { width: 160 } } />
+						<TextField size="small" type="number" label="Days" value={ form.days } onChange={ ( e ) => setFormField( { days: Math.max( 0, parseFloat( e.target.value ) || 0 ) } ) } sx={ { width: 90 } } inputProps={ { step: 0.5 } } />
+						<TextField size="small" label="Note" value={ form.note } onChange={ ( e ) => setFormField( { note: e.target.value } ) } sx={ { flex: 1, minWidth: 160 } } />
+						<Button variant="contained" onClick={ submit }>Add</Button>
+						<Button onClick={ () => setForm( null ) } sx={ { color: tokens.muted } }>Cancel</Button>
 					</Stack>
 				</Card>
 			) }
 
 			{ data.requests.length === 0 ? (
-				<Typography sx={ { fontSize: 14, color: tokens.muted, py: 2, textAlign: 'center' } }>{ __( 'No leave requested yet.' ) }</Typography>
+				<Typography sx={ { fontSize: 14, color: tokens.muted, py: 2, textAlign: 'center' } }>No leave requested yet.</Typography>
 			) : (
 				<Stack spacing={ 1 }>
 					{ data.requests.map( ( r ) => {
@@ -142,7 +143,7 @@ export default function StaffHoliday( { staff } ) {
 								<Box sx={ { flex: 1, minWidth: 0 } }>
 									<Typography sx={ { fontWeight: 650, fontSize: 14 } } noWrap>{ name( r.staffId ) }</Typography>
 									<Typography sx={ { fontSize: 12.5, color: tokens.muted } }>
-										{ r.from } → { r.to } · { r.days === 1 ? sprintf( __( '%s day' ), r.days ) : sprintf( __( '%s days' ), r.days ) }{ r.note ? ` · ${ r.note }` : '' }
+										{ r.from } → { r.to } · { r.days } day{ r.days === 1 ? '' : 's' }{ r.note ? ` · ${ r.note }` : '' }
 									</Typography>
 								</Box>
 								<Chip label={ st.label } size="small" sx={ { bgcolor: st.bg, color: st.fg, fontWeight: 600 } } />

@@ -7,7 +7,6 @@ import Page from './ui/Page';
 import PageHeader from './ui/PageHeader';
 import Card from './ui/Card';
 import EmptyState from './ui/EmptyState';
-import { __ } from '../lib/i18n';
 
 // Category → tint for the activity chips (categorical, not status).
 const TINT = {
@@ -44,13 +43,13 @@ export default function AuditView() {
 	return (
 		<Page>
 			<PageHeader
-				title={ __( 'Activity' ) }
-				subtitle={ __( 'A trail of sensitive actions — refunds, cancellations, payment setup, permission changes and sign-ins — so you can always see who did what, and when.' ) }
+				title="Activity"
+				subtitle="A trail of sensitive actions — refunds, cancellations, payment setup, permission changes and sign-ins — so you can always see who did what, and when."
 			/>
 
 			<Stack direction="row" spacing={ 1 } flexWrap="wrap" useFlexGap sx={ { mb: 2 } }>
 				<Chip
-					label={ __( 'All' ) }
+					label="All"
 					onClick={ () => setFilter( '' ) }
 					sx={ { fontWeight: 600, bgcolor: '' === filter ? tokens.accent : tokens.soft, color: '' === filter ? '#fff' : tokens.ink } }
 				/>
@@ -67,7 +66,7 @@ export default function AuditView() {
 			{ loading ? (
 				<Box sx={ { display: 'flex', justifyContent: 'center', mt: 6 } }><CircularProgress /></Box>
 			) : entries.length === 0 ? (
-				<EmptyState icon={ <HistoryIcon /> } title={ __( 'Nothing logged yet' ) } description={ __( 'Refunds, cancellations and setup changes will appear here as they happen.' ) } />
+				<EmptyState icon={ <HistoryIcon /> } title="Nothing logged yet" description="Refunds, cancellations and setup changes will appear here as they happen." />
 			) : (
 				<Card sx={ { p: 0 } }>
 					<Stack divider={ <Box sx={ { borderBottom: `1px solid ${ tokens.soft }` } } /> }>

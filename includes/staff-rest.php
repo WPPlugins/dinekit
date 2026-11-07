@@ -578,36 +578,10 @@ function staff_login( $request ) {
 
 	if ( 'link' === $action ) {
 		$user_id = (int) $request->get_param( 'userId' );
-		if ( ! $user_id ) {
-			$found   = get_user_by( 'email', sanitize_email( (string) $request->get_param( 'email' ) ) );
-			$user_id = $found ? (int) $found->ID : 0;
-		}
-		$user = $user_id ? get_userdata( $user_id ) : false;
-		if ( ! $user ) {
-			return new \WP_Error( 'dinekit_no_user', __( 'There is no login with that email on your website.', 'dinekit' ), array( 'status' => 400 ) );
-		}
-		$taken = get_posts(
-			array(
-				'post_type'      => 'dinekit_staff',
-				'post_status'    => 'any',
-				'posts_per_page' => 1,
-				'fields'         => 'ids',
-				'exclude'        => array( $id ), // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude
-				'meta_key'       => 'dinekit_staff_user', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
-				'meta_value'     => $user_id, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
-			)
-		);
-		if ( $taken ) {
-			/* translators: %s: the other team member's name. */
-			return new \WP_Error( 'dinekit_user_taken', sprintf( __( 'That login already belongs to %s. Remove it there first.', 'dinekit' ), get_the_title( $taken[0] ) ), array( 'status' => 400 ) );
+		if ( ! get_userdata( $user_id ) ) {
+			return new \WP_Error( 'dinekit_no_user', __( 'That user does not exist.', 'dinekit' ), array( 'status' => 400 ) );
 		}
 		update_post_meta( $id, 'dinekit_staff_user', $user_id );
-		// A plain account (a subscriber, say) cannot open DineKit on its own: give
-		// it the DineKit Staff role beside the one it has. Nothing is taken away.
-		if ( ! user_can( $user, \DineKit\Access\PAGE_CAP ) ) {
-			\DineKit\Access\ensure_roles();
-			$user->add_role( \DineKit\Access\STAFF_ROLE );
-		}
 		/* translators: %s: staff member name. */
 		\DineKit\Activity\log( 'access', sprintf( __( 'Linked a login for %s', 'dinekit' ), $who ) );
 		return rest_ensure_response( staff_response( $id ) );

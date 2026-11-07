@@ -3,7 +3,6 @@ import { Box, Stack, Typography, Button, IconButton } from '../ui';
 import CloseIcon from '@mui/icons-material/Close';
 import LightbulbOutlinedIcon from '@mui/icons-material/LightbulbOutlined';
 import { tokens } from '../theme';
-import { __ } from '../lib/i18n';
 
 // A lightweight, skippable first-run explainer shown once per page. "Got it"
 // dismisses this page's tip; "Don't show tips" silences them everywhere. State
@@ -51,8 +50,8 @@ export default function PageTour( { id, title, points } ) {
 						) ) }
 					</Stack>
 					<Stack direction="row" spacing={ 1 } sx={ { mt: 1.25 } }>
-						<Button size="small" variant="contained" onClick={ dismiss }>{ __( 'Got it' ) }</Button>
-						<Button size="small" onClick={ off } sx={ { color: tokens.muted } }>{ __( 'Don’t show tips' ) }</Button>
+						<Button size="small" variant="contained" onClick={ dismiss }>Got it</Button>
+						<Button size="small" onClick={ off } sx={ { color: tokens.muted } }>Don’t show tips</Button>
 					</Stack>
 				</Box>
 				<IconButton size="small" onClick={ dismiss } sx={ { color: tokens.muted2 } }><CloseIcon fontSize="small" /></IconButton>

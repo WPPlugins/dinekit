@@ -21,7 +21,6 @@ import Page from './ui/Page';
 import PageHeader from './ui/PageHeader';
 import Card from './ui/Card';
 import { ListSkeleton } from './ui/Skeletons';
-import { __, sprintf, tx } from '../lib/i18n';
 
 const DAY_ORDER = [ 'mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun' ];
 
@@ -89,7 +88,7 @@ export default function HoursEditor() {
 	const addHoliday = () => {
 		persist( {
 			...hours,
-			holidays: [ ...hours.holidays, { date: '', until: '', closed: true, periods: [], note: '' } ],
+			holidays: [ ...hours.holidays, { date: '', closed: true, periods: [], note: '' } ],
 		} );
 	};
 	const setHoliday = ( index, patch ) => {
@@ -102,8 +101,7 @@ export default function HoursEditor() {
 	// has bookable times straight away instead of an empty (= closed) day.
 	const setHolidayClosed = ( index, closed ) => {
 		const h = hours.holidays[ index ];
-		// (A range keeps each day's own normal hours unless hours are added.)
-		if ( closed || h.until || ( h.periods && h.periods.length ) ) {
+		if ( closed || ( h.periods && h.periods.length ) ) {
 			setHoliday( index, { closed } );
 			return;
 		}
@@ -133,12 +131,12 @@ export default function HoursEditor() {
 	return (
 		<Page>
 			<PageHeader
-				title={ __( 'Opening Hours' ) }
+				title="Opening Hours"
 				actions={
 					/* Save feedback lives in the topbar pill only (no duplicates). */
 					status && (
 						<Chip
-							label={ status.open ? ( status.until ? sprintf( __( 'Open now · until %s' ), status.until ) : __( 'Open now' ) ) : __( 'Closed now' ) }
+							label={ status.open ? `Open now${ status.until ? ' · until ' + status.until : '' }` : 'Closed now' }
 							sx={ {
 								fontWeight: 600,
 								bgcolor: status.open ? tokens.greenSoft : tokens.redSoft,
@@ -173,7 +171,7 @@ export default function HoursEditor() {
 								</Typography>
 								<Box sx={ { flex: 1, minWidth: 0 } }>
 									{ periods.length === 0 && (
-										<Typography sx={ { color: tokens.muted2, fontSize: 14 } }>{ __( 'Closed' ) }</Typography>
+										<Typography sx={ { color: tokens.muted2, fontSize: 14 } }>Closed</Typography>
 									) }
 									<Stack spacing={ 1 }>
 										{ periods.map( ( p, i ) => (
@@ -193,7 +191,7 @@ export default function HoursEditor() {
 													onChange={ ( e ) => setPeriod( day, i, 'close', e.target.value ) }
 													sx={ { width: 130 } }
 												/>
-												<Tooltip title={ __( 'Remove hours' ) }>
+												<Tooltip title="Remove hours">
 													<IconButton size="small" onClick={ () => removePeriod( day, i ) } sx={ { color: tokens.muted2 } }>
 														<DeleteOutlineIcon fontSize="small" />
 													</IconButton>
@@ -210,10 +208,10 @@ export default function HoursEditor() {
 											onClick={ () => copyToAll( day ) }
 											sx={ { color: tokens.muted, fontSize: 12, whiteSpace: 'nowrap' } }
 										>
-											{ __( 'Copy to all days' ) }
+											Copy to all days
 										</Button>
 									) }
-									<Tooltip title={ __( 'Add hours' ) }>
+									<Tooltip title="Add hours">
 										<IconButton size="small" onClick={ () => addPeriod( day ) } sx={ { color: tokens.accent } }>
 											<AddIcon fontSize="small" />
 										</IconButton>
@@ -228,17 +226,17 @@ export default function HoursEditor() {
 			<Box sx={ { mt: 3 } }>
 				<Stack direction="row" alignItems="center" justifyContent="space-between" sx={ { mb: 1 } }>
 					<Typography sx={ { fontWeight: 650, fontSize: 15, color: tokens.ink } }>
-						{ __( 'Holiday overrides' ) }
+						Holiday overrides
 					</Typography>
 					<Button size="small" startIcon={ <AddIcon /> } onClick={ addHoliday }>
-						{ __( 'Add date' ) }
+						Add date
 					</Button>
 				</Stack>
 				<Card sx={ { p: 1.75 } }>
 					<Stack spacing={ 1 }>
 						{ hours.holidays.length === 0 && (
 							<Typography sx={ { color: tokens.muted, fontSize: 14 } }>
-								{ __( 'Add a date (e.g. a bank holiday), or a first and last day (e.g. three weeks off), to override the weekly hours.' ) }
+								Add specific dates (e.g. bank holidays) that override the weekly hours.
 							</Typography>
 						) }
 						{ hours.holidays.map( ( h, i ) => (
@@ -256,21 +254,10 @@ export default function HoursEditor() {
 									size="small"
 									value={ h.date }
 									onChange={ ( e ) => setHoliday( i, { date: e.target.value } ) }
-									inputProps={ { 'aria-label': __( 'First day' ), 'data-dk': 'holiday-from' } }
-								/>
-								<Typography sx={ { fontSize: 13, color: tokens.muted } }>{ __( 'to (optional)' ) }</Typography>
-								<TextField
-									type="date"
-									size="small"
-									value={ h.until || '' }
-									onChange={ ( e ) => setHoliday( i, { until: e.target.value } ) }
-									error={ !! ( h.until && h.date && h.until < h.date ) }
-									helperText={ h.until && h.date && h.until < h.date ? __( 'The last day is before the first day, so only the first day counts.' ) : undefined }
-									inputProps={ { 'aria-label': __( 'Last day' ), min: h.date || undefined, 'data-dk': 'holiday-until' } }
 								/>
 								<TextField
 									size="small"
-									placeholder={ __( 'Note (e.g. Christmas Day)' ) }
+									placeholder="Note (e.g. Christmas Day)"
 									value={ h.note }
 									onChange={ ( e ) => setHoliday( i, { note: e.target.value } ) }
 									sx={ { flex: 1 } }
@@ -280,7 +267,7 @@ export default function HoursEditor() {
 										checked={ h.closed }
 										onChange={ ( e ) => setHolidayClosed( i, e.target.checked ) }
 									/>
-									<Typography sx={ { fontSize: 13, minWidth: 48 } }>{ h.closed ? __( 'Closed' ) : __( 'Open for business' ) }</Typography>
+									<Typography sx={ { fontSize: 13, width: 48 } }>{ h.closed ? 'Closed' : 'Open' }</Typography>
 								</Stack>
 								<IconButton size="small" onClick={ () => removeHoliday( i ) } sx={ { color: tokens.muted2 } }>
 									<DeleteOutlineIcon fontSize="small" />
@@ -289,7 +276,7 @@ export default function HoursEditor() {
 									<Stack spacing={ 1 } sx={ { width: '100%' } }>
 										{ ( h.periods || [] ).length === 0 && (
 											<Typography sx={ { color: tokens.muted, fontSize: 13 } }>
-												{ __( 'Open with your normal hours for that day. Add hours to set different times.' ) }
+												Open with your normal hours for that day. Add hours to set different times.
 											</Typography>
 										) }
 										{ ( h.periods || [] ).map( ( p, pi ) => (
@@ -309,7 +296,7 @@ export default function HoursEditor() {
 													onChange={ ( e ) => setHolidayPeriod( i, pi, 'close', e.target.value ) }
 													sx={ { width: 130 } }
 												/>
-												<Tooltip title={ __( 'Remove hours' ) }>
+												<Tooltip title="Remove hours">
 													<IconButton size="small" onClick={ () => removeHolidayPeriod( i, pi ) } sx={ { color: tokens.muted2 } }>
 														<DeleteOutlineIcon fontSize="small" />
 													</IconButton>
@@ -318,7 +305,7 @@ export default function HoursEditor() {
 										) ) }
 										<Box>
 											<Button size="small" startIcon={ <AddIcon /> } onClick={ () => addHolidayPeriod( i ) }>
-												{ __( 'Add hours' ) }
+												Add hours
 											</Button>
 										</Box>
 									</Stack>
@@ -331,11 +318,8 @@ export default function HoursEditor() {
 
 			<Divider sx={ { my: 3 } } />
 			<Typography sx={ { fontSize: 13, color: tokens.muted } }>
-				{ tx(
-					__( 'Add the %1$s block or the %2$s shortcode to any page to show these hours with a live open/closed status.' ),
-					<strong>{ __( 'DineKit Opening Hours' ) }</strong>,
-					<code>[dinekit_hours]</code> // wording-ignore
-				) }
+				Add the <strong>DineKit Opening Hours</strong> block or the <code>[dinekit_hours]</code> shortcode to any
+				page to show these hours with a live open/closed status.
 			</Typography>
 		</Page>
 	);

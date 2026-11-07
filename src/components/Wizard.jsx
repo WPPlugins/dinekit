@@ -17,11 +17,10 @@ import CheckCircleIcon from '@mui/icons-material/CheckCircle';
 import ScheduleIcon from '@mui/icons-material/Schedule';
 import { tokens } from '../theme';
 import { api } from '../api/client';
-import { __, _n, sprintf } from '../lib/i18n';
 
 const DAYS = [
-	[ 'mon', __( 'Monday' ) ], [ 'tue', __( 'Tuesday' ) ], [ 'wed', __( 'Wednesday' ) ], [ 'thu', __( 'Thursday' ) ],
-	[ 'fri', __( 'Friday' ) ], [ 'sat', __( 'Saturday' ) ], [ 'sun', __( 'Sunday' ) ],
+	[ 'mon', 'Monday' ], [ 'tue', 'Tuesday' ], [ 'wed', 'Wednesday' ], [ 'thu', 'Thursday' ],
+	[ 'fri', 'Friday' ], [ 'sat', 'Saturday' ], [ 'sun', 'Sunday' ],
 ];
 
 // Mirrors Hours\default_week() on the server.
@@ -29,9 +28,9 @@ const defaultWeek = () =>
 	Object.fromEntries( DAYS.map( ( [ k ] ) => [ k, [ { open: '12:00', close: '22:00' } ] ] ) );
 
 const TYPES = [
-	{ key: 'dinein', label: __( 'Dine-in' ), desc: __( 'Tables & bookings' ), icon: RestaurantIcon, fg: tokens.accent, bg: tokens.accentSoft },
-	{ key: 'takeaway', label: __( 'Takeaway' ), desc: __( 'Order & collect' ), icon: TakeoutDiningIcon, fg: tokens.violet, bg: tokens.violetSoft },
-	{ key: 'both', label: __( 'Both' ), desc: __( 'Dine-in + takeaway' ), icon: StorefrontIcon, fg: tokens.sky, bg: tokens.skySoft },
+	{ key: 'dinein', label: 'Dine-in', desc: 'Tables & bookings', icon: RestaurantIcon, fg: tokens.accent, bg: tokens.accentSoft },
+	{ key: 'takeaway', label: 'Takeaway', desc: 'Order & collect', icon: TakeoutDiningIcon, fg: tokens.violet, bg: tokens.violetSoft },
+	{ key: 'both', label: 'Both', desc: 'Dine-in + takeaway', icon: StorefrontIcon, fg: tokens.sky, bg: tokens.skySoft },
 ];
 
 // Brand mark — matches the sidebar logo.
@@ -122,7 +121,7 @@ function HoursStep( { week, setWeek } ) {
 							{ label }
 						</Typography>
 						{ closed ? (
-							<Typography sx={ { flex: 1, textAlign: 'left', fontSize: 13, color: tokens.muted2 } }>{ __( 'Closed' ) }</Typography>
+							<Typography sx={ { flex: 1, textAlign: 'left', fontSize: 13, color: tokens.muted2 } }>Closed</Typography>
 						) : (
 							<Stack direction="row" alignItems="center" spacing={ 0.75 } sx={ { flex: 1 } }>
 								<TextField
@@ -130,7 +129,7 @@ function HoursStep( { week, setWeek } ) {
 									onChange={ ( e ) => setDay( key, { open: e.target.value } ) }
 									sx={ { width: 116 } }
 								/>
-								<Typography sx={ { color: tokens.muted2, fontSize: 13 } }>{ __( 'to' ) }</Typography>
+								<Typography sx={ { color: tokens.muted2, fontSize: 13 } }>to</Typography>
 								<TextField
 									type="time" size="small" value={ p.close }
 									onChange={ ( e ) => setDay( key, { close: e.target.value } ) }
@@ -142,16 +141,16 @@ function HoursStep( { week, setWeek } ) {
 							variant="text" size="small"
 							onClick={ () => copyToAll( key ) }
 							sx={ { color: tokens.muted2, minWidth: 0, px: 0.75, fontSize: 12 } }
-							title={ __( 'Copy this day\'s hours to every day' ) }
+							title="Copy this day's hours to every day"
 						>
-							{ __( 'Copy to all' ) }
+							Copy to all
 						</Button>
 						<Button
 							variant="text" size="small"
 							onClick={ () => setDay( key, closed ? { open: '12:00', close: '22:00' } : { closed: true } ) }
 							sx={ { color: tokens.muted, minWidth: 64 } }
 						>
-							{ closed ? __( 'Mark as open' ) : __( 'Mark as closed' ) }
+							{ closed ? 'Open' : 'Close' }
 						</Button>
 					</Stack>
 				);
@@ -208,7 +207,7 @@ export default function Wizard( { onDone } ) {
 				setBusy( false );
 			} )
 			.catch( ( e ) => {
-				setError( e.message || __( 'Something went wrong.' ) );
+				setError( e.message || 'Something went wrong.' );
 				setBusy( false );
 			} );
 	};
@@ -227,20 +226,8 @@ export default function Wizard( { onDone } ) {
 		// there's a real page worth viewing; from a blank start there isn't, so we
 		// point at the builder instead of a live, empty page.
 		const nextStep = done.seeded
-			? { label: __( 'Build on your sample menu' ), hint: __( 'Edit the starter dishes, prices and allergens.' ) }
-			: { label: __( 'Add your first dishes' ), hint: __( 'Create a section, then add dishes with prices and allergens.' ) };
-
-		// Whole sentences per case so each reads naturally when reworded.
-		let doneSummary;
-		if ( done.tables ) {
-			doneSummary = done.seeded
-				? sprintf( _n( '%d table, a sample menu and your opening hours are ready.', '%d tables, a sample menu and your opening hours are ready.', done.tables ), done.tables )
-				: sprintf( _n( '%d table, a blank menu and your opening hours are ready.', '%d tables, a blank menu and your opening hours are ready.', done.tables ), done.tables );
-		} else {
-			doneSummary = done.seeded
-				? __( 'a sample menu and your opening hours are ready.' )
-				: __( 'a blank menu and your opening hours are ready.' );
-		}
+			? { label: 'Build on your sample menu', hint: 'Edit the starter dishes, prices and allergens.' }
+			: { label: 'Add your first dishes', hint: 'Create a section, then add dishes with prices and allergens.' };
 
 		return (
 			<Box sx={ panelSx }>
@@ -261,23 +248,23 @@ export default function Wizard( { onDone } ) {
 					<CheckCircleIcon sx={ { fontSize: 34, color: tokens.green } } />
 				</Box>
 				<Typography variant="h5" sx={ { mb: 1 } }>
-					{ done.skipped ? __( 'Setup skipped' ) : __( 'You’re all set!' ) }
+					{ done.skipped ? 'Setup skipped' : 'You’re all set!' }
 				</Typography>
 				<Typography sx={ { color: tokens.muted, mb: 3, maxWidth: 460 } }>
 					{ done.skipped
-						? __( 'No problem — the setup guide on your dashboard has every step whenever you want it.' )
-						: doneSummary }
+						? 'No problem — the setup guide on your dashboard has every step whenever you want it.'
+						: `${ done.tables ? `${ done.tables } tables, ` : '' }${ done.seeded ? 'a sample menu' : 'a blank menu' } and your opening hours are ready.` }
 				</Typography>
 
 				{ ! done.skipped && (
 					<Box sx={ { width: '100%', maxWidth: 460, textAlign: 'left', p: 2, mb: 3, borderRadius: '12px', border: `1px solid ${ tokens.border }`, bgcolor: tokens.soft } }>
 						<Typography sx={ { fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: tokens.muted, mb: 0.75 } }>
-							{ __( 'Next up' ) }
+							Next up
 						</Typography>
 						<Typography sx={ { fontWeight: 600, fontSize: 14.5, color: tokens.ink } }>{ nextStep.label }</Typography>
 						<Typography sx={ { fontSize: 13, color: tokens.muted } }>{ nextStep.hint }</Typography>
 						<Typography sx={ { fontSize: 12.5, color: tokens.muted2, mt: 1 } }>
-							{ __( 'Your dashboard tracks the rest — publishing pages, payments and taking your first booking.' ) }
+							Your dashboard tracks the rest — publishing pages, payments and taking your first booking.
 						</Typography>
 					</Box>
 				) }
@@ -285,7 +272,7 @@ export default function Wizard( { onDone } ) {
 				<Stack direction="row" spacing={ 1.5 } justifyContent="center">
 					{ done.page && (
 						<Button variant="outlined" endIcon={ <OpenInNewIcon /> } href={ done.page } target="_blank" rel="noreferrer">
-							{ __( 'View my menu' ) }
+							View my menu
 						</Button>
 					) }
 					<Button
@@ -297,7 +284,7 @@ export default function Wizard( { onDone } ) {
 							window.location.reload();
 						} }
 					>
-						{ done.skipped ? __( 'Go to dashboard' ) : __( 'Start building' ) }
+						{ done.skipped ? 'Go to dashboard' : 'Start building' }
 					</Button>
 				</Stack>
 			</Box>
@@ -313,13 +300,13 @@ export default function Wizard( { onDone } ) {
 			{ 'welcome' === current && (
 				<>
 					<Mark />
-					<Typography variant="h5" sx={ { mb: 1 } }>{ __( 'Welcome to DineKit' ) }</Typography>
+					<Typography variant="h5" sx={ { mb: 1 } }>Welcome to DineKit</Typography>
 					<Typography sx={ { color: tokens.muted, mb: 3, maxWidth: 460 } }>
-						{ __( 'Let’s set you up in a minute. What’s your place called?' ) }
+						Let’s set you up in a minute. What’s your place called?
 					</Typography>
 					<TextField
-						label={ __( 'Restaurant name' ) }
-						placeholder={ __( 'e.g. The Copper Kettle' ) }
+						label="Restaurant name"
+						placeholder="e.g. The Copper Kettle"
 						value={ name }
 						onChange={ ( e ) => setName( e.target.value ) }
 						onKeyDown={ ( e ) => e.key === 'Enter' && name.trim() && next() }
@@ -330,11 +317,11 @@ export default function Wizard( { onDone } ) {
 
 			{ 'type' === current && (
 				<>
-					<Typography variant="h5" sx={ { mb: 1 } }>{ __( 'How do you serve?' ) }</Typography>
+					<Typography variant="h5" sx={ { mb: 1 } }>How do you serve?</Typography>
 					<Typography sx={ { color: tokens.muted, mb: 3, maxWidth: 460 } }>
-						{ __( 'We’ll switch on the right tools — and hide the ones you don’t need.' ) }
+						We’ll switch on the right tools — and hide the ones you don’t need.
 					</Typography>
-					<Stack role="radiogroup" aria-label={ __( 'How do you serve?' ) } direction={ { xs: 'column', sm: 'row' } } spacing={ 1.5 } sx={ { width: '100%', maxWidth: 480 } }>
+					<Stack role="radiogroup" aria-label="How do you serve?" direction={ { xs: 'column', sm: 'row' } } spacing={ 1.5 } sx={ { width: '100%', maxWidth: 480 } }>
 						{ TYPES.map( ( t ) => {
 							const Icon = t.icon;
 							const on = type === t.key;
@@ -392,18 +379,19 @@ export default function Wizard( { onDone } ) {
 			{ 'tables' === current && (
 				<>
 					<RestaurantIcon sx={ { fontSize: 40, color: tokens.accent, mb: 1 } } />
-					<Typography variant="h5" sx={ { mb: 1 } }>{ __( 'Add some tables' ) }</Typography>
+					<Typography variant="h5" sx={ { mb: 1 } }>Add some tables</Typography>
 					<Typography sx={ { color: tokens.muted, mb: 3, maxWidth: 460 } }>
-						{ __( 'We’ll drop this many 2-seaters into a “Main Restaurant” zone — you can rearrange, resize and join them on the floor plan later.' ) }
+						We’ll drop this many 2-seaters into a “Main Restaurant” zone — you can rearrange,
+						resize and join them on the floor plan later.
 					</Typography>
 					<TextField
 						type="number"
-						label={ __( 'Number of tables' ) }
+						label="Number of tables"
 						value={ tables }
 						onChange={ ( e ) => setTables( Math.max( 0, Math.min( 50, parseInt( e.target.value, 10 ) || 0 ) ) ) }
 						inputProps={ { min: 0, max: 50 } }
 						sx={ { width: 160 } }
-						helperText={ __( '0 to skip for now' ) }
+						helperText="0 to skip for now"
 					/>
 				</>
 			) }
@@ -411,12 +399,12 @@ export default function Wizard( { onDone } ) {
 			{ 'menu' === current && (
 				<>
 					<AutoAwesomeIcon sx={ { fontSize: 40, color: tokens.accent, mb: 1 } } />
-					<Typography variant="h5" sx={ { mb: 1 } }>{ __( 'Your menu' ) }</Typography>
+					<Typography variant="h5" sx={ { mb: 1 } }>Your menu</Typography>
 					<Typography sx={ { color: tokens.muted, mb: 3, maxWidth: 460 } }>
-						{ __( 'Start from a sample you can edit, or a clean slate.' ) }
+						Start from a sample you can edit, or a clean slate.
 					</Typography>
-					<Stack role="radiogroup" aria-label={ __( 'Your menu' ) } direction={ { xs: 'column', sm: 'row' } } spacing={ 1.5 } sx={ { width: '100%', maxWidth: 460 } }>
-						{ [ { k: true, t: __( 'Sample menu' ), d: __( 'Starters, mains & desserts to edit' ) }, { k: false, t: __( 'Start blank' ), d: __( 'Build from scratch' ) } ].map( ( o ) => {
+					<Stack role="radiogroup" aria-label="Your menu" direction={ { xs: 'column', sm: 'row' } } spacing={ 1.5 } sx={ { width: '100%', maxWidth: 460 } }>
+						{ [ { k: true, t: 'Sample menu', d: 'Starters, mains & desserts to edit' }, { k: false, t: 'Start blank', d: 'Build from scratch' } ].map( ( o ) => {
 							const on = seedSample === o.k;
 							return (
 								<Box
@@ -453,9 +441,10 @@ export default function Wizard( { onDone } ) {
 			{ 'hours' === current && (
 				<>
 					<ScheduleIcon sx={ { fontSize: 40, color: tokens.accent, mb: 1 } } />
-					<Typography variant="h5" sx={ { mb: 1 } }>{ __( 'When are you open?' ) }</Typography>
+					<Typography variant="h5" sx={ { mb: 1 } }>When are you open?</Typography>
 					<Typography sx={ { color: tokens.muted, mb: 3, maxWidth: 460 } }>
-						{ __( 'These drive your booking times and when you stop taking orders. We’ve started you at 12:00–22:00 — adjust anything that’s wrong.' ) }
+						These drive your booking times and when you stop taking orders.
+						We’ve started you at 12:00–22:00 — adjust anything that’s wrong.
 					</Typography>
 					<HoursStep week={ week } setWeek={ setWeek } />
 				</>
@@ -463,7 +452,7 @@ export default function Wizard( { onDone } ) {
 
 			<Stack direction="row" spacing={ 1.5 } sx={ { mt: 4 } }>
 				{ step > 0 && (
-					<Button variant="text" onClick={ back } disabled={ busy } sx={ { color: tokens.muted } }>{ __( 'Back' ) }</Button>
+					<Button variant="text" onClick={ back } disabled={ busy } sx={ { color: tokens.muted } }>Back</Button>
 				) }
 				<Button
 					variant="contained"
@@ -472,7 +461,7 @@ export default function Wizard( { onDone } ) {
 					disabled={ busy || ! canNext }
 					startIcon={ busy ? <CircularProgress size={ 18 } color="inherit" /> : null }
 				>
-					{ isLast ? ( busy ? __( 'Setting up…' ) : __( 'Finish' ) ) : __( 'Continue' ) }
+					{ isLast ? ( busy ? 'Setting up…' : 'Finish' ) : 'Continue' }
 				</Button>
 			</Stack>
 
@@ -483,7 +472,7 @@ export default function Wizard( { onDone } ) {
 				disabled={ busy }
 				sx={ { mt: 1.5, color: tokens.muted2, fontWeight: 500 } }
 			>
-				{ __( 'Skip setup — I’ll do it myself' ) }
+				Skip setup — I’ll do it myself
 			</Button>
 		</Box>
 	);

@@ -11,14 +11,13 @@ import { tokens } from '../theme';
 import { api } from '../api/client';
 import { useSyncRevision } from '../lib/useSync';
 import { useToast } from './Toast';
-import { __, sprintf } from '../lib/i18n';
 
 // The kitchen flow, left → right. Tapping a card's button advances it; from
 // "ready" it leaves the board (completed).
 const COLUMNS = [
-	{ key: 'new', label: __( 'New' ), next: 'preparing', action: __( 'Start' ), fg: '#b45309', bg: '#fffbeb', bar: tokens.amber || '#f59e0b' },
-	{ key: 'preparing', label: __( 'Preparing' ), next: 'ready', action: __( 'Mark ready' ), fg: tokens.accentDark || '#4f46e5', bg: tokens.accentSoft || '#eef2ff', bar: tokens.accent },
-	{ key: 'ready', label: __( 'Ready' ), next: 'done', action: __( 'Done' ), fg: '#166534', bg: '#f0fdf4', bar: tokens.green || '#16a34a' },
+	{ key: 'new', label: 'New', next: 'preparing', action: 'Start', fg: '#b45309', bg: '#fffbeb', bar: tokens.amber || '#f59e0b' },
+	{ key: 'preparing', label: 'Preparing', next: 'ready', action: 'Ready', fg: tokens.accentDark || '#4f46e5', bg: tokens.accentSoft || '#eef2ff', bar: tokens.accent },
+	{ key: 'ready', label: 'Ready', next: 'done', action: 'Done', fg: '#166534', bg: '#f0fdf4', bar: tokens.green || '#16a34a' },
 ];
 
 const POLL_MS = 60000; // safety net only — live updates come from the sync heartbeat.
@@ -50,18 +49,14 @@ function typeMeta( o ) {
 		return { icon: <TableRestaurantIcon sx={ { fontSize: 15 } } />, label: o.table };
 	}
 	if ( o.fulfilment === 'delivery' ) {
-		return { icon: <TwoWheelerIcon sx={ { fontSize: 15 } } />, label: __( 'Delivery' ) };
+		return { icon: <TwoWheelerIcon sx={ { fontSize: 15 } } />, label: 'Delivery' };
 	}
-	return { icon: <ShoppingBagIcon sx={ { fontSize: 15 } } />, label: __( 'Collection' ) };
+	return { icon: <ShoppingBagIcon sx={ { fontSize: 15 } } />, label: 'Collection' };
 }
 
-// A dish name, size or option in the kitchen's language (Languages → Kitchen
-// language), when the order carries one; otherwise as written.
-const kw = ( words, s ) => ( words && s && words[ s ] ) || s;
-
-function itemLine( li, words ) {
-	const extra = ( li.chosen || [] ).map( ( c ) => kw( words, c.label ) ).concat( ( li.removed || [] ).map( ( r ) => sprintf( __( 'no %s' ), kw( words, r ) ) ) );
-	return { qty: li.qty, title: kw( words, li.title ), size: kw( words, li.priceLabel || '' ), extra };
+function itemLine( li ) {
+	const extra = ( li.chosen || [] ).map( ( c ) => c.label ).concat( ( li.removed || [] ).map( ( r ) => `no ${ r }` ) );
+	return { qty: li.qty, title: li.title, size: li.priceLabel || '', extra };
 }
 
 // Tabs and counter orders sent from the till go through the kitchen round by
@@ -93,30 +88,17 @@ function buildTickets( orders ) {
 				const k = String( li.firedId || li.firedAt || 'r' );
 				( rounds[ k ] = rounds[ k ] || [] ).push( li );
 			} );
-			// Dishes cancelled after they were sent: they stay on their round's
-			// ticket, struck through, until the kitchen taps "Got it".
-			const cancels = {};
-			( o.kitchenCancels || [] ).forEach( ( c ) => {
-				const k = String( c.round || 'r' );
-				( cancels[ k ] = cancels[ k ] || [] ).push( c );
-			} );
-			Object.keys( cancels ).forEach( ( k ) => {
-				if ( ! rounds[ k ] ) {
-					rounds[ k ] = []; // The whole round was cancelled.
-				}
-			} );
 			Object.keys( rounds ).forEach( ( k ) => {
 				const lines = rounds[ k ];
-				const roundCancels = cancels[ k ] || [];
 				// The round's own ticket note (typed at fire time) leads; any
 				// standing order note follows it.
 				const fnote = ( lines.find( ( l ) => l.fnote ) || {} ).fnote || '';
 				out.push( {
 					id: o.id + '|' + k, orderId: o.id, number: o.number, dineIn: true,
-					round: k, stage: lines.length ? lines[ 0 ].kstage || 'new' : 'new', lines, cancels: roundCancels, words: o.kitchenWords || {},
+					round: k, stage: lines[ 0 ].kstage || 'new', lines,
 					// Legacy lines fired before round ids carry no firedAt — fall back
 					// to the order's own age so the clock never lies with "0m".
-					table: o.table, fulfilment: o.fulfilment, notes: [ fnote, o.notes ].filter( Boolean ).join( ' — ' ), placed: ( lines[ 0 ] || roundCancels[ 0 ] || {} ).firedAt || o.placed || null,
+					table: o.table, fulfilment: o.fulfilment, notes: [ fnote, o.notes ].filter( Boolean ).join( ' — ' ), placed: lines[ 0 ].firedAt || o.placed || null,
 				} );
 			} );
 		} else {
@@ -124,7 +106,7 @@ function buildTickets( orders ) {
 			if ( [ 'new', 'preparing', 'ready' ].includes( st ) ) {
 				out.push( {
 					id: o.id + '|all', orderId: o.id, number: o.number, dineIn: false,
-					firedAt: null, stage: st, lines: o.items || [], words: o.kitchenWords || {},
+					firedAt: null, stage: st, lines: o.items || [],
 					table: o.table, fulfilment: o.fulfilment, notes: o.notes, placed: o.placed,
 					forTime: /^\d{1,2}:\d{2}$/.test( o.when || '' ) ? o.when : '',
 				} );
@@ -167,7 +149,7 @@ export default function KitchenView() {
 			const target = new Date( ( o.whenDate || iso ) + 'T' + ( o.when.length === 4 ? '0' : '' ) + o.when + ':00' ).getTime();
 			return Number.isNaN( target ) || target - Date.now() <= kdsLead.current * 60000;
 		};
-		setOrders( ( list || [] ).filter( ( o ) => ( [ 'new', 'sent', 'preparing', 'ready' ].includes( o.status ) || paidButCooking( o ) || ( o.kitchenCancels || [] ).length > 0 ) && ! o.archived && ! ( o.whenDate && o.whenDate > iso ) && dueSoon( o ) ) );
+		setOrders( ( list || [] ).filter( ( o ) => ( [ 'new', 'sent', 'preparing', 'ready' ].includes( o.status ) || paidButCooking( o ) ) && ! o.archived && ! ( o.whenDate && o.whenDate > iso ) && dueSoon( o ) ) );
 		} catch ( e ) {
 			// Keep the last board on a transient error rather than blanking the kitchen.
 		}
@@ -226,24 +208,11 @@ export default function KitchenView() {
 		} catch ( e ) {
 			// Usually "the card payment failed": say so, then reload (it stays in New).
 			if ( e && e.message ) {
-				toast.error( __( 'Not started' ), e.message );
+				toast.error( 'Not started', e.message );
 			}
 		} finally {
 			setBusy( ( b ) => { const n = { ...b }; delete n[ t.id ]; return n; } );
 			load(); // Reconcile the board (a round may have merged/left).
-		}
-	};
-
-	// The kitchen has seen a cancelled dish: take it off the ticket.
-	const seenCancel = async ( tk, c ) => {
-		setBusy( ( b ) => ( { ...b, [ c.id ]: true } ) );
-		try {
-			await api.updateOrder( tk.orderId, { action: 'kitchen_cancel_seen', cancelId: c.id } );
-		} catch ( e ) {
-			// Keep it on screen; the next refresh tries again.
-		} finally {
-			setBusy( ( b ) => { const n = { ...b }; delete n[ c.id ]; return n; } );
-			load();
 		}
 	};
 
@@ -272,16 +241,16 @@ export default function KitchenView() {
 			<Stack direction="row" alignItems="center" justifyContent="space-between" sx={ { mb: 2, flexWrap: 'wrap', gap: 1 } }>
 				<Stack direction="row" alignItems="center" spacing={ 1.5 }>
 					<RestaurantIcon sx={ { color: tokens.accent, fontSize: 26 } } />
-					<Typography variant="h5">{ __( 'Kitchen Display' ) }</Typography>
+					<Typography variant="h5">Kitchen Display</Typography>
 					<Chip
-						label={ sprintf( __( '%d active' ), total ) }
+						label={ `${ total } active` }
 						size="small"
 						sx={ { bgcolor: tokens.accentSoft, color: tokens.accentDark || tokens.accent, fontWeight: 700 } }
 					/>
 				</Stack>
 				<Stack direction="row" alignItems="center" spacing={ 1 }>
-					<Typography sx={ { fontSize: 12.5, color: tokens.muted2 } }>{ __( 'Auto-refreshing' ) }</Typography>
-					<Tooltip title={ __( 'Refresh now' ) }>
+					<Typography sx={ { fontSize: 12.5, color: tokens.muted2 } }>Auto-refreshing</Typography>
+					<Tooltip title="Refresh now">
 						<IconButton size="small" onClick={ load } sx={ { color: tokens.muted } }><RefreshIcon fontSize="small" /></IconButton>
 					</Tooltip>
 					<Button
@@ -290,7 +259,7 @@ export default function KitchenView() {
 						startIcon={ isFull ? <FullscreenExitIcon /> : <FullscreenIcon /> }
 						onClick={ toggleFull }
 					>
-						{ isFull ? __( 'Exit full screen' ) : __( 'Full screen' ) }
+						{ isFull ? 'Exit full screen' : 'Full screen' }
 					</Button>
 				</Stack>
 			</Stack>
@@ -334,17 +303,17 @@ export default function KitchenView() {
 															</Stack>
 															{ tk.forTime && (
 																<Box sx={ { px: 0.7, py: 0.1, borderRadius: 999, bgcolor: '#fef3c7', color: '#92400e', fontSize: 11.5, fontWeight: 800, whiteSpace: 'nowrap' } }>
-																	{ sprintf( __( '⏰ for %s' ), tk.forTime ) }
+																	⏰ for { tk.forTime }
 																</Box>
 															) }
 														</Stack>
 														<Box sx={ { px: 0.9, py: 0.2, borderRadius: 999, bgcolor: tone.bg, color: tone.fg, fontSize: 12, fontWeight: 800, whiteSpace: 'nowrap' } }>
-															{ sprintf( __( '%dm' ), mins ) }
+															{ mins }m
 														</Box>
 													</Box>
 													<Stack spacing={ 0.4 } sx={ { px: 1.5, pb: 1 } }>
 														{ tk.lines.map( ( li, i ) => {
-															const line = itemLine( li, tk.words );
+															const line = itemLine( li );
 															return (
 																<Box key={ i }>
 																	<Typography sx={ { fontSize: 14, fontWeight: 600, lineHeight: 1.35 } }>
@@ -360,22 +329,13 @@ export default function KitchenView() {
 																</Box>
 															);
 														} ) }
-														{ ( tk.cancels || [] ).map( ( c ) => (
-															<Stack key={ c.id } direction="row" alignItems="center" spacing={ 1 } data-dk="kds-cancel" sx={ { mt: 0.5, px: 1, py: 0.6, bgcolor: tokens.redSoft || '#fef2f2', border: `1px solid ${ tokens.red || '#dc2626' }`, borderRadius: '6px' } }>
-																<Box sx={ { flex: 1, minWidth: 0 } }>
-																	<Typography sx={ { fontSize: 11.5, fontWeight: 800, color: tokens.red || '#dc2626', textTransform: 'uppercase', letterSpacing: '0.04em' } }>{ __( 'Cancelled — do not make' ) }</Typography>
-																	<Typography sx={ { fontSize: 14, fontWeight: 700, textDecoration: 'line-through', color: tokens.ink2 } }>{ c.qty }× { kw( tk.words, c.title ) }{ c.size ? ' · ' + kw( tk.words, c.size ) : '' }</Typography>
-																</Box>
-																<Button size="small" variant="outlined" data-dk="kds-cancel-seen" disabled={ !! busy[ c.id ] } onClick={ () => seenCancel( tk, c ) }>{ __( 'Got it' ) }</Button>
-															</Stack>
-														) ) }
 														{ tk.notes && (
 															<Box sx={ { mt: 0.5, px: 1, py: 0.6, bgcolor: '#fef3c7', border: '1px solid #fde68a', borderRadius: '6px' } }>
 																<Typography sx={ { fontSize: 12.5, color: '#92400e', fontWeight: 600 } }>📝 { tk.notes }</Typography>
 															</Box>
 														) }
 													</Stack>
-													{ tk.lines.length > 0 && <Button
+													<Button
 														fullWidth
 														onClick={ () => advance( tk, col.next ) }
 														disabled={ !! busy[ tk.id ] }
@@ -390,7 +350,7 @@ export default function KitchenView() {
 														} }
 													>
 														{ busy[ tk.id ] ? <CircularProgress size={ 16 } color="inherit" /> : col.action }
-													</Button> }
+													</Button>
 												</Box>
 											);
 										} )

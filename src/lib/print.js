@@ -2,15 +2,12 @@
 // triggers the browser print dialog. Kept out of the admin's own styles so
 // tickets/slips print tidily. All dynamic values must be escaped via esc().
 
-import { __ } from './i18n';
-
 export function esc( value ) {
 	return String( value == null ? '' : value )
 		.replace( /&/g, '&amp;' )
 		.replace( /</g, '&lt;' )
 		.replace( />/g, '&gt;' )
-		.replace( /"/g, '&quot;' )
-		.replace( /'/g, '&#39;' );
+		.replace( /"/g, '&quot;' );
 }
 
 const PRINT_CSS = `
@@ -36,44 +33,16 @@ const PRINT_CSS = `
 export function buildDoc( title, bodyHtml ) {
 	return '<!doctype html><html><head><meta charset="utf-8"><title>' + esc( title ) +
 		'</title><style>' + PRINT_CSS + '</style></head><body>' + bodyHtml +
-		'<p class="dinekit-foot">' + esc( __( 'Printed from DineKit' ) ) + '</p></body></html>';
+		'<p class="dinekit-foot">Printed from DineKit</p></body></html>';
 }
 
-// Lets a printing integration take a print job over. Fires a cancelable
-// `dinekit:print` event on window; a listener that calls preventDefault() prints
-// the job itself and DineKit opens no print window. It may also call
-// event.detail.waitUntil( promise ): DineKit then records the print only when
-// that promise resolves, and tells staff when it rejects.
-//   detail: { type, title, html, orderId?, number?, station?, isCopy?, waitUntil }
-//   type: ticket | receipt | bookings | service-sheet | event-sheet | report | qr
-// Returns null when nobody took the job, otherwise a promise of "was it printed".
-export function offerPrint( title, html, detail = {} ) {
-	const waits = [];
-	const event = new CustomEvent( 'dinekit:print', {
-		cancelable: true,
-		detail: { type: '', ...detail, title, html, waitUntil: ( p ) => { waits.push( p ); } },
-	} );
-	window.dispatchEvent( event );
-	if ( ! event.defaultPrevented ) {
-		return null;
-	}
-	return Promise.all( waits ).then( () => true, () => false );
-}
-
-// Returns a promise: true when the job was printed (or the browser's print
-// window opened), false when it was not.
-export function printDoc( title, bodyHtml, detail ) {
-	const html = buildDoc( title, bodyHtml );
-	const taken = offerPrint( title, html, detail );
-	if ( taken ) {
-		return taken;
-	}
+export function printDoc( title, bodyHtml ) {
 	const w = window.open( '', '_blank' );
 	if ( ! w ) {
-		return Promise.resolve( false );
+		return;
 	}
 	w.document.open();
-	w.document.write( html );
+	w.document.write( buildDoc( title, bodyHtml ) );
 	w.document.close();
 	w.focus();
 	// Let styles/layout settle before invoking print.
@@ -84,5 +53,4 @@ export function printDoc( title, bodyHtml, detail ) {
 			// Print dialog unavailable (e.g. headless) — the window still shows.
 		}
 	}, 350 );
-	return Promise.resolve( true );
 }

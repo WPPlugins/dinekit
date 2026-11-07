@@ -159,17 +159,5 @@
 		} );
 	}
 
-	function init() {
-		document.querySelectorAll( '[data-dinekit-filter]' ).forEach( function ( bar ) {
-			// Page builders insert the menu after load and call init again.
-			if ( ! bar.hasAttribute( 'data-dk-ready' ) ) {
-				bar.setAttribute( 'data-dk-ready', '1' );
-				setup( bar );
-			}
-		} );
-	}
-
-	window.DineKit = window.DineKit || {};
-	window.DineKit.filter = init;
-	init();
+	document.querySelectorAll( '[data-dinekit-filter]' ).forEach( setup );
 } )();

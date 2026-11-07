@@ -16,39 +16,9 @@
 		}
 		return e;
 	}
-	// Fill a translated sentence's %s / %d / %1$s placeholders with values.
-	function fmt( s ) {
-		var args = arguments;
-		var next = 0;
-		return String( s ).replace( /%(?:(\d+)\$)?[sd]/g, function ( m, pos ) {
-			var v = args[ pos ? parseInt( pos, 10 ) : ++next ];
-			return v == null ? '' : String( v );
-		} );
-	}
-	// The one rule for turning a typed price into money: the same as the
-	// server's Meta\price_number() (includes/meta.php), so the page shows what
-	// will be charged. Symbols are ignored; with both a dot and a comma the last
-	// one is the decimal mark; a single comma followed by one or two digits is a
-	// decimal mark ("12,5" = 12.5), any other comma groups thousands; more than
-	// one dot groups thousands. Whole cents; no number = 0.
 	function priceNum( p ) {
-		if ( typeof p === 'number' ) {
-			return isFinite( p ) ? Math.round( p * 100 ) / 100 : 0;
-		}
-		var s = String( p == null ? '' : p ).replace( /[^0-9.,\-]/g, '' );
-		var neg = s.charAt( 0 ) === '-';
-		s = s.replace( /-/g, '' );
-		var dot = s.lastIndexOf( '.' );
-		var com = s.lastIndexOf( ',' );
-		if ( dot > -1 && com > -1 ) {
-			s = dot > com ? s.replace( /,/g, '' ) : s.replace( /\./g, '' ).replace( /,/g, '.' );
-		} else if ( com > -1 ) {
-			s = /^[0-9]*,[0-9]{1,2}$/.test( s ) ? s.replace( ',', '.' ) : s.replace( /,/g, '' );
-		} else if ( s.split( '.' ).length > 2 ) {
-			s = s.replace( /\./g, '' );
-		}
-		var n = Math.round( ( parseFloat( s ) || 0 ) * 100 ) / 100;
-		return neg ? -n : n;
+		var n = parseFloat( String( p == null ? '' : p ).replace( /[^0-9.\-]/g, '' ) );
+		return isNaN( n ) ? 0 : n;
 	}
 
 	function setup( root ) {
@@ -74,155 +44,6 @@
 			live.textContent = '';
 			// Re-set on the next frame so identical consecutive messages re-announce.
 			window.setTimeout( function () { live.textContent = msg; }, 30 );
-		}
-
-		// Languages: the menu and every phrase can be swapped for another
-		// language without a reload. Only words change; the basket holds dish
-		// ids and option positions, so it survives the switch untouched.
-		var langs = cfg.languages || [];
-		var curLang = cfg.lang || '';
-		var packs = {};
-		// The heading the page was drawn with belongs to the starting language, so
-		// switching back to it restores it (a heading typed into the shortcode is
-		// the restaurant's own and never changes).
-		var heading0 = root.querySelector( '.dinekit-order__heading' );
-		packs[ curLang ] = { menu: cfg.menu, i18n: cfg.i18n, heading: ( heading0 && ! heading0.hasAttribute( 'data-dk-own' ) ) ? heading0.textContent : null };
-		var LANG_KEY = 'dinekit_lang';
-		var langSelect = null;
-		function langStored() {
-			try { return window.localStorage.getItem( LANG_KEY ); } catch ( e ) { return null; }
-		}
-		function langStore( code ) {
-			// '-' = the guest chose the restaurant's own language on purpose.
-			try { window.localStorage.setItem( LANG_KEY, code || '-' ); } catch ( e ) {}
-		}
-		function langKnown( code ) {
-			return langs.some( function ( l ) { return l.code === code; } );
-		}
-		// The first of the phone's languages the restaurant offers ("de-AT" → "de").
-		function langOfPhone() {
-			var list = navigator.languages || [ navigator.language || '' ];
-			for ( var i = 0; i < list.length; i++ ) {
-				var want = String( list[ i ] || '' ).toLowerCase();
-				for ( var j = 0; j < langs.length; j++ ) {
-					if ( langs[ j ].code === want || langs[ j ].code.split( '-' )[ 0 ] === want.split( '-' )[ 0 ] ) {
-						return langs[ j ].code;
-					}
-				}
-			}
-			return '';
-		}
-		// Appended to read-only requests so the server answers in this language.
-		function langQuery( sep ) {
-			return curLang ? sep + 'dinekit_lang=' + encodeURIComponent( curLang ) : '';
-		}
-		function buildLangPicker() {
-			if ( ! langs.length ) {
-				return;
-			}
-			var wrap = el( 'label', 'dinekit-order__lang' );
-			wrap.appendChild( el( 'span', 'dinekit-order__sr', cfg.langChoose || 'Language' ) );
-			var globe = el( 'span', 'dinekit-order__lang-icon' );
-			globe.setAttribute( 'aria-hidden', 'true' );
-			globe.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>';
-			wrap.appendChild( globe );
-			langSelect = document.createElement( 'select' );
-			langSelect.className = 'dinekit-order__lang-select';
-			var first = document.createElement( 'option' );
-			first.value = '';
-			first.textContent = cfg.langSource || '';
-			langSelect.appendChild( first );
-			langs.forEach( function ( l ) {
-				var o = document.createElement( 'option' );
-				o.value = l.code;
-				o.textContent = l.name;
-				o.setAttribute( 'lang', l.code );
-				langSelect.appendChild( o );
-			} );
-			langSelect.value = curLang;
-			langSelect.addEventListener( 'change', function () {
-				var code = langSelect.value;
-				langStore( code );
-				switchLang( code );
-			} );
-			wrap.appendChild( langSelect );
-			root.insertBefore( wrap, root.firstChild );
-		}
-		function applyLang( code ) {
-			var p = packs[ code ];
-			// Whatever the guest already typed at checkout is put back afterwards.
-			var typed = {};
-			Array.prototype.forEach.call( app.querySelectorAll( '.dinekit-order__form [name]' ), function ( f ) {
-				if ( f.type === 'radio' || f.type === 'checkbox' ) {
-					if ( f.checked ) { typed[ f.name ] = f.value; }
-				} else {
-					typed[ f.name ] = f.value;
-				}
-			} );
-			cfg.menu = p.menu;
-			cfg.i18n = p.i18n;
-			t = p.i18n || {};
-			curLang = code;
-			cfg.lang = code;
-			var dir = 'ltr';
-			langs.forEach( function ( l ) { if ( l.code === code ) { dir = l.dir || 'ltr'; } } );
-			if ( code ) {
-				root.setAttribute( 'lang', code );
-			} else {
-				root.removeAttribute( 'lang' );
-			}
-			if ( dir === 'rtl' ) {
-				root.setAttribute( 'dir', 'rtl' );
-			} else {
-				root.removeAttribute( 'dir' );
-			}
-			var heading = root.querySelector( '.dinekit-order__heading' );
-			if ( heading && ! heading.hasAttribute( 'data-dk-own' ) && p.heading ) {
-				heading.textContent = p.heading;
-			}
-			if ( langSelect ) {
-				langSelect.value = code;
-			}
-			render();
-			Array.prototype.forEach.call( app.querySelectorAll( '.dinekit-order__form [name]' ), function ( f ) {
-				if ( ! Object.prototype.hasOwnProperty.call( typed, f.name ) || f.name === 'when' || f.name === 'whenDate' ) {
-					return;
-				}
-				if ( f.type === 'radio' || f.type === 'checkbox' ) {
-					f.checked = f.value === typed[ f.name ];
-				} else {
-					f.value = typed[ f.name ];
-				}
-			} );
-		}
-		function switchLang( code, fallback ) {
-			if ( code === curLang ) {
-				if ( fallback ) { fallback(); }
-				return;
-			}
-			if ( packs[ code ] ) {
-				applyLang( code );
-				return;
-			}
-			root.classList.add( 'is-switching' );
-			if ( langSelect ) { langSelect.disabled = true; }
-			fetch( cfg.restUrl + 'order-text?menu=' + encodeURIComponent( cfg.menuId || 0 ) + ( code ? '&dinekit_lang=' + encodeURIComponent( code ) : '' ), { credentials: 'same-origin' } )
-				.then( function ( r ) { return r.ok ? r.json() : null; } )
-				.then( function ( d ) {
-					if ( ! d || ! d.i18n || ! Array.isArray( d.menu ) || ( d.lang || '' ) !== code ) {
-						throw new Error( 'lang' );
-					}
-					packs[ code ] = { menu: d.menu, i18n: d.i18n, heading: d.heading || null };
-					root.classList.remove( 'is-switching' );
-					if ( langSelect ) { langSelect.disabled = state.view === 'pay'; }
-					applyLang( code );
-				} )
-				.catch( function () {
-					// Could not load it: stay in the language already on screen.
-					root.classList.remove( 'is-switching' );
-					if ( langSelect ) { langSelect.disabled = state.view === 'pay'; langSelect.value = curLang; }
-					if ( fallback ) { fallback(); }
-				} );
 		}
 
 		function money( n ) {
@@ -262,65 +83,14 @@
 		function subtotal() {
 			return state.lines.reduce( function ( s, l ) { return s + lineTotal( l ); }, 0 );
 		}
-		// Tax added on top of the prices, for restaurants that price before tax
-		// (cfg.tax is null otherwise). Same method as the server: amounts are
-		// grouped by rate and each group's tax is rounded once. Display only;
-		// the server works out what is charged.
-		function taxAdded( fee ) {
-			var tx = cfg.tax;
-			if ( ! tx || ! tx.rates ) {
-				return 0;
-			}
-			var bucket = {};
-			function put( rid, amount ) {
-				var key = rid && tx.rates[ rid ] !== undefined ? rid : 'none';
-				bucket[ key ] = ( bucket[ key ] || 0 ) + amount;
-			}
-			state.lines.forEach( function ( line ) {
-				var item = findItem( line.itemId );
-				if ( ! item ) {
-					return;
-				}
-				var dish = item.tax || '';
-				put( dish, priceNum( ( item.prices[ line.priceIndex ] || item.prices[ 0 ] || {} ).amount ) * line.qty );
-				Object.keys( line.choices || {} ).forEach( function ( gi ) {
-					( line.choices[ gi ] || [] ).forEach( function ( oi ) {
-						var g = item.modifiers[ gi ];
-						if ( g && g.type === 'choose' && g.options[ oi ] ) {
-							var p = priceNum( g.options[ oi ].price );
-							if ( p ) {
-								put( g.options[ oi ].tax || g.tax || dish, p * line.qty );
-							}
-						}
-					} );
-				} );
-			} );
-			if ( fee > 0 ) {
-				put( tx.charge, fee );
-			}
-			var sum = 0;
-			Object.keys( bucket ).forEach( function ( k ) {
-				var pct = k === 'none' ? 0 : Number( tx.rates[ k ] ) || 0;
-				var gross = Math.round( bucket[ k ] * 100 + 1e-7 ) / 100;
-				sum += Math.round( gross * pct + 1e-7 ) / 100;
-			} );
-			return Math.round( sum * 100 ) / 100;
-		}
-		// A basket amount, marked "+ tax" when tax is still to be added.
-		function moneyBeforeTax( v ) {
-			return money( v ) + ( cfg.tax ? ' ' + ( t.plusTax || '+ tax' ) : '' );
-		}
 		function optsLabel( line ) {
 			var item = findItem( line.itemId );
 			if ( ! item ) {
 				return '';
 			}
 			var parts = [];
-			// Read from the menu as it is worded now, so a size already in the
-			// basket follows the guest's language like everything else.
-			var sizeLabel = ( item.prices[ line.priceIndex ] || {} ).label || line.priceLabel;
-			if ( item.prices.length > 1 && sizeLabel ) {
-				parts.push( sizeLabel );
+			if ( item.prices.length > 1 && line.priceLabel ) {
+				parts.push( line.priceLabel );
 			}
 			Object.keys( line.choices || {} ).forEach( function ( gi ) {
 				( line.choices[ gi ] || [] ).forEach( function ( oi ) {
@@ -334,7 +104,7 @@
 				( line.removed[ gi ] || [] ).forEach( function ( oi ) {
 					var g = item.modifiers[ gi ];
 					if ( g && g.options[ oi ] ) {
-						parts.push( fmt( t.withoutLower || 'no %s', g.options[ oi ].label ) );
+						parts.push( 'no ' + g.options[ oi ].label );
 					}
 				} );
 			} );
@@ -358,13 +128,12 @@
 			// Announce cart changes to assistive tech (not on plain view switches).
 			if ( count !== prevCount ) {
 				announce( count > 0
-					? fmt( count === 1 ? ( t.cartOne || '%1$d item · Total %2$s' ) : ( t.cartMany || '%1$d items · Total %2$s' ), count, money( subtotal() ) )
+					? count + ' ' + ( count === 1 ? ( t.item || 'item' ) : ( t.items || 'items' ) ) + ' · ' + ( t.total || 'Total' ) + ' ' + money( subtotal() )
 					: ( t.empty || 'Your basket is empty.' ) );
 			}
 			// The "Order online" heading is redundant once we're on the receipt.
 			var heading = root.querySelector( '.dinekit-order__heading' );
 			if ( heading ) { heading.style.display = state.view === 'done' ? 'none' : ''; }
-			if ( langSelect ) { langSelect.disabled = state.view === 'pay'; }
 			if ( state.view === 'done' ) {
 				renderDone();
 			} else if ( state.view === 'pay' ) {
@@ -393,12 +162,12 @@
 			bar.appendChild( el( 'span', 'dinekit-order__bar-count', String( count ) ) );
 			var label = el( 'span', 'dinekit-order__bar-label', t.viewOrder || 'View order' );
 			bar.appendChild( label );
-			bar.appendChild( el( 'span', 'dinekit-order__bar-total', moneyBeforeTax( subtotal() ) ) );
+			bar.appendChild( el( 'span', 'dinekit-order__bar-total', money( subtotal() ) ) );
 			var min = cfg.minOrder || 0;
 			if ( min > 0 && subtotal() < min ) {
 				bar.disabled = true;
 				bar.classList.add( 'is-min' );
-				label.textContent = fmt( t.minOrderAmt || 'Minimum order %s', money( min ) );
+				label.textContent = ( t.minOrder || 'Minimum order' ) + ' ' + money( min );
 			}
 			if ( justAdded && ! bar.disabled ) {
 				bar.classList.add( 'is-bump' );
@@ -411,7 +180,7 @@
 			var grid = el( 'div', 'dinekit-order__grid' );
 			var menuCol = el( 'div', 'dinekit-order__menu' );
 			if ( cfg.tableMode ) {
-				menuCol.appendChild( el( 'div', 'dinekit-order__table-banner', fmt( t.orderingAt || 'Ordering at %s', cfg.tableName ) ) );
+				menuCol.appendChild( el( 'div', 'dinekit-order__table-banner', ( t.tableBanner || 'Ordering at' ) + ' ' + cfg.tableName ) );
 			}
 			cfg.menu.forEach( function ( sec ) {
 				if ( ! sec.items.length ) {
@@ -419,16 +188,8 @@
 				}
 				// A flat menu (no sections) has one nameless group — no header.
 				if ( sec.name ) {
-					var secHead = el( 'h3', 'dinekit-order__section' + ( sec.color ? ' dinekit-order__section--tinted' : '' ), sec.name );
-					if ( sec.color && /^#[0-9a-f]{3,8}$/i.test( sec.color ) ) {
-						secHead.style.setProperty( '--dko-section', sec.color );
-					}
-					menuCol.appendChild( secHead );
+					menuCol.appendChild( el( 'h3', 'dinekit-order__section', sec.name ) );
 				}
-				// The dishes of one section sit in their own box, so a picture
-				// grid starts afresh under every heading.
-				var secBox = el( 'div', 'dinekit-order__items' );
-				menuCol.appendChild( secBox );
 				sec.items.forEach( function ( item ) {
 					var hasImg = !! ( item.image && item.image.thumb );
 					var off = item.available === false;
@@ -442,25 +203,16 @@
 						card.appendChild( im );
 					}
 					var info = el( 'div', 'dinekit-order__item-info' );
-					var nameEl = el( 'div', 'dinekit-order__item-name', item.title );
-					if ( item.badge ) {
-						nameEl.appendChild( document.createTextNode( ' ' ) );
-						nameEl.appendChild( el( 'span', 'dinekit-order__badge dinekit-order__badge--h' + ( Number( item.badgeHue ) || 0 ), item.badge ) );
-					}
-					info.appendChild( nameEl );
+					info.appendChild( el( 'div', 'dinekit-order__item-name', item.title ) );
 					if ( item.desc ) {
 						info.appendChild( el( 'div', 'dinekit-order__item-desc', item.desc ) );
-					}
-					var tags = allergenInfo( item );
-					if ( tags ) {
-						info.appendChild( tags );
 					}
 					if ( off ) {
 						// Kept visible (popular dishes stay on the menu) but not orderable.
 						info.appendChild( el( 'div', 'dinekit-order__item-off', t.unavailable || 'Currently unavailable' ) );
 					} else {
 						var price = item.prices.length > 1
-							? fmt( t.fromPrice || 'from %s', money( priceNum( item.prices[ 0 ].amount ) ) )
+							? 'from ' + money( priceNum( item.prices[ 0 ].amount ) )
 							: money( priceNum( item.prices[ 0 ].amount ) );
 						info.appendChild( el( 'div', 'dinekit-order__item-price', price ) );
 					}
@@ -468,11 +220,11 @@
 					if ( ! off ) {
 						var add = el( 'button', 'dinekit-order__add', t.add || 'Add' );
 						add.type = 'button';
-						add.setAttribute( 'aria-label', fmt( t.addDish || 'Add %s', item.title ) );
+						add.setAttribute( 'aria-label', ( t.add || 'Add' ) + ' ' + item.title );
 						add.addEventListener( 'click', function () { onAdd( item ); } );
 						card.appendChild( add );
 					}
-					secBox.appendChild( card );
+					menuCol.appendChild( card );
 				} );
 			} );
 			grid.appendChild( menuCol );
@@ -522,7 +274,7 @@
 			} );
 			var sub = el( 'div', 'dinekit-order__subtotal' );
 			sub.appendChild( el( 'span', null, t.total || 'Total' ) );
-			sub.appendChild( el( 'strong', null, moneyBeforeTax( subtotal() ) ) );
+			sub.appendChild( el( 'strong', null, money( subtotal() ) ) );
 			if ( justAdded ) {
 				sub.classList.add( 'is-bump' );
 			}
@@ -532,7 +284,7 @@
 			co.type = 'button';
 			if ( min > 0 && subtotal() < min ) {
 				co.disabled = true;
-				co.textContent = fmt( t.minOrderAmt || 'Minimum order %s', money( min ) );
+				co.textContent = ( t.minOrder || 'Minimum order' ) + ' ' + money( min );
 			}
 			co.addEventListener( 'click', function () { state.view = 'checkout'; render(); } );
 			cart.appendChild( co );
@@ -551,7 +303,7 @@
 		function openConfig( item ) {
 			var sel = { priceIndex: 0, choices: {}, removed: {}, qty: 1 };
 			( item.modifiers || [] ).forEach( function ( g, gi ) {
-				if ( g.type === 'choose' && g.min >= 1 && ( g.options || [] ).length ) {
+				if ( g.type === 'choose' && g.min >= 1 ) {
 					sel.choices[ gi ] = [ 0 ];
 				}
 			} );
@@ -591,10 +343,6 @@
 			if ( item.desc ) {
 				modal.appendChild( el( 'p', 'dinekit-order__modal-desc', item.desc ) );
 			}
-			var mtags = allergenInfo( item );
-			if ( mtags ) {
-				modal.appendChild( mtags );
-			}
 
 			if ( item.prices.length > 1 ) {
 				var pg = el( 'div', 'dinekit-order__group' );
@@ -611,19 +359,15 @@
 					}
 					inp.addEventListener( 'change', function () { sel.priceIndex = pi; upd(); } );
 					lab.appendChild( inp );
-					lab.appendChild( el( 'span', null, ( p.label || t.price || 'Price' ) + ' — ' + money( priceNum( p.amount ) ) ) );
+					lab.appendChild( el( 'span', null, ( p.label || 'Price' ) + ' — ' + money( priceNum( p.amount ) ) ) );
 					pg.appendChild( lab );
 				} );
 				modal.appendChild( pg );
 			}
 
 			( item.modifiers || [] ).forEach( function ( g, gi ) {
-				// Nothing to choose from: show no empty heading (the server skips it too).
-				if ( ! ( g.options || [] ).length ) {
-					return;
-				}
 				var grp = el( 'div', 'dinekit-order__group' );
-				var lbl = g.type === 'choose' && g.min < 1 ? fmt( t.optionalGroup || '%s (optional)', g.name ) : g.name;
+				var lbl = g.name + ( g.type === 'choose' && g.min < 1 ? ' (' + ( t.optional || 'optional' ) + ')' : '' );
 				grp.setAttribute( 'role', 'group' );
 				grp.setAttribute( 'aria-label', lbl );
 				grp.appendChild( el( 'div', 'dinekit-order__group-label', lbl ) );
@@ -641,7 +385,7 @@
 							}
 						} );
 						lab.appendChild( inp );
-						lab.appendChild( el( 'span', null, fmt( t.without || 'No %s', o.label ) ) );
+						lab.appendChild( el( 'span', null, 'No ' + o.label ) );
 					} else {
 						var single = ( g.max === 1 );
 						inp.type = single ? 'radio' : 'checkbox';
@@ -742,7 +486,7 @@
 			}
 			function upd() {
 				foot.querySelector( '.dinekit-order__qty span' ).textContent = String( sel.qty );
-				addBtn.textContent = fmt( t.addToOrderAmt || 'Add to order · %s', money( unit() * sel.qty ) );
+				addBtn.textContent = ( t.addToOrder || 'Add to order' ) + ' · ' + money( unit() * sel.qty );
 			}
 			upd();
 		}
@@ -766,37 +510,11 @@
 				else if ( c === 'h' ) { out += ( h12 < 10 ? '0' : '' ) + h12; }
 				else if ( c === 'H' ) { out += hm.slice( 0, 2 ); }
 				else if ( c === 'i' ) { out += m; }
-				else if ( c === 'a' ) { out += h < 12 ? ( t.am || 'am' ) : ( t.pm || 'pm' ); }
-				else if ( c === 'A' ) { out += h < 12 ? ( t.amUpper || 'AM' ) : ( t.pmUpper || 'PM' ); }
+				else if ( c === 'a' ) { out += h < 12 ? 'am' : 'pm'; }
+				else if ( c === 'A' ) { out += h < 12 ? 'AM' : 'PM'; }
 				else { out += c; }
 			}
 			return out;
-		}
-
-		// Allergens, "may contain" and dietary tags for a dish, worded as on the
-		// menu, so a diner can check before paying. Nothing shown = none declared.
-		function allergenInfo( item ) {
-			var all = item.allergens || [];
-			var tr = item.traces || [];
-			var diet = item.dietary || [];
-			if ( ! all.length && ! tr.length && ! diet.length ) {
-				return null;
-			}
-			var box = el( 'div', 'dinekit-order__allergens' );
-			if ( diet.length ) {
-				var dl = el( 'div', 'dinekit-order__diet' );
-				diet.forEach( function ( d ) {
-					dl.appendChild( el( 'span', 'dinekit-order__diet-tag', d ) );
-				} );
-				box.appendChild( dl );
-			}
-			if ( all.length ) {
-				box.appendChild( el( 'div', 'dinekit-order__contains', fmt( t.contains || 'Contains: %s', all.join( ', ' ) ) ) );
-			}
-			if ( tr.length ) {
-				box.appendChild( el( 'div', 'dinekit-order__traces', fmt( t.mayContain || 'May contain: %s', tr.join( ', ' ) ) ) );
-			}
-			return box;
 		}
 
 		function buildSlots() {
@@ -859,7 +577,7 @@
 			if ( ! times.length || ! cfg.restUrl ) {
 				return;
 			}
-			fetch( cfg.restUrl + 'checkout-slots?times=' + encodeURIComponent( times.join( ',' ) ) + ( date ? '&date=' + encodeURIComponent( date ) : '' ) + langQuery( '&' ), { credentials: 'same-origin' } )
+			fetch( cfg.restUrl + 'checkout-slots?times=' + encodeURIComponent( times.join( ',' ) ) + ( date ? '&date=' + encodeURIComponent( date ) : '' ), { credentials: 'same-origin' } )
 				.then( function ( r ) {
 					return r.ok ? r.json() : null;
 				} )
@@ -876,7 +594,7 @@
 						var o = sel.options[ i ];
 						if ( full[ o.value ] ) {
 							o.disabled = true;
-							o.textContent = fmt( t.slotFullAt || '%s — fully booked', o.textContent );
+							o.textContent = o.textContent + ' — ' + ( t.slotFull || 'fully booked' );
 							if ( o.selected ) {
 								selectedWentFull = true;
 							}
@@ -908,11 +626,8 @@
 			// Fulfilment: collection (default) or delivery (when the venue offers it).
 			state.fulfilment = state.fulfilment || 'collection';
 			var deliver = !! ( cfg.delivery && state.fulfilment === 'delivery' );
-			// With zones by postcode the fee is not known until the postcode is.
-			var feeVal = deliver ? ( cfg.deliveryZones ? 0 : ( cfg.deliveryFee || 0 ) ) : 0;
-			var zoneMin = 0;
-			var taxVal = taxAdded( feeVal );
-			var orderTotal = subtotal() + feeVal + taxVal;
+			var feeVal = deliver ? ( cfg.deliveryFee || 0 ) : 0;
+			var orderTotal = subtotal() + feeVal;
 			if ( cfg.delivery ) {
 				var seg = el( 'div', 'dinekit-order__fulfil' );
 				seg.setAttribute( 'role', 'group' );
@@ -977,27 +692,16 @@
 				box.appendChild( r );
 			} );
 			var subAmt = null;
-			var taxAmt = null;
-			if ( deliver || cfg.tax ) {
+			if ( deliver ) {
 				var subL = el( 'div', 'dinekit-order__sum-line' );
 				subL.appendChild( el( 'span', null, t.subtotal || 'Subtotal' ) );
 				subAmt = el( 'span', null, money( subtotal() ) );
 				subL.appendChild( subAmt );
 				box.appendChild( subL );
-			}
-			if ( deliver ) {
 				var feeL = el( 'div', 'dinekit-order__sum-line' );
 				feeL.appendChild( el( 'span', null, t.deliveryFee || 'Delivery' ) );
-				var feeAmt = el( 'span', null, cfg.deliveryZones ? '—' : money( feeVal ) );
-				feeL.appendChild( feeAmt );
+				feeL.appendChild( el( 'span', null, money( feeVal ) ) );
 				box.appendChild( feeL );
-			}
-			if ( cfg.tax ) {
-				var taxL = el( 'div', 'dinekit-order__sum-line dinekit-order__tax-line' );
-				taxL.appendChild( el( 'span', null, t.tax || 'Tax' ) );
-				taxAmt = el( 'span', null, money( taxVal ) );
-				taxL.appendChild( taxAmt );
-				box.appendChild( taxL );
 			}
 			var sub = el( 'div', 'dinekit-order__subtotal' );
 			sub.appendChild( el( 'span', null, t.total || 'Total' ) );
@@ -1010,26 +714,18 @@
 			// checkout button enforces on the way in).
 			function refreshTotals() {
 				var st = subtotal();
-				taxVal = taxAdded( feeVal );
-				orderTotal = st + feeVal + taxVal;
+				orderTotal = st + feeVal;
 				if ( subAmt ) {
 					subAmt.textContent = money( st );
 				}
-				if ( taxAmt ) {
-					taxAmt.textContent = money( taxVal );
-				}
 				totalAmt.textContent = money( orderTotal );
 				var min = cfg.minOrder || 0;
-				// A delivery zone can have its own, higher, minimum.
-				if ( deliver && zoneMin > min ) {
-					min = zoneMin;
-				}
 				if ( min > 0 && st < min ) {
 					submit.disabled = true;
-					submit.textContent = fmt( t.minOrderAmt || 'Minimum order %s', money( min ) );
+					submit.textContent = ( t.minOrder || 'Minimum order' ) + ' ' + money( min );
 				} else {
 					submit.disabled = false;
-					submit.textContent = fmt( placeLabel, money( orderTotal ) );
+					submit.textContent = placeLabel + ' · ' + money( orderTotal );
 				}
 			}
 
@@ -1071,55 +767,6 @@
 				if ( hint.length ) {
 					form.appendChild( el( 'p', 'dinekit-order__delivery-hint', hint.join( ' · ' ) ) );
 				}
-				// Zones by postcode: ask for the postcode first and show what it costs.
-				if ( cfg.deliveryZones ) {
-					var pcField = field( 'postcode', t.postcode || 'Postcode', 'text' );
-					var pcInput = pcField.querySelector( 'input' );
-					pcInput.setAttribute( 'autocomplete', 'postal-code' );
-					pcInput.value = state.postcode || '';
-					var pcNote = el( 'p', 'dinekit-order__zone-note', t.postcodeHelp || '' );
-					pcNote.setAttribute( 'aria-live', 'polite' );
-					var pcTimer = null;
-					var lookUp = function () {
-						var code = pcInput.value.trim();
-						state.postcode = code;
-						if ( ! code ) {
-							return;
-						}
-						fetch( cfg.restUrl + 'delivery-zone?postcode=' + encodeURIComponent( code ) + ( curLang ? '&dinekit_lang=' + encodeURIComponent( curLang ) : '' ) )
-							.then( function ( r ) { return r.json(); } )
-							.then( function ( d ) {
-								if ( pcInput.value.trim() !== code ) {
-									return; // They have typed on since.
-								}
-								if ( d && d.ok ) {
-									feeVal = Number( d.fee ) || 0;
-									zoneMin = Number( d.min ) || 0;
-									feeAmt.textContent = money( feeVal );
-									pcNote.className = 'dinekit-order__zone-note is-ok';
-									pcNote.textContent = d.name + ( zoneMin > 0 ? ' · ' + fmt( t.zoneMin || 'Minimum order for delivery to you: %s', money( zoneMin ) ) : '' );
-								} else {
-									feeVal = 0;
-									zoneMin = 0;
-									feeAmt.textContent = '—';
-									pcNote.className = 'dinekit-order__zone-note is-no';
-									pcNote.textContent = ( d && d.message ) || '';
-								}
-								refreshTotals();
-							} )
-							.catch( function () {} );
-					};
-					pcInput.addEventListener( 'input', function () {
-						clearTimeout( pcTimer );
-						pcTimer = setTimeout( lookUp, 500 );
-					} );
-					pcInput.addEventListener( 'blur', lookUp );
-					form.appendChild( pcField );
-					form.appendChild( pcNote );
-					if ( pcInput.value ) {
-						lookUp();
-					}
-				}
 				form.appendChild( field( 'address', t.address || 'Delivery address', 'textarea' ) );
 			}
 
@@ -1151,23 +798,12 @@
 				// Bumped on every refill so a slow answer for a day the diner has
 				// already switched away from can't overwrite the current list.
 				var fillSeq = 0;
-				// Set while today can't be ordered for (closed, and the restaurant
-				// doesn't take orders for later today). A future day clears it.
-				var closedToday = '';
-				var whenNote = el( 'p', 'dinekit-order__when-note' );
-				var setClosed = function ( msg ) {
-					closedToday = msg || '';
-					whenNote.textContent = msg || '';
-					whenNote.style.display = msg ? '' : 'none';
-				};
-				setClosed( '' );
 				// Today: ASAP straight away, then the times the server says it will
 				// accept (now + prep, inside today's opening hours). Only if that
 				// call fails do we fall back to counting forward locally; the server
 				// still refuses an invalid time at checkout either way.
 				function fillTimesToday() {
 					var seq = ++fillSeq;
-					setClosed( '' );
 					whenSel.innerHTML = '';
 					var o0 = document.createElement( 'option' );
 					o0.value = 'asap';
@@ -1189,31 +825,9 @@
 						addTimes( buildSlots() );
 						return;
 					}
-					fetch( cfg.restUrl + 'checkout-slots' + ( cfg.tableMode && cfg.tableToken ? '?table=' + encodeURIComponent( cfg.tableToken ) + langQuery( '&' ) : langQuery( '?' ) ), { credentials: 'same-origin' } )
+					fetch( cfg.restUrl + 'checkout-slots', { credentials: 'same-origin' } )
 						.then( function ( r ) { return r.ok ? r.json() : null; } )
 						.then( function ( d ) {
-							if ( seq !== fillSeq ) {
-								return;
-							}
-							if ( d && false === d.accepting ) {
-								// Closed: no "As soon as possible". Either later
-								// times today (the restaurant's choice) or nothing.
-								whenSel.innerHTML = '';
-								if ( d.laterToday && d.slots && d.slots.length ) {
-									whenNote.textContent = d.message || '';
-									whenNote.style.display = d.message ? '' : 'none';
-									addTimes( d.slots );
-									return;
-								}
-								var oc = document.createElement( 'option' );
-								oc.value = '';
-								oc.textContent = t.closedNow || 'Closed now';
-								oc.disabled = true;
-								oc.selected = true;
-								whenSel.appendChild( oc );
-								setClosed( d.message || t.closedNow || 'Closed now' );
-								return;
-							}
 							addTimes( d && d.slots ? d.slots : buildSlots() );
 						} )
 						.catch( function () {
@@ -1224,9 +838,8 @@
 				// capacity) and offer only real trading times — no ASAP.
 				function fillTimesForDay( iso ) {
 					var seq = ++fillSeq;
-					setClosed( '' );
 					whenSel.innerHTML = '';
-					fetch( cfg.restUrl + 'checkout-slots?date=' + encodeURIComponent( iso ) + langQuery( '&' ), { credentials: 'same-origin' } )
+					fetch( cfg.restUrl + 'checkout-slots?date=' + encodeURIComponent( iso ), { credentials: 'same-origin' } )
 						.then( function ( r ) { return r.ok ? r.json() : null; } )
 						.then( function ( d ) {
 							if ( seq !== fillSeq ) {
@@ -1262,7 +875,6 @@
 					} );
 				}
 				whenL.appendChild( whenSel );
-				whenL.appendChild( whenNote );
 				form.appendChild( whenL );
 			}
 
@@ -1276,54 +888,8 @@
 			hp.appendChild( hpi );
 			form.appendChild( hp );
 
-			// Card payments on, and the restaurant lets collection guests choose:
-			// pay by card now, or pay when they collect.
-			if ( cfg.payLater && ! tableTab && ! deliver ) {
-				var payBox = el( 'div', 'dinekit-order__paychoice' );
-				payBox.appendChild( el( 'div', 'dinekit-order__paychoice-title', t.payChoice || 'How would you like to pay?' ) );
-				var paySeg = el( 'div', 'dinekit-order__fulfil' );
-				paySeg.setAttribute( 'role', 'group' );
-				paySeg.setAttribute( 'aria-label', t.payChoice || 'How would you like to pay?' );
-				var payBtns = [];
-				[ [ false, t.payCard || 'Pay now by card' ], [ true, t.payCollect || 'Pay when I collect' ] ].forEach( function ( opt ) {
-					var bt = el( 'button', 'dinekit-order__fulfil-btn', opt[ 1 ] );
-					bt.type = 'button';
-					bt.setAttribute( 'data-pay-later', opt[ 0 ] ? '1' : '0' );
-					payBtns.push( [ bt, opt[ 0 ] ] );
-					// No re-render: that would wipe what the guest has typed.
-					bt.addEventListener( 'click', function () { state.payLater = opt[ 0 ]; paintPay(); } );
-					paySeg.appendChild( bt );
-				} );
-				var paintPay = function () {
-					payBtns.forEach( function ( pb ) {
-						var on = !! state.payLater === pb[ 1 ];
-						pb[ 0 ].className = 'dinekit-order__fulfil-btn' + ( on ? ' is-active' : '' );
-						pb[ 0 ].setAttribute( 'aria-pressed', on ? 'true' : 'false' );
-					} );
-				};
-				paintPay();
-				payBox.appendChild( paySeg );
-				form.appendChild( payBox );
-			}
-			// Loyalty points, when the restaurant offers them online.
-			var loyaltyBox = null;
-			if ( cfg.loyalty && ! tableTab ) {
-				var loyL = el( 'label', 'dinekit-order__loyalty' );
-				loyaltyBox = document.createElement( 'input' );
-				loyaltyBox.type = 'checkbox';
-				loyaltyBox.name = 'loyalty';
-				loyaltyBox.checked = !! state.loyalty;
-				loyaltyBox.addEventListener( 'change', function () { state.loyalty = loyaltyBox.checked; } );
-				loyL.appendChild( loyaltyBox );
-				var loyT = el( 'span', 'dinekit-order__loyalty-text' );
-				loyT.appendChild( el( 'span', 'dinekit-order__loyalty-title', t.loyaltyJoin || 'Collect loyalty points with this order' ) );
-				loyT.appendChild( el( 'span', 'dinekit-order__loyalty-help', t.loyaltyHelp || '' ) );
-				loyL.appendChild( loyT );
-				form.appendChild( loyL );
-			}
-
-			var placeLabel = tableTab ? ( t.kitchenAmt || 'Send to kitchen · %s' ) : ( t.placeOrderAmt || 'Place order · %s' );
-			var submit = el( 'button', 'dinekit-order__place', fmt( placeLabel, money( orderTotal ) ) );
+			var placeLabel = tableTab ? ( t.sendToKitchen || 'Send to kitchen' ) : ( t.placeOrder || 'Place order' );
+			var submit = el( 'button', 'dinekit-order__place', placeLabel + ' · ' + money( orderTotal ) );
 			submit.type = 'submit';
 			form.appendChild( submit );
 			var result = el( 'p', 'dinekit-order__result' );
@@ -1349,7 +915,7 @@
 						headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': cfg.nonce },
 						// The note travels with the round: allergies and "no coriander"
 						// are the whole point of the field at a table.
-						body: JSON.stringify( { items: orderItems(), notes: form.notes ? form.notes.value : '', lang: curLang, menuId: cfg.menuId || 0, menuSig: cfg.menuSig || '' } ),
+						body: JSON.stringify( { items: orderItems(), notes: form.notes ? form.notes.value : '' } ),
 					} )
 						.then( function ( r ) { return r.json().then( function ( d ) { return { ok: r.ok, d: d }; } ); } )
 						.then( function ( res ) {
@@ -1368,11 +934,6 @@
 					return;
 				}
 
-				if ( closedToday && ! ( form.whenDate && form.whenDate.value ) ) {
-					result.textContent = closedToday;
-					result.classList.add( 'is-no' );
-					return;
-				}
 				var name = form.name.value.trim();
 				var email = form.email.value.trim();
 				var phone = form.phone.value.trim();
@@ -1382,12 +943,6 @@
 					return;
 				}
 				var address = ( deliver && form.address ) ? form.address.value.trim() : '';
-				var postcode = ( deliver && form.postcode ) ? form.postcode.value.trim() : '';
-				if ( deliver && cfg.deliveryZones && ! postcode ) {
-					result.textContent = t.needPostcode || 'Please enter your postcode.';
-					result.classList.add( 'is-no' );
-					return;
-				}
 				if ( deliver && ! address ) {
 					result.textContent = t.needAddress || 'Please enter your delivery address.';
 					result.classList.add( 'is-no' );
@@ -1406,15 +961,9 @@
 						notes: form.notes.value,
 						fulfilment: state.fulfilment,
 						address: address,
-						postcode: postcode,
-						payLater: !! ( cfg.payLater && ! deliver && state.payLater ),
-						loyalty: !! ( loyaltyBox && loyaltyBox.checked ),
 						hp: form.hp.value,
 						tableToken: cfg.tableMode ? cfg.tableToken : '',
 						items: orderItems(),
-						lang: curLang,
-						menuId: cfg.menuId || 0,
-						menuSig: cfg.menuSig || '',
 					} ),
 				} )
 					.then( function ( r ) { return r.json().then( function ( d ) { return { ok: r.ok, d: d }; } ); } )
@@ -1459,18 +1008,11 @@
 				sum.appendChild( row );
 			} );
 			var grand = parseFloat( state.done && state.done.total );
-			var doneTax = parseFloat( state.done && state.done.tax ) || 0;
-			if ( ! isNaN( grand ) && Math.abs( grand - doneTax - subtotal() ) >= 0.005 ) {
+			if ( ! isNaN( grand ) && Math.abs( grand - subtotal() ) >= 0.005 ) {
 				var extra = el( 'div', 'dinekit-order__cart-line' );
 				extra.appendChild( el( 'div', 'dinekit-order__cart-name', state.fulfilment === 'delivery' ? ( t.deliveryFee || 'Delivery' ) : ( t.charges || 'Charges' ) ) );
-				extra.appendChild( el( 'div', 'dinekit-order__cart-price', money( grand - doneTax - subtotal() ) ) );
+				extra.appendChild( el( 'div', 'dinekit-order__cart-price', money( grand - subtotal() ) ) );
 				sum.appendChild( extra );
-			}
-			if ( doneTax > 0 ) {
-				var taxRow = el( 'div', 'dinekit-order__cart-line' );
-				taxRow.appendChild( el( 'div', 'dinekit-order__cart-name', t.tax || 'Tax' ) );
-				taxRow.appendChild( el( 'div', 'dinekit-order__cart-price', money( doneTax ) ) );
-				sum.appendChild( taxRow );
 			}
 			var tot = el( 'div', 'dinekit-order__subtotal' );
 			tot.appendChild( el( 'span', null, t.total || 'Total' ) );
@@ -1517,7 +1059,7 @@
 						return;
 					}
 					if ( res.d.amount ) {
-						btn.textContent = fmt( t.payNowAmount || 'Pay now · %s', money( typeof res.d.displayAmount === 'number' ? res.d.displayAmount : res.d.amount / 100 ) );
+						btn.textContent = ( t.payNow || 'Pay now' ) + ' · ' + money( typeof res.d.displayAmount === 'number' ? res.d.displayAmount : res.d.amount / 100 );
 					}
 					var elements = stripe.elements( { clientSecret: res.d.clientSecret } );
 					var paymentEl = elements.create( 'payment' );
@@ -1617,55 +1159,21 @@
 			var heldUnpaid = ! state.paid && state.done && state.done.held;
 			var title = state.held ? ( t.held || t.placed ) : state.paid ? ( t.paid || t.placed || 'Payment received' ) : heldUnpaid ? ( t.received || 'Order received!' ) : ( t.placed || 'Order placed!' );
 			box.appendChild( el( 'div', 'dinekit-order__done-title', title ) );
-			box.appendChild( el( 'div', 'dinekit-order__done-num', fmt( t.orderNumberIs || 'Your order number is #%s', state.done && state.done.number ) ) );
+			box.appendChild( el( 'div', 'dinekit-order__done-num', ( t.orderNumber || 'Your order number is' ) + ' #' + ( state.done && state.done.number ) ) );
 			box.appendChild( el( 'p', null, ( state.held || heldUnpaid ) ? ( t.receivedMsg || '' ) : ( t.collectMsg || '' ) ) );
-			// Loyalty points this order will earn (when the guest ticked the box).
-			if ( state.done && state.done.points > 0 ) {
-				box.appendChild( el( 'p', 'dinekit-order__done-points', fmt( t.pointsNote || 'Loyalty points you will collect once this order is paid: %s', state.done.points ) ) );
-			}
-			// The page where the guest can watch the order move along.
-			if ( state.done && state.done.track && /^https?:\/\//.test( state.done.track ) ) {
-				var follow = el( 'a', 'dinekit-order__follow', t.followOrder || 'Follow your order' );
-				follow.href = state.done.track;
-				box.appendChild( follow );
-			}
 			app.appendChild( box );
 		}
 
-		buildLangPicker();
-		var wantLang = '';
-		if ( langs.length ) {
-			if ( /[?&]dinekit_lang=/.test( window.location.search ) ) {
-				langStore( curLang );
-				wantLang = curLang;
-			} else {
-				var stored = langStored();
-				if ( stored === null && cfg.langFirst === 'auto' ) {
-					stored = langOfPhone();
-				}
-				wantLang = stored && stored !== '-' && langKnown( stored ) ? stored : '';
-			}
-		}
-		if ( wantLang !== curLang ) {
-			switchLang( wantLang, render );
-		} else {
-			render();
-		}
+		render();
 	}
 
 	function init() {
 		Array.prototype.forEach.call( document.querySelectorAll( '.dinekit-order' ), function ( n ) {
-			// Page builders (Elementor, Divi...) insert the form after load and
-			// call init again, so each form is only set up once.
-			if ( n.querySelector( '.dinekit-order__app' ) && ! n.hasAttribute( 'data-dk-ready' ) ) {
-				n.setAttribute( 'data-dk-ready', '1' );
+			if ( n.querySelector( '.dinekit-order__app' ) ) {
 				setup( n );
 			}
 		} );
 	}
-
-	window.DineKit = window.DineKit || {};
-	window.DineKit.order = init;
 
 	if ( document.readyState === 'loading' ) {
 		document.addEventListener( 'DOMContentLoaded', init );

@@ -15,9 +15,7 @@ import {
 	ToggleButton,
 	ToggleButtonGroup,
 	Collapse,
-	MenuItem,
 } from '../ui';
-import { useTaxRates, rateLabel } from '../lib/taxRates';
 import CloseIcon from '@mui/icons-material/Close';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
@@ -30,7 +28,6 @@ import ConfirmDialog from './ui/ConfirmDialog';
 import SavePill from './ui/SavePill';
 import { openMediaPicker } from '../lib/media';
 import { useToast } from './Toast';
-import { __, _n, sprintf, tx } from '../lib/i18n';
 
 const labelSx = {
 	textTransform: 'uppercase',
@@ -73,7 +70,6 @@ function Section( { title, subtitle, defaultOpen = false, children } ) {
 export default function ItemEditor( { item, store, onArchive, onClose } ) {
 	const { data } = store;
 	const [ form, setForm ] = useState( item );
-	const taxRates = useTaxRates();
 	const debounceRef = useRef( null );
 	// Changes awaiting the debounced save, tagged with the item they belong to so
 	// switching items mid-edit can't post one dish's text onto another.
@@ -199,9 +195,9 @@ export default function ItemEditor( { item, store, onArchive, onClose } ) {
 					thumb: attachment.sizes?.thumbnail?.url || attachment.url,
 					url: attachment.url,
 				} );
-				toast.success( __( 'Photo added' ) );
+				toast.success( 'Photo added' );
 			},
-			( message ) => toast.error( __( 'Media library unavailable' ), message )
+			( message ) => toast.error( 'Media library unavailable', message )
 		);
 	};
 
@@ -286,7 +282,7 @@ export default function ItemEditor( { item, store, onArchive, onClose } ) {
 				} }
 			>
 				<Typography variant="h6" sx={ { fontSize: 16 } }>
-					{ __( 'Edit dish' ) }
+					Edit dish
 				</Typography>
 				<Stack direction="row" alignItems="center" spacing={ 1.25 }>
 					<SavePill status={ pillStatus } safeToClose />
@@ -294,9 +290,9 @@ export default function ItemEditor( { item, store, onArchive, onClose } ) {
 					     who don't trust that yet — and it's real: it pushes any
 					     half-typed field NOW instead of on the debounce. */ }
 					<Button variant="contained" size="small" onClick={ closeEditor }>
-						{ __( 'Save & close' ) }
+						Save &amp; close
 					</Button>
-					<IconButton size="small" aria-label={ __( 'Close dish' ) } onClick={ closeEditor }>
+					<IconButton size="small" aria-label="Close dish" onClick={ closeEditor }>
 						<CloseIcon fontSize="small" />
 					</IconButton>
 				</Stack>
@@ -304,29 +300,29 @@ export default function ItemEditor( { item, store, onArchive, onClose } ) {
 
 			<Box sx={ { p: 3, display: 'flex', flexDirection: 'column', gap: 3 } }>
 				<Box>
-					<Typography sx={ labelSx }>{ __( 'Name' ) }</Typography>
+					<Typography sx={ labelSx }>Name</Typography>
 					<TextField
 						fullWidth
 						value={ form.title }
 						onChange={ ( e ) => setField( 'title', e.target.value ) }
-						placeholder={ __( 'e.g. Beer-battered fish & chips' ) }
+						placeholder="e.g. Beer-battered fish & chips"
 					/>
 				</Box>
 
 				<Box>
-					<Typography sx={ labelSx }>{ __( 'Description' ) }</Typography>
+					<Typography sx={ labelSx }>Description</Typography>
 					<TextField
 						fullWidth
 						multiline
 						minRows={ 2 }
 						value={ form.description }
 						onChange={ ( e ) => setField( 'description', e.target.value ) }
-						placeholder={ __( 'Short, tempting description…' ) }
+						placeholder="Short, tempting description…"
 					/>
 				</Box>
 
 				<Box>
-					<Typography sx={ labelSx }>{ __( 'Photo' ) }</Typography>
+					<Typography sx={ labelSx }>Photo</Typography>
 					<Stack direction="row" spacing={ 1.5 } alignItems="center">
 						<Box
 							onClick={ pickImage }
@@ -350,11 +346,11 @@ export default function ItemEditor( { item, store, onArchive, onClose } ) {
 						</Box>
 						<Stack spacing={ 0.5 }>
 							<Button size="small" variant="outlined" onClick={ pickImage }>
-								{ form.image ? __( 'Change' ) : __( 'Choose photo' ) }
+								{ form.image ? 'Change' : 'Choose photo' }
 							</Button>
 							{ form.image && (
 								<Button size="small" color="error" onClick={ () => setImage( null ) }>
-									{ __( 'Remove' ) }
+									Remove
 								</Button>
 							) }
 						</Stack>
@@ -372,20 +368,20 @@ export default function ItemEditor( { item, store, onArchive, onClose } ) {
 					onUpdateShared={ store.updateOptionGroup }
 				/>
 
-				<Section title={ __( 'Nutrition & cost' ) } subtitle={ __( 'Calories show on the menu · cost is private.' ) }>
+				<Section title="Nutrition &amp; cost" subtitle="Calories show on the menu · cost is private.">
 					<Box>
-						<Typography sx={ labelSx }>{ __( 'Calories (kcal)' ) }</Typography>
+						<Typography sx={ labelSx }>Calories (kcal)</Typography>
 						<TextField
 							type="number"
 							value={ form.calories || '' }
 							onChange={ ( e ) => setField( 'calories', e.target.value ) }
-							placeholder={ __( 'e.g. 850' ) }
+							placeholder="e.g. 850"
 							sx={ { width: 160 } }
 						/>
-						<Typography sx={ { fontSize: 12, color: tokens.muted2, mt: 0.5 } }>{ __( 'Shown on your public menu.' ) }</Typography>
+						<Typography sx={ { fontSize: 12, color: tokens.muted2, mt: 0.5 } }>Shown on your public menu.</Typography>
 					</Box>
 					<Box>
-						<Typography sx={ labelSx }>{ __( 'Cost to make' ) }</Typography>
+						<Typography sx={ labelSx }>Cost to make</Typography>
 						<Stack direction="row" spacing={ 1.5 } alignItems="center" flexWrap="wrap" useFlexGap>
 							<Stack direction="row" spacing={ 0.75 } alignItems="center">
 								<Typography sx={ { fontWeight: 600, color: tokens.muted2 } }>{ data.currency || '£' }</Typography>
@@ -393,77 +389,56 @@ export default function ItemEditor( { item, store, onArchive, onClose } ) {
 									type="number"
 									value={ form.cost || '' }
 									onChange={ ( e ) => setField( 'cost', e.target.value ) }
-									placeholder={ __( 'e.g. 3.20' ) }
+									placeholder="e.g. 3.20"
 									sx={ { width: 120 } }
 								/>
 							</Stack>
 							{ null !== gp && (
-								<Chip label={ sprintf( __( 'GP %d%%' ), gp ) } sx={ { fontWeight: 700, bgcolor: gp >= 60 ? tokens.greenSoft : tokens.amberSoft, color: gp >= 60 ? tokens.green : tokens.amber } } />
+								<Chip label={ `GP ${ gp }%` } sx={ { fontWeight: 700, bgcolor: gp >= 60 ? tokens.greenSoft : tokens.amberSoft, color: gp >= 60 ? tokens.green : tokens.amber } } />
 							) }
 						</Stack>
-						<Typography sx={ { fontSize: 12, color: tokens.muted2, mt: 0.5 } }>{ __( 'Never shown to customers — used to work out your gross profit.' ) }</Typography>
+						<Typography sx={ { fontSize: 12, color: tokens.muted2, mt: 0.5 } }>Never shown to customers — used to work out your gross profit.</Typography>
 					</Box>
 					{ ( optCost > 0 || optKcal > 0 ) && (
 						<Box sx={ { p: 1.5, borderRadius: 2, bgcolor: tokens.soft } }>
 							<Typography sx={ { fontSize: 12.5, color: tokens.ink2 } }>
-								{ optKcal > 0
-									? tx( __( 'Your ingredients/options add up to %1$s · %2$s.' ), <strong>{ data.currency || '£' }{ ( Math.round( optCost * 100 ) / 100 ).toFixed( 2 ) }</strong>, <strong>{ sprintf( __( '%d kcal' ), Math.round( optKcal ) ) }</strong> )
-									: tx( __( 'Your ingredients/options add up to %s.' ), <strong>{ data.currency || '£' }{ ( Math.round( optCost * 100 ) / 100 ).toFixed( 2 ) }</strong> ) }
+								Your ingredients/options add up to <strong>{ data.currency || '£' }{ ( Math.round( optCost * 100 ) / 100 ).toFixed( 2 ) }</strong>{ optKcal > 0 ? <> · <strong>{ Math.round( optKcal ) } kcal</strong></> : null }.
 							</Typography>
-							<Button size="small" variant="outlined" onClick={ fillFromOptions } sx={ { mt: 0.75 } }>{ __( 'Use these as the dish totals' ) }</Button>
+							<Button size="small" variant="outlined" onClick={ fillFromOptions } sx={ { mt: 0.75 } }>Use these as the dish totals</Button>
 						</Box>
 					) }
 				</Section>
 
-				<Section title={ __( 'Kitchen & labels' ) }>
+				<Section title="Kitchen &amp; labels">
 				<Box>
-					<Typography sx={ labelSx }>{ __( 'Badge' ) }</Typography>
+					<Typography sx={ labelSx }>Badge</Typography>
 					<TextField
 						fullWidth
 						value={ form.badge }
 						onChange={ ( e ) => setField( 'badge', e.target.value ) }
-						placeholder={ __( 'e.g. New, Popular, Chef’s Special' ) }
+						placeholder="e.g. New, Popular, Chef’s Special"
 					/>
 				</Box>
 
 				<Box>
-					<Typography sx={ labelSx }>{ __( 'Prep station' ) }</Typography>
+					<Typography sx={ labelSx }>Prep station</Typography>
 					<ToggleButtonGroup
 						exclusive
 						size="small"
 						value={ form.station || 'kitchen' }
 						onChange={ ( e, v ) => v && setNow( 'station', v ) }
 					>
-						<ToggleButton value="kitchen">{ __( 'Kitchen' ) }</ToggleButton>
-						<ToggleButton value="bar">{ __( 'Bar' ) }</ToggleButton>
+						<ToggleButton value="kitchen">Kitchen</ToggleButton>
+						<ToggleButton value="bar">Bar</ToggleButton>
 					</ToggleButtonGroup>
-					<Typography sx={ { fontSize: 12, color: tokens.muted2, mt: 0.5 } }>{ __( 'Which pass this prints to on order tickets.' ) }</Typography>
+					<Typography sx={ { fontSize: 12, color: tokens.muted2, mt: 0.5 } }>Which pass this prints to on order tickets.</Typography>
 				</Box>
-
-				{ taxRates.length > 0 && (
-					<Box>
-						<Typography sx={ labelSx }>{ __( 'Tax rate' ) }</Typography>
-						<TextField
-							select
-							value={ form.taxRate || '' }
-							onChange={ ( e ) => setNow( 'taxRate', e.target.value ) }
-							sx={ { minWidth: 240 } }
-							data-dk="item-tax"
-						>
-							<MenuItem value="">{ __( 'Automatic (from the section, menu or default)' ) }</MenuItem>
-							{ taxRates.map( ( r ) => (
-								<MenuItem key={ r.id } value={ r.id }>{ rateLabel( r ) }</MenuItem>
-							) ) }
-						</TextField>
-						<Typography sx={ { fontSize: 12, color: tokens.muted2, mt: 0.5 } }>{ __( 'Only needed when this dish is taxed differently from the rest of its section.' ) }</Typography>
-					</Box>
-				) }
 
 				<Box>
 					<Stack direction="row" alignItems="center" justifyContent="space-between" spacing={ 2 }>
 						<Box>
-							<Typography sx={ labelSx }>{ __( 'Available' ) }</Typography>
-							<Typography sx={ { fontSize: 12, color: tokens.muted2 } }>{ __( 'Turn off to 86 this dish — it shows as “Currently unavailable” on the menu and can’t be ordered.' ) }</Typography>
+							<Typography sx={ labelSx }>Available</Typography>
+							<Typography sx={ { fontSize: 12, color: tokens.muted2 } }>Turn off to 86 this dish — it shows as “Currently unavailable” on the menu and can’t be ordered.</Typography>
 						</Box>
 						<Switch
 							checked={ form.available !== false }
@@ -474,9 +449,9 @@ export default function ItemEditor( { item, store, onArchive, onClose } ) {
 
 				</Section>
 
-				<Section title={ __( 'Menus, dietary & allergens' ) }>
+				<Section title="Menus, dietary &amp; allergens">
 				<TermChips
-					label={ __( 'Menus' ) }
+					label="Menus"
 					terms={ data.menus }
 					selected={ form.menus }
 					onToggle={ ( id ) => toggleTerm( 'menus', id ) }
@@ -484,7 +459,7 @@ export default function ItemEditor( { item, store, onArchive, onClose } ) {
 				/>
 
 				<TermChips
-					label={ __( 'Dietary' ) }
+					label="Dietary"
 					terms={ data.dietary }
 					selected={ form.dietary }
 					onToggle={ ( id ) => toggleTerm( 'dietary', id ) }
@@ -492,7 +467,7 @@ export default function ItemEditor( { item, store, onArchive, onClose } ) {
 				/>
 
 				<Box>
-					<Typography sx={ labelSx }>{ __( 'Allergens' ) }</Typography>
+					<Typography sx={ labelSx }>Allergens</Typography>
 					<Box
 						sx={ {
 							display: 'grid',
@@ -533,7 +508,7 @@ export default function ItemEditor( { item, store, onArchive, onClose } ) {
 									{ ! a.core && (
 										<Box
 											component="span"
-											title={ __( 'Delete this custom allergen' ) }
+											title="Delete this custom allergen"
 											onClick={ ( e ) => { e.stopPropagation(); removeAllergen( a ); } }
 											sx={ { ml: 'auto', px: 0.5, fontSize: 15, lineHeight: 1, cursor: 'pointer', color: tokens.muted2, '&:hover': { color: tokens.red } } }
 										>
@@ -555,7 +530,7 @@ export default function ItemEditor( { item, store, onArchive, onClose } ) {
 						const picked = ( form.allergenSources || {} )[ a.slug ] || [];
 						return (
 							<Box key={ a.slug } sx={ { mt: 1 } }>
-								<Typography sx={ { fontSize: 11.5, color: tokens.muted2, mb: 0.5 } }>{ sprintf( __( '%s — which one?' ), a.name ) }</Typography>
+								<Typography sx={ { fontSize: 11.5, color: tokens.muted2, mb: 0.5 } }>{ a.name } — which one?</Typography>
 								<Stack direction="row" spacing={ 0.75 } flexWrap="wrap" useFlexGap>
 									{ Object.keys( opts ).map( ( key ) => {
 										const son = picked.includes( key );
@@ -574,12 +549,10 @@ export default function ItemEditor( { item, store, onArchive, onClose } ) {
 					{ /* "May contain" traces — cross-contamination risk, distinct from contains. */ }
 					<Box sx={ { mt: 1.5 } }>
 						<Typography sx={ { fontSize: 11.5, color: tokens.muted2, mb: 0.5 } }>
-							{ tx(
-								__( 'May contain traces of %s' ),
-								<Box component="span" sx={ { color: tokens.muted2, fontStyle: 'italic' } }>
-									{ __( '(cross-contamination risk — shows as “may contain” on the menu)' ) }
-								</Box>
-							) }
+							May contain traces of{ ' ' }
+							<Box component="span" sx={ { color: tokens.muted2, fontStyle: 'italic' } }>
+								(cross-contamination risk — shows as “may contain” on the menu)
+							</Box>
 						</Typography>
 						<Stack direction="row" spacing={ 0.75 } flexWrap="wrap" useFlexGap>
 							{ data.allergens
@@ -606,11 +579,11 @@ export default function ItemEditor( { item, store, onArchive, onClose } ) {
 
 					{ /* Add a custom allergen on the fly. */ }
 					<Stack direction="row" spacing={ 1 } alignItems="center" sx={ { mt: 1.25 } }>
-						<Box component="input" type="text" placeholder={ __( 'Add your own allergen…' ) } value={ newAllergen }
+						<Box component="input" type="text" placeholder="Add your own allergen…" value={ newAllergen }
 							onChange={ ( e ) => setNewAllergen( e.target.value ) }
 							onKeyDown={ ( e ) => { if ( 'Enter' === e.key ) { e.preventDefault(); addAllergen(); } } }
 							sx={ { flex: 1, px: 1.25, py: 0.6, border: `1px solid ${ tokens.border2 }`, borderRadius: '9px', fontFamily: 'inherit', fontSize: 13, boxShadow: 'none', outline: 'none' } } />
-						<Button size="small" variant="outlined" disabled={ ! newAllergen.trim() } onClick={ addAllergen }>{ __( 'Add' ) }</Button>
+						<Button size="small" variant="outlined" disabled={ ! newAllergen.trim() } onClick={ addAllergen }>Add</Button>
 					</Stack>
 				</Box>
 
@@ -626,16 +599,16 @@ export default function ItemEditor( { item, store, onArchive, onClose } ) {
 								onChange={ ( e ) => setNow( 'status', e.target.checked ? 'publish' : 'draft' ) }
 							/>
 						}
-						label={ form.status === 'publish' ? __( 'Published' ) : __( 'Draft' ) }
+						label={ form.status === 'publish' ? 'Published' : 'Draft' }
 					/>
-					<Tooltip title={ __( 'Archive this dish — hidden from the menu, kept for past orders' ) }>
+					<Tooltip title="Archive this dish — hidden from the menu, kept for past orders">
 						<Button
 							color="error"
 							size="small"
 							startIcon={ <DeleteOutlineIcon /> }
 							onClick={ onArchive }
 						>
-							{ __( 'Archive' ) }
+							Archive
 						</Button>
 					</Tooltip>
 				</Stack>
@@ -643,16 +616,16 @@ export default function ItemEditor( { item, store, onArchive, onClose } ) {
 		</Drawer>
 		<ConfirmDialog
 			open={ !! delAllergen }
-			title={ delAllergen ? sprintf( __( 'Delete the “%s” allergen?' ), delAllergen.name ) : '' }
-			message={ __( 'This custom allergen will be removed for good.' ) }
-			confirmLabel={ __( 'Delete allergen' ) }
+			title={ delAllergen ? `Delete the “${ delAllergen.name }” allergen?` : '' }
+			message="This custom allergen will be removed for good."
+			confirmLabel="Delete allergen"
 			busy={ delBusy }
 			onConfirm={ confirmRemoveAllergen }
 			onCancel={ () => setDelAllergen( null ) }
 			details={ delAllergen && delAllergen.count > 0 ? (
 				<Box sx={ { p: 1.5, borderRadius: 2, bgcolor: tokens.amberSoft } }>
 					<Typography sx={ { fontSize: 13, color: tokens.amber, fontWeight: 600 } }>
-						{ sprintf( _n( "It's used on %d dish — it'll be removed from it.", "It's used on %d dishes — it'll be removed from them.", delAllergen.count ), delAllergen.count ) }
+						It&apos;s used on { delAllergen.count } dish{ 1 === delAllergen.count ? '' : 'es' } — it&apos;ll be removed from { 1 === delAllergen.count ? 'it' : 'them' }.
 					</Typography>
 				</Box>
 			) : null }

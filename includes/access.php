@@ -60,8 +60,8 @@ function ensure_roles() {
 			STAFF_ROLE,
 			__( 'DineKit Staff', 'dinekit' ),
 			array(
-				'read'   => true,
-				PAGE_CAP => true,
+				'read'      => true,
+				PAGE_CAP    => true,
 			)
 		);
 	} else {
@@ -95,10 +95,9 @@ function caps_for_spa() {
 function permissions() {
 	return array(
 		'orders'   => __( 'Orders', 'dinekit' ),
-		'refunds'  => __( 'Refunds, voids, discounts and comps', 'dinekit' ),
+		'refunds'  => __( 'Issue refunds / void paid', 'dinekit' ),
 		'bookings' => __( 'Bookings & floor', 'dinekit' ),
 		'events'   => __( 'Events & pre-orders', 'dinekit' ),
-		'reports'  => __( 'Reports and takings', 'dinekit' ),
 		'staff'    => __( 'Staff & rotas', 'dinekit' ),
 		'settings' => __( 'Settings, integrations & emails', 'dinekit' ),
 	);
@@ -113,7 +112,7 @@ function permissions() {
  */
 function default_matrix() {
 	return array(
-		'manager'   => array( 'orders', 'refunds', 'bookings', 'events', 'reports', 'staff', 'settings' ),
+		'manager'   => array( 'orders', 'refunds', 'bookings', 'events', 'staff', 'settings' ),
 		'server'    => array( 'orders', 'bookings' ),
 		'host'      => array( 'orders', 'bookings' ),
 		'runner'    => array( 'orders' ),
@@ -135,17 +134,6 @@ function get_matrix() {
 	$stored = get_option( OPTION );
 	if ( ! is_array( $stored ) ) {
 		return default_matrix();
-	}
-	// "Reports and takings" arrived after some sites saved their table: whoever
-	// could change settings gets it, so managers keep their reports.
-	if ( ! get_option( OPTION . '_reports' ) ) {
-		foreach ( $stored as $role => $granted ) {
-			if ( is_array( $granted ) && in_array( 'settings', $granted, true ) && ! in_array( 'reports', $granted, true ) ) {
-				$stored[ $role ][] = 'reports';
-			}
-		}
-		update_option( OPTION, $stored );
-		update_option( OPTION . '_reports', 1, false );
 	}
 	return array_merge( default_matrix(), $stored );
 }
@@ -177,7 +165,7 @@ function save_matrix( $input ) {
  */
 function user_role( $user_id = 0 ) {
 	static $cache = array();
-	$user_id      = $user_id ? (int) $user_id : get_current_user_id();
+	$user_id = $user_id ? (int) $user_id : get_current_user_id();
 	if ( isset( $cache[ $user_id ] ) ) {
 		return $cache[ $user_id ];
 	}

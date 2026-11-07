@@ -379,7 +379,7 @@ function send( $to, $body, $context = '' ) {
 		} elseif ( 21606 === $tw_code || 21659 === $tw_code ) {
 			$msg = __( 'Your “from” number isn’t an SMS-capable number on this Twilio account. Check Twilio console → Phone Numbers → Manage → Active numbers and copy it exactly.', 'dinekit' );
 		} else {
-			$msg = is_array( $data ) && ! empty( $data['message'] ) ? (string) $data['message'] : sprintf( /* translators: %d: HTTP status code. */ __( 'Twilio returned HTTP %d.', 'dinekit' ), $code );
+			$msg = is_array( $data ) && ! empty( $data['message'] ) ? (string) $data['message'] : sprintf( 'Twilio returned HTTP %d.', $code );
 			if ( false !== stripos( $msg, 'trial phone number' ) ) {
 				$msg = __( 'Your Twilio trial doesn’t have its own phone number yet, so nothing can send. Claim the free trial number first (steps in the guide above), paste it into “Send from”, and make sure the destination is listed under Verified Caller IDs.', 'dinekit' );
 			}
@@ -398,7 +398,7 @@ function send( $to, $body, $context = '' ) {
 
 	require_once DINEKIT_DIR . 'includes/activity.php';
 	/* translators: 1: masked phone number, 2: what triggered the text. */
-	\DineKit\Activity\log( 'sms', sprintf( __( 'SMS sent to %1$s (%2$s)', 'dinekit' ), mask( $e164 ), $context ? $context : __( 'manual', 'dinekit' ) ) );
+	\DineKit\Activity\log( 'sms', sprintf( __( 'SMS sent to %1$s (%2$s)', 'dinekit' ), mask( $e164 ), $context ? $context : 'manual' ) );
 	return true;
 }
 
@@ -441,7 +441,7 @@ function booking_confirmed( $booking_id ) {
 			'{time}'  => \DineKit\Hours\format_time( $time ),
 		)
 	);
-	if ( true === send( $phone, $body, __( 'booking confirmation', 'dinekit' ) ) ) {
+	if ( true === send( $phone, $body, 'booking confirmation' ) ) {
 		update_post_meta( $booking_id, 'dinekit_sms_confirmed', 1 );
 		\DineKit\Bookings\log_event( $booking_id, __( 'Confirmation SMS sent', 'dinekit' ) );
 	}
@@ -513,7 +513,7 @@ function run_reminders() {
 				'{time}'  => \DineKit\Hours\format_time( $time ),
 			)
 		);
-		if ( true === send( $phone, $body, __( 'booking reminder', 'dinekit' ) ) ) {
+		if ( true === send( $phone, $body, 'booking reminder' ) ) {
 			update_post_meta( $bid, 'dinekit_sms_reminded', 1 );
 			\DineKit\Bookings\log_event( $bid, __( 'Reminder SMS sent', 'dinekit' ) );
 			++$sent;
@@ -543,7 +543,7 @@ function table_ready( $booking_id ) {
 			'{name}'  => (string) get_post_meta( $booking_id, 'dinekit_name', true ),
 		)
 	);
-	$sent = send( $phone, $body, __( 'table ready', 'dinekit' ) );
+	$sent = send( $phone, $body, 'table ready' );
 	if ( true === $sent ) {
 		\DineKit\Bookings\log_event( $booking_id, __( '“Table ready” SMS sent', 'dinekit' ) );
 	}
@@ -579,7 +579,7 @@ function order_ready( $order_id ) {
 			'{order}' => (string) (int) get_post_meta( $order_id, 'dinekit_order_number', true ),
 		)
 	);
-	if ( true === send( $phone, $body, __( 'order ready', 'dinekit' ) ) ) {
+	if ( true === send( $phone, $body, 'order ready' ) ) {
 		update_post_meta( $order_id, 'dinekit_order_sms_ready', 1 );
 		\DineKit\Ordering\log_event( $order_id, __( '“Ready for collection” SMS sent', 'dinekit' ) );
 	}
@@ -698,7 +698,7 @@ function rest_test( $request ) {
 			__( '%s: test message from DineKit — your SMS setup works. 🎉', 'dinekit' ),
 			venue_name()
 		),
-		__( 'test', 'dinekit' )
+		'test'
 	);
 	if ( true !== $sent ) {
 		return $sent;

@@ -4,7 +4,6 @@ import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown';
 import Inventory2Icon from '@mui/icons-material/Inventory2';
 import RestoreIcon from '@mui/icons-material/Restore';
 import { tokens } from '../theme';
-import { __, sprintf } from '../lib/i18n';
 
 // Archived dishes are hidden from the menu, the public page and ordering — but
 // never deleted, because past orders reference them. Collapsed by default so it
@@ -37,12 +36,12 @@ export default function ArchivedDishes( { archived, onRestore } ) {
 			>
 				<Inventory2Icon sx={ { fontSize: 18, color: tokens.muted2 } } />
 				<Typography sx={ { fontWeight: 600, fontSize: 14, color: tokens.ink2, flex: 1 } }>
-					{ sprintf( __( 'Archived dishes (%d)' ), archived.length ) }
+					Archived dishes ({ archived.length })
 				</Typography>
 				<Typography sx={ { fontSize: 12.5, color: tokens.muted2, display: { xs: 'none', sm: 'block' } } }>
-					{ __( 'Hidden from your menu — kept for past orders' ) }
+					Hidden from your menu — kept for past orders
 				</Typography>
-				<IconButton size="small" aria-label={ open ? __( 'Collapse' ) : __( 'Expand' ) }>
+				<IconButton size="small" aria-label={ open ? 'Collapse' : 'Expand' }>
 					<KeyboardArrowDownIcon
 						sx={ { fontSize: 20, color: tokens.muted, transform: open ? 'none' : 'rotate(-90deg)', transition: 'transform .15s' } }
 					/>
@@ -60,7 +59,7 @@ export default function ArchivedDishes( { archived, onRestore } ) {
 							sx={ { px: 2, py: 1.25, borderBottom: `1px solid ${ tokens.soft }` } }
 						>
 							<Typography sx={ { flex: 1, fontSize: 14, color: tokens.muted, minWidth: 0 } }>
-								{ item.title || __( 'Untitled item' ) }
+								{ item.title || 'Untitled item' }
 							</Typography>
 							<Button
 								size="small"
@@ -69,7 +68,7 @@ export default function ArchivedDishes( { archived, onRestore } ) {
 								disabled={ busyId === item.id }
 								onClick={ () => restore( item.id ) }
 							>
-								{ __( 'Restore' ) }
+								Restore
 							</Button>
 						</Stack>
 					) ) }

@@ -12,7 +12,6 @@ import AddIcon from '@mui/icons-material/Add';
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { useDroppable } from '@dnd-kit/core';
 import { tokens } from '../theme';
-import { __, _n, sprintf } from '../lib/i18n';
 import SortableItem from './SortableItem';
 
 export default function SortableSection( {
@@ -128,10 +127,10 @@ export default function SortableSection( {
 					<InputBase
 						ref={ inputRef }
 						className="dk-section__title-input"
-						aria-label={ isBucket ? __( 'Name this group' ) : __( 'Section name' ) }
+						aria-label={ isBucket ? 'Name this group' : 'Section name' }
 						value={ name }
 						onChange={ ( e ) => setName( e.target.value ) }
-						placeholder={ isBucket ? __( 'Name this group — e.g. Starters' ) : __( 'Section name' ) }
+						placeholder={ isBucket ? 'Name this group — e.g. Starters' : 'Section name' }
 						onBlur={ commit }
 						onKeyDown={ ( e ) => {
 							if ( e.key === 'Enter' ) {
@@ -175,12 +174,12 @@ export default function SortableSection( {
 				) }
 
 				{ editing ? (
-					<Tooltip title={ isBucket ? __( 'Create this section' ) : __( 'Save name' ) }>
+					<Tooltip title={ isBucket ? 'Create this section' : 'Save name' }>
 						{ /* preventDefault on mousedown keeps focus, so blur can't fire
 						     the same commit a split second before the click. */ }
 						<IconButton
 							size="small"
-							aria-label={ isBucket ? __( 'Create this section' ) : __( 'Save name' ) }
+							aria-label={ isBucket ? 'Create this section' : 'Save name' }
 							onMouseDown={ ( e ) => e.preventDefault() }
 							onClick={ commit }
 							sx={ { color: tokens.green } }
@@ -189,10 +188,10 @@ export default function SortableSection( {
 						</IconButton>
 					</Tooltip>
 				) : (
-					<Tooltip title={ isBucket ? __( 'Name this group to turn it into a section' ) : __( 'Rename section' ) }>
+					<Tooltip title={ isBucket ? 'Name this group to turn it into a section' : 'Rename section' }>
 						<IconButton
 							size="small"
-							aria-label={ isBucket ? __( 'Name this group' ) : __( 'Rename section' ) }
+							aria-label={ isBucket ? 'Name this group' : 'Rename section' }
 							onClick={ startEdit }
 							sx={ { color: tokens.muted } }
 						>
@@ -202,11 +201,11 @@ export default function SortableSection( {
 				) }
 
 				<Typography className="dinekit-microlabel" sx={ { color: tokens.muted, fontSize: 12.5 } }>
-					{ sprintf( _n( '%d dish', '%d dishes', itemIds.length ), itemIds.length ) }
+					{ itemIds.length } { itemIds.length === 1 ? 'dish' : 'dishes' }
 				</Typography>
 
 				{ onToggleCollapse && (
-					<Tooltip title={ collapsed ? __( 'Expand section' ) : __( 'Collapse section' ) }>
+					<Tooltip title={ collapsed ? 'Expand section' : 'Collapse section' }>
 						<IconButton size="small" onClick={ onToggleCollapse } sx={ { color: tokens.muted } }>
 							<ExpandMoreIcon fontSize="small" sx={ { transform: collapsed ? 'rotate(-90deg)' : 'none', transition: 'transform .15s' } } />
 						</IconButton>
@@ -214,11 +213,11 @@ export default function SortableSection( {
 				) }
 
 				{ ! muted && onEditMedia && (
-					<Tooltip title={ section.image || section.video || section.color ? __( 'Photo, video & colour (set)' ) : __( 'Add a photo, video or colour to this section' ) }>
+					<Tooltip title={ section.image || section.video ? 'Photo & video (set)' : 'Add a photo or video to this section' }>
 						<IconButton
 							size="small"
 							onClick={ onEditMedia }
-							sx={ { color: section.image || section.video || section.color ? tokens.accent : tokens.muted } }
+							sx={ { color: section.image || section.video ? tokens.accent : tokens.muted } }
 						>
 							<ImageOutlinedIcon fontSize="small" />
 						</IconButton>
@@ -226,7 +225,7 @@ export default function SortableSection( {
 				) }
 
 				{ ! muted && onDuplicateSection && (
-					<Tooltip title={ __( 'Duplicate section with its dishes' ) }>
+					<Tooltip title="Duplicate section with its dishes">
 						<IconButton size="small" onClick={ onDuplicateSection } sx={ { color: tokens.muted } }>
 							<ContentCopyIcon fontSize="small" />
 						</IconButton>
@@ -234,7 +233,7 @@ export default function SortableSection( {
 				) }
 
 				{ ! muted && (
-					<Tooltip title={ __( 'Delete section (dishes are kept, they just lose the grouping)' ) }>
+					<Tooltip title="Delete section (dishes are kept, they just lose the grouping)">
 						<IconButton size="small" onClick={ onDelete } sx={ { color: tokens.muted } }>
 							<DeleteOutlineIcon fontSize="small" />
 						</IconButton>
@@ -245,7 +244,8 @@ export default function SortableSection( {
 			<Box ref={ setNodeRef } sx={ { p: 1.25, minHeight: collapsed ? 0 : 56, display: collapsed ? 'none' : 'block' } }>
 				{ isBucket && ! editing && (
 					<Typography sx={ { fontSize: 12, color: tokens.muted, px: 0.75, pb: 0.75 } }>
-						{ __( 'These dishes aren’t in a section — fine as it is. Give the group a name (✎ above) and it becomes a real section with these dishes inside.' ) }
+						These dishes aren’t in a section — fine as it is. Give the group a name (✎ above) and
+						it becomes a real section with these dishes inside.
 					</Typography>
 				) }
 
@@ -271,7 +271,7 @@ export default function SortableSection( {
 					<Typography
 						sx={ { textAlign: 'center', color: tokens.muted2, fontSize: 13, py: 1.5 } }
 					>
-						{ __( 'Drag dishes here, or add one.' ) }
+						Drag dishes here, or add one.
 					</Typography>
 				) }
 
@@ -282,7 +282,7 @@ export default function SortableSection( {
 					onClick={ onAddItem }
 					sx={ { mt: 1, color: tokens.accent } }
 				>
-					{ __( 'Add dish' ) }
+					Add dish
 				</Button>
 			</Box>
 		</Box>

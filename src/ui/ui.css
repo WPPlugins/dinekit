@@ -1060,26 +1060,6 @@ body .dk-switch .dk-switch__input {
 	min-width: 0;
 }
 
-/* Drawer and Modal sit at document.body, so they set the app's own type and
-   text colour rather than taking whatever the page body has (the standalone
-   app's body has none, which gave dialogs the browser's default serif). */
-.dk-drawer,
-.dk-modal {
-	font-family: "InterVariable", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-	color: #18181b;
-	-webkit-font-smoothing: antialiased;
-	-moz-osx-font-smoothing: grayscale;
-	text-rendering: optimizeLegibility;
-}
-
-/* Buttons and fields don't take the font of what they sit in unless told to.
-   wp-admin tells them; the standalone app has no such rule, so they fell back
-   to the browser's own (Arial). :where() keeps this at zero weight, so any
-   class or sx on the control still wins. */
-:where(#dinekit-root, .dk-drawer, .dk-modal, .dk-menu__paper) :where(button, input, select, optgroup, textarea) {
-	font-family: inherit;
-}
-
 /* Drawer — from theme.MuiDrawer */
 /* Drawers now render as large CENTERED popouts (side drawers felt cramped). The
    component + anchor classes are kept for compatibility, but positioning is

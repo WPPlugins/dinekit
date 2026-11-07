@@ -122,14 +122,6 @@ function enqueue( $hook ) {
 				'currency'         => (string) $venue['currency'],
 				'currencyPosition' => (string) $venue['currencyPosition'],
 				'country'          => (string) $venue['country'],
-				// The restaurant's own words for any admin text (Wording screen).
-				// In the language chosen for staff screens, or by this person (Languages).
-				'wording'          => (object) ( function_exists( '\DineKit\Languages\staff_wording' ) ? \DineKit\Languages\staff_wording() : ( function_exists( '\DineKit\Wording\overrides' ) ? \DineKit\Wording\overrides() : array() ) ),
-				// The languages a person can pick for their own screens (top bar).
-				// Printed receipts have their own language (Languages screen).
-				'receipt'          => function_exists( '\DineKit\Languages\receipt_boot' ) ? \DineKit\Languages\receipt_boot() : null,
-				'uiLanguages'      => function_exists( '\DineKit\Languages\config' ) ? array_values( \DineKit\Languages\config()['languages'] ) : array(),
-				'uiLanguage'       => (string) get_user_meta( get_current_user_id(), 'dinekit_ui_lang', true ),
 			)
 		) . ';',
 		'before'

@@ -34,17 +34,6 @@ function can_manage() {
 }
 
 /**
- * Ordering settings anyone with Orders may change during service: online
- * ordering on or off, pausing it, and the service charge on a bill. Everything
- * else needs the Settings permission.
- *
- * @return string[]
- */
-function service_keys() {
-	return array( 'enabled', 'pause_mins', 'service_pct' );
-}
-
-/**
  * Register routes.
  *
  * @return void
@@ -154,17 +143,6 @@ function register_routes() {
 		)
 	);
 
-	// Public: which delivery zone a postcode is in (its fee and minimum).
-	register_rest_route(
-		$ns,
-		'/delivery-zone',
-		array(
-			'methods'             => \WP_REST_Server::READABLE,
-			'callback'            => __NAMESPACE__ . '\\delivery_zone',
-			'permission_callback' => '__return_true',
-		)
-	);
-
 	// Public: which fulfilment times are already full. Same naming rule as
 	// /checkout — anything starting "orders" inherits the admin permission.
 	register_rest_route(
@@ -216,14 +194,7 @@ function checkout_slots( $request ) {
 	} else {
 		// Today: the exact times the server will accept (now + prep, inside
 		// today's opening hours), so the picker never offers one it would refuse.
-		// While closed, only when the restaurant takes orders for later today.
-		require_once DINEKIT_DIR . 'includes/table-order.php';
-		$token             = preg_replace( '/[^A-Za-z0-9]/', '', (string) $request->get_param( 'table' ) );
-		$state             = Ordering\today_checkout_state( '' !== $token && \DineKit\TableOrder\table_by_token( $token ) ? 'table' : 'collection' );
-		$out['accepting']  = $state['accepting'];
-		$out['laterToday'] = $state['later'];
-		$out['message']    = $state['message'];
-		$out['slots']      = ( $state['accepting'] || $state['later'] ) ? Ordering\today_slots() : array();
+		$out['slots'] = Ordering\today_slots();
 	}
 	return rest_ensure_response( $out );
 }
@@ -239,9 +210,6 @@ function checkout_slots( $request ) {
  * @return array<string,mixed>
  */
 function order_response( $id ) {
-	require_once DINEKIT_DIR . 'includes/track.php';
-	require_once DINEKIT_DIR . 'includes/tax.php';
-	require_once DINEKIT_DIR . 'includes/receipts.php';
 	$items     = json_decode( (string) get_post_meta( $id, 'dinekit_order_items', true ), true );
 	$history   = json_decode( (string) get_post_meta( $id, 'dinekit_order_history', true ), true );
 	$emaillog  = json_decode( (string) get_post_meta( $id, 'dinekit_order_email_log', true ), true );
@@ -255,99 +223,53 @@ function order_response( $id ) {
 	$service   = (float) get_post_meta( $id, 'dinekit_order_service', true );
 	$tip       = (float) get_post_meta( $id, 'dinekit_order_tip', true );
 	$discount  = (float) get_post_meta( $id, 'dinekit_order_discount', true );
-	$tax_added = \DineKit\Tax\added( $id );
-	$rounding  = 0.0; // Cash rounding: what the rounded cash payments added or took off.
+	$grand     = round( $food + $service + $tip - $discount, 2 );
 	$paid      = 0.0;
 	foreach ( $tenders as $t ) {
-		$paid     += (float) $t['amount'];
-		$rounding += (float) ( $t['rounding'] ?? 0 );
+		$paid += (float) $t['amount'];
 	}
-	$rounding = round( $rounding, 2 );
-	$grand    = round( $food + $service + $tip - $discount + $tax_added + $rounding, 2 );
 	return array(
-		'id'             => (int) $id,
-		'number'         => (int) get_post_meta( $id, 'dinekit_order_number', true ),
-		'items'          => is_array( $items ) ? $items : array(),
-		'total'          => (string) get_post_meta( $id, 'dinekit_order_total', true ),
-		'status'         => (string) get_post_meta( $id, 'dinekit_order_status', true ),
-		'name'           => (string) get_post_meta( $id, 'dinekit_order_name', true ),
-		'email'          => (string) get_post_meta( $id, 'dinekit_order_email', true ),
-		'phone'          => (string) get_post_meta( $id, 'dinekit_order_phone', true ),
-		'notes'          => (string) get_post_meta( $id, 'dinekit_order_notes', true ),
-		'when'           => (string) get_post_meta( $id, 'dinekit_order_when', true ),
-		'whenDate'       => (string) get_post_meta( $id, 'dinekit_order_when_date', true ),
-		'payment'        => (string) get_post_meta( $id, 'dinekit_order_payment', true ),
-		'source'         => (string) get_post_meta( $id, 'dinekit_order_source', true ),
-		'fulfilment'     => 'delivery' === get_post_meta( $id, 'dinekit_order_fulfilment', true ) ? 'delivery' : 'collection',
-		'address'        => (string) get_post_meta( $id, 'dinekit_order_address', true ),
-		// The delivery zone the order's postcode fell in ('' when zones are not used).
-		'zone'           => (string) get_post_meta( $id, 'dinekit_order_zone', true ),
-		'fee'            => (string) get_post_meta( $id, 'dinekit_order_fee', true ),
-		'channel'        => '' !== $channel ? $channel : 'online',
-		'tableId'        => $table_id,
-		'table'          => $table_id ? (string) get_the_title( $table_id ) : '',
-		'covers'         => (int) get_post_meta( $id, 'dinekit_order_covers', true ),
-		'tenders'        => $tenders,
-		// Tax inside the bill, from the rates stored on the order (null when none).
-		'tax'            => \DineKit\Tax\summary( $id ),
-		// The original sale's tax, kept as it was when the bill was paid (refunds
-		// never change it; each refund's own tax is on its payment record). Null
-		// until the order is paid in full or refunded.
-		'taxSale'        => json_decode( (string) get_post_meta( $id, 'dinekit_order_tax_sale', true ), true ),
-		// The restaurant's legal details for receipts (only the filled-in ones).
-		'business'       => (object) \DineKit\Tax\business(),
-		'service'        => number_format( $service, 2, '.', '' ),
-		'tip'            => number_format( $tip, 2, '.', '' ),
-		'discount'       => number_format( $discount, 2, '.', '' ),
-		// What makes up the discount: manual discounts, complimentary items and
-		// loyalty points, each with who gave it, when and why.
-		'adjustments'    => Ordering\adjustments( $id ),
-		// Items taken off the bill (who, when, why), and sent dishes the kitchen
-		// still has to be told were cancelled.
-		'removedLines'   => (array) ( json_decode( (string) get_post_meta( $id, 'dinekit_order_removed_lines', true ), true ) ?? array() ),
-		'kitchenCancels' => (array) ( json_decode( (string) get_post_meta( $id, 'dinekit_order_kitchen_cancels', true ), true ) ?? array() ),
-		// The language the guest was reading when they ordered (null = the
-		// restaurant's own). Information for staff; the order is not translated.
-		'guestLanguage'  => function_exists( '\DineKit\Languages\order_language' ) ? \DineKit\Languages\order_language( $id ) : null,
-		// Dish names, sizes and options that read differently in the kitchen's
-		// language (original => kitchen wording). Empty when none is chosen.
-		'kitchenWords'   => (object) ( function_exists( '\DineKit\Languages\kitchen_words' ) ? \DineKit\Languages\kitchen_words( $items ) : array() ),
-		// The printed receipt's language ('' = the restaurant's own) and the dish
-		// words that differ in it.
-		'receiptLang'    => function_exists( '\DineKit\Languages\receipt_language' ) ? \DineKit\Languages\receipt_language( $id ) : '',
-		'receiptWords'   => (object) ( function_exists( '\DineKit\Languages\receipt_words' ) ? \DineKit\Languages\receipt_words( $id, $items ) : array() ),
-		// Tax added on top of the prices ('0.00' when prices include tax).
-		'taxAdded'       => number_format( $tax_added, 2, '.', '' ),
-		'taxMode'        => \DineKit\Tax\order_exclusive( $id ) ? 'exclusive' : 'inclusive',
-		// So the till can keep the tax right while it is offline (see posOffline.js).
-		'taxRates'       => \DineKit\Tax\order_exclusive( $id ) ? (object) wp_list_pluck( \DineKit\Tax\rates(), 'rate' ) : null,
-		'taxCharge'      => \DineKit\Tax\order_exclusive( $id ) ? \DineKit\Tax\charge_rate( $id ) : null,
-		// Cash rounding already inside grandTotal (signed; '0.00' when none).
-		'cashRounding'   => number_format( $rounding, 2, '.', '' ),
-		'grandTotal'     => number_format( $grand, 2, '.', '' ),
-		'paid'           => number_format( $paid, 2, '.', '' ),
-		'balance'        => number_format( round( $grand - $paid, 2 ), 2, '.', '' ),
-		'payUrl'         => '' !== $pay_token ? add_query_arg( 'dinekit_pay', $pay_token, home_url( '/' ) ) : '',
-		'memberId'       => $member_id,
-		'memberName'     => $member_id ? (string) get_the_title( $member_id ) : '',
-		'memberPoints'   => $member_id ? (int) get_post_meta( $member_id, 'dinekit_member_points', true ) : 0,
-		'redeem'         => (int) get_post_meta( $id, 'dinekit_order_redeem', true ),
-		// What one loyalty point takes off a bill (Orders → Settings → Loyalty).
-		'pointValue'     => function_exists( '\DineKit\Loyalty\redeem_value' ) ? round( \DineKit\Loyalty\redeem_value(), 6 ) : 0.05,
-		'pi'             => (string) get_post_meta( $id, 'dinekit_order_pi', true ),
-		'archived'       => '1' === (string) get_post_meta( $id, 'dinekit_order_archived', true ),
-		'refundDue'      => '1' === (string) get_post_meta( $id, 'dinekit_order_refund_due', true ),
-		'printed'        => (string) get_post_meta( $id, 'dinekit_order_printed', true ),
-		'history'        => is_array( $history ) ? $history : array(),
-		'emailLog'       => is_array( $emaillog ) ? $emaillog : array(),
-		// When it should be ready (set on accept; staff can move it) and the page
-		// where the guest follows the order. Empty for table tabs.
-		'readyAt'        => \DineKit\Track\ready_ts( $id ) ? gmdate( 'Y-m-d\TH:i:s\Z', \DineKit\Track\ready_ts( $id ) ) : '',
-		'readyLabel'     => \DineKit\Track\ready_label( $id ),
-		'trackUrl'       => ( 'dine_in' !== $channel && '' !== (string) get_post_meta( $id, \DineKit\Track\TOKEN_META, true ) ) ? \DineKit\Track\url( $id ) : '',
-		'placed'         => (string) get_post_time( 'c', false, $id ),
-		'checkedAt'      => (string) get_post_meta( $id, 'dinekit_order_checked', true ),
-	) + \DineKit\Receipts\response_fields( $id );
+		'id'           => (int) $id,
+		'number'       => (int) get_post_meta( $id, 'dinekit_order_number', true ),
+		'items'        => is_array( $items ) ? $items : array(),
+		'total'        => (string) get_post_meta( $id, 'dinekit_order_total', true ),
+		'status'       => (string) get_post_meta( $id, 'dinekit_order_status', true ),
+		'name'         => (string) get_post_meta( $id, 'dinekit_order_name', true ),
+		'email'        => (string) get_post_meta( $id, 'dinekit_order_email', true ),
+		'phone'        => (string) get_post_meta( $id, 'dinekit_order_phone', true ),
+		'notes'        => (string) get_post_meta( $id, 'dinekit_order_notes', true ),
+		'when'         => (string) get_post_meta( $id, 'dinekit_order_when', true ),
+		'whenDate'     => (string) get_post_meta( $id, 'dinekit_order_when_date', true ),
+		'payment'      => (string) get_post_meta( $id, 'dinekit_order_payment', true ),
+		'source'       => (string) get_post_meta( $id, 'dinekit_order_source', true ),
+		'fulfilment'   => 'delivery' === get_post_meta( $id, 'dinekit_order_fulfilment', true ) ? 'delivery' : 'collection',
+		'address'      => (string) get_post_meta( $id, 'dinekit_order_address', true ),
+		'fee'          => (string) get_post_meta( $id, 'dinekit_order_fee', true ),
+		'channel'      => '' !== $channel ? $channel : 'online',
+		'tableId'      => $table_id,
+		'table'        => $table_id ? (string) get_the_title( $table_id ) : '',
+		'covers'       => (int) get_post_meta( $id, 'dinekit_order_covers', true ),
+		'tenders'      => $tenders,
+		'service'      => number_format( $service, 2, '.', '' ),
+		'tip'          => number_format( $tip, 2, '.', '' ),
+		'discount'     => number_format( $discount, 2, '.', '' ),
+		'grandTotal'   => number_format( $grand, 2, '.', '' ),
+		'paid'         => number_format( $paid, 2, '.', '' ),
+		'balance'      => number_format( round( $grand - $paid, 2 ), 2, '.', '' ),
+		'payUrl'       => '' !== $pay_token ? add_query_arg( 'dinekit_pay', $pay_token, home_url( '/' ) ) : '',
+		'memberId'     => $member_id,
+		'memberName'   => $member_id ? (string) get_the_title( $member_id ) : '',
+		'memberPoints' => $member_id ? (int) get_post_meta( $member_id, 'dinekit_member_points', true ) : 0,
+		'redeem'       => (int) get_post_meta( $id, 'dinekit_order_redeem', true ),
+		'pi'           => (string) get_post_meta( $id, 'dinekit_order_pi', true ),
+		'archived'     => '1' === (string) get_post_meta( $id, 'dinekit_order_archived', true ),
+		'refundDue'    => '1' === (string) get_post_meta( $id, 'dinekit_order_refund_due', true ),
+		'printed'      => (string) get_post_meta( $id, 'dinekit_order_printed', true ),
+		'history'      => is_array( $history ) ? $history : array(),
+		'emailLog'     => is_array( $emaillog ) ? $emaillog : array(),
+		'placed'       => (string) get_post_time( 'c', false, $id ),
+		'checkedAt'    => (string) get_post_meta( $id, 'dinekit_order_checked', true ),
+	);
 }
 
 /**
@@ -373,10 +295,6 @@ function create_order( $request ) {
 	$channel  = in_array( $channel, array( 'online', 'takeaway', 'dine_in', 'delivery' ), true ) ? $channel : 'takeaway';
 	$dine_in  = 'dine_in' === $channel;
 	$computed = Ordering\recompute( (array) $request->get_param( 'items' ) );
-	$bad      = Ordering\options_error( $computed );
-	if ( $bad ) {
-		return $bad;
-	}
 	// A dine-in tab may be opened empty (items added as the meal goes); every
 	// other channel needs at least one line.
 	if ( empty( $computed['items'] ) && ! $dine_in ) {
@@ -655,31 +573,10 @@ function update_order( $request ) {
 	$num = (int) get_post_meta( $id, 'dinekit_order_number', true );
 
 	if ( 'accept' === $action ) {
-		$accepted = Ordering\accept_order( $id, (int) $request->get_param( 'readyMins' ) );
+		$accepted = Ordering\accept_order( $id );
 		if ( is_wp_error( $accepted ) ) {
 			forget_action_ref( $id, $action_ref ); // A retry must run again, not replay as done.
 			return $accepted;
-		}
-	} elseif ( 'ready_time' === $action ) {
-		// Move the ready time: "add" minutes to it, or ready in "mins" from now.
-		require_once DINEKIT_DIR . 'includes/track.php';
-		$st = (string) get_post_meta( $id, 'dinekit_order_status', true );
-		if ( in_array( $st, array( 'completed', 'cancelled', 'ready', 'served' ), true ) ) {
-			return new \WP_Error( 'dinekit_ready_late', __( 'This order is already ready or finished, so its time can no longer be changed.', 'dinekit' ), array( 'status' => 400 ) );
-		}
-		$add  = (int) $request->get_param( 'add' );
-		$mins = (int) $request->get_param( 'mins' );
-		$base = \DineKit\Track\ready_ts( $id );
-		$base = $base ? max( $base, time() ) : \DineKit\Track\default_ready_ts( $id );
-		$ts   = $mins > 0 ? time() + min( 600, $mins ) * MINUTE_IN_SECONDS : $base + max( -120, min( 600, $add ) ) * MINUTE_IN_SECONDS;
-		\DineKit\Track\set_ready( $id, $ts );
-		/* translators: %s: a time, e.g. 19:45. */
-		Ordering\log_event( $id, sprintf( __( 'Ready time set to %s', 'dinekit' ), \DineKit\Track\ready_label( $id ) ) );
-		// Tell the guest, once the order has been accepted (before that, the
-		// accepted email carries the time).
-		if ( ! Ordering\awaiting_acceptance( $id ) ) {
-			require_once DINEKIT_DIR . 'includes/ordering/emails.php';
-			\DineKit\Ordering\Emails\ready_time_changed( $id );
 		}
 	} elseif ( 'reject' === $action ) {
 		update_post_meta( $id, 'dinekit_order_status', 'cancelled' );
@@ -693,34 +590,22 @@ function update_order( $request ) {
 		// Refund a served/completed order (e.g. a post-meal issue) without
 		// cancelling it. A `lines` list refunds just those items (partial);
 		// otherwise the whole order is refunded.
-		$lines_in    = $request->get_param( 'lines' );
-		$reason_code = Ordering\clean_reason( $request->get_param( 'reasonCode' ) );
-		$reason_note = substr( sanitize_text_field( (string) $request->get_param( 'reasonNote' ) ), 0, 200 );
+		$lines_in = $request->get_param( 'lines' );
 		if ( is_array( $lines_in ) && ! empty( $lines_in ) ) {
-			$amount = Ordering\refund_lines( $id, array_map( 'intval', $lines_in ), $reason_code, $reason_note );
-			if ( is_wp_error( $amount ) ) {
-				forget_action_ref( $id, $action_ref ); // Nothing changed: a retry must run.
-				return $amount;
-			}
+			$amount = Ordering\refund_lines( $id, array_map( 'intval', $lines_in ) );
 			if ( $amount > 0 ) {
 				/* translators: 1: amount, 2: order number. */
 				\DineKit\Activity\log( 'refund', sprintf( __( 'Partially refunded %1$s on order #%2$d', 'dinekit' ), number_format( $amount, 2 ), $num ) );
 			}
 		} else {
-			$why = array(
-				'reason_code' => $reason_code,
-				'note'        => $reason_note,
-			);
 			// Releases an uncaptured hold or refunds a captured payment.
-			Ordering\release_or_refund( $id, $why );
+			Ordering\release_or_refund( $id );
 			// Cash / non-Stripe payment has nothing to call an API for — record the
 			// manual refund so the order + books reflect it.
-			if ( '' === (string) get_post_meta( $id, 'dinekit_order_pi', true ) && in_array( (string) get_post_meta( $id, 'dinekit_order_payment', true ), array( 'paid', 'part_refunded' ), true ) ) {
+			if ( '' === (string) get_post_meta( $id, 'dinekit_order_pi', true ) && 'paid' === (string) get_post_meta( $id, 'dinekit_order_payment', true ) ) {
 				update_post_meta( $id, 'dinekit_order_payment', 'refunded' );
-				Ordering\ledger_manual_refund( $id, max( 0, Ordering\grand_total( $id ) - (float) get_post_meta( $id, 'dinekit_order_refunded', true ) ), '', array_merge( Ordering\full_refund_extra( $id ), $why ) );
 			}
-			$phrase = Ordering\reason_phrase( $reason_code, $reason_note );
-			Ordering\log_event( $id, '' !== $phrase ? __( 'Refunded', 'dinekit' ) . ' — ' . $phrase : __( 'Refunded', 'dinekit' ) );
+			Ordering\log_event( $id, __( 'Refunded', 'dinekit' ) );
 			/* translators: %d: order number. */
 			\DineKit\Activity\log( 'refund', sprintf( __( 'Refunded order #%d', 'dinekit' ), $num ) );
 		}
@@ -728,27 +613,16 @@ function update_order( $request ) {
 		require_once DINEKIT_DIR . 'includes/ordering/emails.php';
 		$sent = Ordering\Emails\resend_confirmation( $id );
 		Ordering\log_event( $id, $sent ? __( 'Receipt re-sent to customer', 'dinekit' ) : __( 'Receipt resend failed', 'dinekit' ) );
-		if ( $sent ) {
-			\DineKit\Receipts\log_receipt( $id, 'email' );
-		}
 	} elseif ( 'printed' === $action ) {
 		update_post_meta( $id, 'dinekit_order_printed', current_time( 'c' ) );
 		$station = sanitize_key( (string) $request->get_param( 'station' ) );
 		/* translators: %s: station name (kitchen/bar/all). */
-		Ordering\log_event( $id, sprintf( __( 'Ticket printed (%s)', 'dinekit' ), Ordering\station_word( $station ) ) );
+		Ordering\log_event( $id, sprintf( __( 'Ticket printed (%s)', 'dinekit' ), '' !== $station ? $station : 'all' ) );
 	} elseif ( 'fire' === $action ) {
 		// Dine-in: commit the not-yet-fired lines as a round to the kitchen.
 		// Optional ticket note for THIS round ("no rush", "allergy at seat 2")
 		// — rides on the round's lines, shows on the KDS ticket and prints.
 		Ordering\fire_unfired( $id, sanitize_text_field( (string) $request->get_param( 'fireNote' ) ) );
-		// A tab paid in full while dishes were still unsent (a card or offline cash
-		// payment that arrived first) closes once the last of them is sent.
-		if ( 'paid' === (string) get_post_meta( $id, 'dinekit_order_payment', true )
-			&& 'dine_in' === (string) get_post_meta( $id, 'dinekit_order_channel', true )
-			&& 'completed' !== (string) get_post_meta( $id, 'dinekit_order_status', true )
-			&& 0 === Ordering\unsent_dine_in_lines( $id ) ) {
-			Ordering\close_settled_tab( $id );
-		}
 	} elseif ( 'kitchen_stage' === $action ) {
 		// Advance ONE fired round (identified by its firedAt) through the kitchen —
 		// new → preparing → ready → done — independently of the tab's other rounds.
@@ -791,19 +665,6 @@ function update_order( $request ) {
 			unset( $li );
 		}
 		update_post_meta( $id, 'dinekit_order_items', wp_slash( wp_json_encode( $items ) ) );
-		// A round the kitchen has finished takes its cancelled dishes with it.
-		if ( 'done' === $stage ) {
-			$cancels = json_decode( (string) get_post_meta( $id, 'dinekit_order_kitchen_cancels', true ), true );
-			if ( is_array( $cancels ) && $cancels ) {
-				$left = array();
-				foreach ( $cancels as $c ) {
-					if ( (string) ( $c['round'] ?? '' ) !== $round ) {
-						$left[] = $c;
-					}
-				}
-				update_post_meta( $id, 'dinekit_order_kitchen_cancels', wp_slash( wp_json_encode( $left ) ) );
-			}
-		}
 		// Tab status for the till: it drops to 'served'/'completed' only once NO
 		// round is still cooking; otherwise it stays on the board.
 		$active = false;
@@ -848,168 +709,28 @@ function update_order( $request ) {
 					return new \WP_Error( 'dinekit_no_void', __( 'You do not have permission to void a fired item.', 'dinekit' ), array( 'status' => 403 ) );
 				}
 			}
-			if ( ! empty( $items[ $idx ]['refunded'] ) ) {
-				return new \WP_Error( 'dinekit_line_refunded', __( 'That item has already been refunded, so it stays on the bill as a record.', 'dinekit' ), array( 'status' => 409 ) );
-			}
-			$line        = $items[ $idx ];
-			$voided      = (string) $line['title'];
-			$before      = Ordering\grand_total( $id );
-			$keep_items  = (string) get_post_meta( $id, 'dinekit_order_items', true );
-			$keep_total  = (string) get_post_meta( $id, 'dinekit_order_total', true );
-			$keep_adjust = (string) get_post_meta( $id, 'dinekit_order_adjustments', true );
-			$keep_disc   = (string) get_post_meta( $id, 'dinekit_order_discount', true );
+			$voided = (string) $items[ $idx ]['title'];
 			array_splice( $items, $idx, 1 );
 			$total = 0.0;
 			foreach ( $items as $li ) {
 				$total += (float) $li['lineTotal'];
 			}
 			update_post_meta( $id, 'dinekit_order_items', wp_slash( wp_json_encode( $items ) ) );
-			// Keep any delivery fee (the part of the total that isn't food).
-			$fee = max( 0, round( (float) $keep_total - $total - (float) ( $line['lineTotal'] ?? 0 ), 2 ) );
-			update_post_meta( $id, 'dinekit_order_total', number_format( $total + $fee, 2, '.', '' ) );
-			Ordering\sync_adjustments( $id );
-			// Once money has been taken, the bill is protected (see can_change_bill()).
-			$ok = Ordering\can_change_bill( $id, $before );
-			if ( is_wp_error( $ok ) ) {
-				update_post_meta( $id, 'dinekit_order_items', wp_slash( $keep_items ) );
-				update_post_meta( $id, 'dinekit_order_total', $keep_total );
-				update_post_meta( $id, 'dinekit_order_adjustments', wp_slash( $keep_adjust ) );
-				update_post_meta( $id, 'dinekit_order_discount', $keep_disc );
-				forget_action_ref( $id, $action_ref );
-				return $ok;
-			}
-			$after_paid = Ordering\paid_so_far( $id ) > 0;
-			$why        = Ordering\reason_phrase( Ordering\clean_reason( $request->get_param( 'reasonCode' ) ), sanitize_text_field( (string) $request->get_param( 'reasonNote' ) ) );
-			// A record of what came off, by whom: removing an item is never silent.
-			$removed   = json_decode( (string) get_post_meta( $id, 'dinekit_order_removed_lines', true ), true );
-			$removed   = is_array( $removed ) ? $removed : array();
-			$removed[] = array_merge(
-				array(
-					'uid'       => (string) ( $line['uid'] ?? '' ),
-					'title'     => $voided,
-					'qty'       => (int) ( $line['qty'] ?? 1 ),
-					'lineTotal' => number_format( (float) ( $line['lineTotal'] ?? 0 ), 2, '.', '' ),
-					'fired'     => ! empty( $line['fired'] ),
-					'afterPaid' => $after_paid,
-					'reason'    => $why,
-				),
-				Ordering\actor()
-			);
-			update_post_meta( $id, 'dinekit_order_removed_lines', wp_slash( wp_json_encode( array_slice( $removed, -100 ) ) ) );
-			// A dish the kitchen already has, and hasn't finished, is cancelled
-			// on the Kitchen Display rather than vanishing from it.
-			if ( ! empty( $line['fired'] ) && 'done' !== ( $line['kstage'] ?? 'new' ) ) {
-				$cancels   = json_decode( (string) get_post_meta( $id, 'dinekit_order_kitchen_cancels', true ), true );
-				$cancels   = is_array( $cancels ) ? $cancels : array();
-				$cancel    = array(
-					'id'      => wp_generate_password( 10, false ),
-					'uid'     => (string) ( $line['uid'] ?? '' ),
-					'title'   => $voided,
-					'qty'     => (int) ( $line['qty'] ?? 1 ),
-					'size'    => (string) ( $line['priceLabel'] ?? '' ),
-					'round'   => (string) ( $line['firedId'] ?? ( $line['firedAt'] ?? 'r' ) ),
-					'firedAt' => (string) ( $line['firedAt'] ?? '' ),
-					'station' => (string) ( $line['station'] ?? '' ),
-					'at'      => current_time( 'c' ),
-				);
-				$cancels[] = $cancel;
-				update_post_meta( $id, 'dinekit_order_kitchen_cancels', wp_slash( wp_json_encode( array_slice( $cancels, -50 ) ) ) );
-				Ordering\kitchen_item_cancelled( $id, $cancel );
-			}
-			$event = ! empty( $line['fired'] )
-				/* translators: %s: item name. */
-				? sprintf( __( 'Cancelled %s (already sent to the kitchen)', 'dinekit' ), $voided )
-				/* translators: %s: item name. */
-				: sprintf( __( 'Removed %s from the tab', 'dinekit' ), $voided );
-			if ( $after_paid ) {
-				/* translators: 1: what happened, 2: amount. */
-				$event = sprintf( __( '%1$s after a part payment (−%2$s)', 'dinekit' ), $event, number_format( (float) ( $line['lineTotal'] ?? 0 ), 2 ) );
-			}
-			Ordering\log_event( $id, '' !== $why ? $event . ' — ' . $why : $event );
+			update_post_meta( $id, 'dinekit_order_total', number_format( $total, 2, '.', '' ) );
+			/* translators: %s: item name. */
+			Ordering\log_event( $id, sprintf( __( 'Removed %s from the tab', 'dinekit' ), $voided ) );
 		}
 	} elseif ( 'check' === $action ) {
 		// Floor staff checked in on the table — resets the "needs a check" timer.
 		update_post_meta( $id, 'dinekit_order_checked', current_time( 'c' ) );
 		Ordering\log_event( $id, __( 'Table checked', 'dinekit' ) );
 	} elseif ( 'set_charges' === $action ) {
-		$before = Ordering\grand_total( $id );
-		$keep   = array();
-		foreach ( array( 'service', 'tip', 'discount', 'adjustments' ) as $k ) {
-			$keep[ $k ] = (string) get_post_meta( $id, 'dinekit_order_' . $k, true );
-		}
-		$changed = false;
-		foreach ( array( 'service', 'tip' ) as $k ) {
+		foreach ( array( 'service', 'tip', 'discount' ) as $k ) {
 			if ( null !== $request->get_param( $k ) ) {
-				$val     = number_format( max( 0, (float) $request->get_param( $k ) ), 2, '.', '' );
-				$changed = $changed || number_format( (float) $keep[ $k ], 2, '.', '' ) !== $val;
-				update_post_meta( $id, 'dinekit_order_' . $k, $val );
+				update_post_meta( $id, 'dinekit_order_' . $k, number_format( max( 0, (float) $request->get_param( $k ) ), 2, '.', '' ) );
 			}
 		}
-		// An older till (or the offline queue) may still send a plain discount
-		// amount: it becomes the bill's one manual discount, gated like the new
-		// discount control.
-		if ( null !== $request->get_param( 'discount' ) ) {
-			require_once DINEKIT_DIR . 'includes/access.php';
-			if ( ! \DineKit\Access\can( 'refunds' ) ) {
-				forget_action_ref( $id, $action_ref );
-				return new \WP_Error( 'dinekit_no_discount', __( 'You do not have permission to give discounts.', 'dinekit' ), array( 'status' => 403 ) );
-			}
-			$list = array();
-			foreach ( Ordering\adjustments( $id ) as $a ) {
-				if ( 'discount' !== ( $a['kind'] ?? '' ) ) {
-					$list[] = $a;
-				}
-			}
-			$amt = round( max( 0, (float) $request->get_param( 'discount' ) ), 2 );
-			if ( $amt > 0 ) {
-				$list[] = array_merge(
-					array(
-						'id'     => wp_generate_password( 10, false ),
-						'kind'   => 'discount',
-						'amount' => $amt,
-					),
-					Ordering\actor()
-				);
-			}
-			Ordering\save_adjustments( $id, $list );
-			$changed = true;
-		}
-		$ok = Ordering\can_change_bill( $id, $before );
-		if ( is_wp_error( $ok ) ) {
-			foreach ( $keep as $k => $v ) {
-				update_post_meta( $id, 'dinekit_order_' . $k, 'adjustments' === $k ? wp_slash( $v ) : $v );
-			}
-			forget_action_ref( $id, $action_ref );
-			return $ok;
-		}
-		if ( $changed ) {
-			Ordering\log_event( $id, __( 'Service/tip/discount updated', 'dinekit' ) );
-		}
-	} elseif ( 'discount' === $action || 'comp_line' === $action || 'remove_adjustment' === $action ) {
-		// Manual discount (fixed amount or %), a complimentary item, or taking
-		// either off again. Manager actions, like refunds and comps.
-		require_once DINEKIT_DIR . 'includes/access.php';
-		if ( ! \DineKit\Access\can( 'refunds' ) ) {
-			forget_action_ref( $id, $action_ref );
-			return new \WP_Error( 'dinekit_no_discount', __( 'You do not have permission to give discounts or complimentary items.', 'dinekit' ), array( 'status' => 403 ) );
-		}
-		$res = Ordering\adjust_bill( $id, $action, $request );
-		if ( is_wp_error( $res ) ) {
-			forget_action_ref( $id, $action_ref );
-			return $res;
-		}
-	} elseif ( 'kitchen_cancel_seen' === $action ) {
-		// The kitchen has seen a cancelled dish: it comes off the board.
-		$cid     = sanitize_text_field( (string) $request->get_param( 'cancelId' ) );
-		$cancels = json_decode( (string) get_post_meta( $id, 'dinekit_order_kitchen_cancels', true ), true );
-		$cancels = is_array( $cancels ) ? $cancels : array();
-		$left    = array();
-		foreach ( $cancels as $c ) {
-			if ( ( $c['id'] ?? '' ) !== $cid ) {
-				$left[] = $c;
-			}
-		}
-		update_post_meta( $id, 'dinekit_order_kitchen_cancels', wp_slash( wp_json_encode( $left ) ) );
+		Ordering\log_event( $id, __( 'Service/tip/discount updated', 'dinekit' ) );
 	} elseif ( 'tender' === $action ) {
 		$ttype = sanitize_key( (string) $request->get_param( 'tenderType' ) );
 		$ttype = in_array( $ttype, array( 'cash', 'card', 'voucher', 'comp', 'account' ), true ) ? $ttype : 'cash';
@@ -1021,47 +742,44 @@ function update_order( $request ) {
 			}
 		}
 		$amt = round( (float) $request->get_param( 'amount' ), 2 );
-		// Cash the till took while offline is replayed later: that money has
-		// already changed hands, so it is always recorded.
-		$replayed = (bool) $request->get_param( 'replayed' );
-		if ( ! $replayed ) {
-			$ok = Ordering\can_settle( $id, $amt );
-			if ( is_wp_error( $ok ) ) {
-				forget_action_ref( $id, $action_ref );
-				return $ok;
-			}
-		}
-		// Cash rounding: the till sends the amount due; the cash actually taken is
-		// that amount rounded to the venue's step, and the difference is kept.
-		$due_amt  = $amt;
-		$rounding = 0.0;
-		if ( 'cash' === $ttype && $amt > 0 ) {
-			$amt      = Ordering\round_cash( $due_amt );
-			$rounding = round( $amt - $due_amt, 2 );
-		}
-		require_once DINEKIT_DIR . 'includes/ledger.php';
-		$saved = Ordering\add_tender( $id, $ttype, $amt, '', sanitize_text_field( (string) $request->get_param( 'ref' ) ), \DineKit\Ledger\clean_taken_at( (string) $request->get_param( 'takenAt' ) ), $replayed, $rounding );
-		if ( is_wp_error( $saved ) ) {
-			forget_action_ref( $id, $action_ref );
-			return $saved;
-		}
+		Ordering\add_tender( $id, $ttype, $amt, '', sanitize_text_field( (string) $request->get_param( 'ref' ) ) );
 		require_once DINEKIT_DIR . 'includes/settings.php';
 		$sym = isset( \DineKit\Settings\get()['currency'] ) ? \DineKit\Settings\get()['currency'] : '£';
 		/* translators: 1: order number, 2: currency symbol, 3: amount, 4: tender type. */
-		\DineKit\Activity\log( 'order', sprintf( __( 'Order #%1$d — %2$s%3$s taken (%4$s)', 'dinekit' ), $num, $sym, number_format_i18n( $amt, 2 ), Ordering\tender_word( $ttype ) ) );
+		\DineKit\Activity\log( 'order', sprintf( __( 'Order #%1$d — %2$s%3$s taken (%4$s)', 'dinekit' ), $num, $sym, number_format_i18n( $amt, 2 ), $ttype ) );
 	} elseif ( 'remove_tender' === $action ) {
 		// Manager fix-up: a mis-keyed payment (wrong cash amount, wrong button)
 		// comes OFF the order so it can be settled again correctly. Same gate
-		// as refunds/voids. The ledger's void is written first: if it can't be,
-		// nothing changes (see Ordering\remove_tender()).
+		// as refunds/voids. If the order drops below fully-paid, a settled
+		// dine-in tab reopens on the floor.
 		require_once DINEKIT_DIR . 'includes/access.php';
 		if ( ! \DineKit\Access\can( 'refunds' ) ) {
 			return new \WP_Error( 'dinekit_no_amend', __( 'You do not have permission to amend payments.', 'dinekit' ), array( 'status' => 403 ) );
 		}
-		$done = Ordering\remove_tender( $id, (int) $request->get_param( 'tenderIndex' ), (string) $request->get_param( 'tenderType' ), (float) $request->get_param( 'amount' ), (string) $request->get_param( 'reason' ) );
-		if ( is_wp_error( $done ) ) {
-			forget_action_ref( $id, $action_ref );
-			return $done;
+		$tenders = json_decode( (string) get_post_meta( $id, 'dinekit_order_tenders', true ), true );
+		$tenders = is_array( $tenders ) ? $tenders : array();
+		$tidx    = (int) $request->get_param( 'tenderIndex' );
+		if ( isset( $tenders[ $tidx ] ) ) {
+			$t = $tenders[ $tidx ];
+			// Stale-screen guard: what the till showed must match what's stored.
+			if ( sanitize_key( (string) $request->get_param( 'tenderType' ) ) !== (string) $t['type'] || round( (float) $request->get_param( 'amount' ), 2 ) !== round( (float) $t['amount'], 2 ) ) {
+				return new \WP_Error( 'dinekit_amend_stale', __( 'That payment list is out of date — reopen it and try again.', 'dinekit' ), array( 'status' => 409 ) );
+			}
+			array_splice( $tenders, $tidx, 1 );
+			update_post_meta( $id, 'dinekit_order_tenders', wp_slash( wp_json_encode( $tenders ) ) );
+			/* translators: 1: tender type, 2: amount. */
+			Ordering\log_event( $id, sprintf( __( 'Payment removed by manager: %1$s %2$s', 'dinekit' ), $t['type'], number_format( (float) $t['amount'], 2 ) ) );
+			$paid = 0.0;
+			foreach ( $tenders as $x ) {
+				$paid += (float) $x['amount'];
+			}
+			if ( round( $paid - Ordering\grand_total( $id ), 2 ) < 0 ) {
+				update_post_meta( $id, 'dinekit_order_payment', 'unpaid' );
+				if ( 'dine_in' === (string) get_post_meta( $id, 'dinekit_order_channel', true ) && 'completed' === (string) get_post_meta( $id, 'dinekit_order_status', true ) ) {
+					Ordering\reopen_tab( $id );
+					Ordering\log_event( $id, __( 'Tab reopened — balance outstanding', 'dinekit' ) );
+				}
+			}
 		}
 	} elseif ( 'cancel_tab' === $action ) {
 		// The accidental-open escape hatch: a tab with nothing fired and
@@ -1095,8 +813,8 @@ function update_order( $request ) {
 		}
 	} elseif ( 'retype_tender' === $action ) {
 		// Manager fix-up for "pressed voucher, meant cash": swap a payment's
-		// METHOD in place. The amount and the settle are untouched. The ledger's
-		// correction is written first: if it can't be, nothing changes.
+		// METHOD in place. The amount and the settle are untouched — the tab
+		// stays closed, only the books change (and the change is logged).
 		require_once DINEKIT_DIR . 'includes/access.php';
 		if ( ! \DineKit\Access\can( 'refunds' ) ) {
 			return new \WP_Error( 'dinekit_no_amend', __( 'You do not have permission to amend payments.', 'dinekit' ), array( 'status' => 403 ) );
@@ -1105,10 +823,21 @@ function update_order( $request ) {
 		if ( ! in_array( $new, array( 'cash', 'card', 'voucher', 'comp', 'account' ), true ) ) {
 			return new \WP_Error( 'dinekit_bad_type', __( 'Unknown payment method.', 'dinekit' ), array( 'status' => 400 ) );
 		}
-		$done = Ordering\retype_tender( $id, (int) $request->get_param( 'tenderIndex' ), (string) $request->get_param( 'tenderType' ), (float) $request->get_param( 'amount' ), $new, (string) $request->get_param( 'reason' ) );
-		if ( is_wp_error( $done ) ) {
-			forget_action_ref( $id, $action_ref );
-			return $done;
+		$tenders = json_decode( (string) get_post_meta( $id, 'dinekit_order_tenders', true ), true );
+		$tenders = is_array( $tenders ) ? $tenders : array();
+		$tidx    = (int) $request->get_param( 'tenderIndex' );
+		if ( isset( $tenders[ $tidx ] ) ) {
+			$t = $tenders[ $tidx ];
+			// Stale-screen guard: what the till showed must match what's stored.
+			if ( sanitize_key( (string) $request->get_param( 'tenderType' ) ) !== (string) $t['type'] || round( (float) $request->get_param( 'amount' ), 2 ) !== round( (float) $t['amount'], 2 ) ) {
+				return new \WP_Error( 'dinekit_amend_stale', __( 'That payment list is out of date — reopen it and try again.', 'dinekit' ), array( 'status' => 409 ) );
+			}
+			if ( $new !== (string) $t['type'] ) {
+				$tenders[ $tidx ]['type'] = $new;
+				update_post_meta( $id, 'dinekit_order_tenders', wp_slash( wp_json_encode( $tenders ) ) );
+				/* translators: 1: old tender type, 2: new tender type, 3: amount. */
+				Ordering\log_event( $id, sprintf( __( 'Payment method changed by manager: %1$s → %2$s (%3$s)', 'dinekit' ), $t['type'], $new, number_format( (float) $t['amount'], 2 ) ) );
+			}
 		}
 	} elseif ( 'reopen' === $action ) {
 		// Manager fix-up: a tab settled/closed by mistake goes back on the floor.
@@ -1130,7 +859,6 @@ function update_order( $request ) {
 		if ( is_email( $to ) ) {
 			Ordering\Emails\receipt( $id, $to );
 			Ordering\log_event( $id, __( 'Receipt emailed', 'dinekit' ) );
-			\DineKit\Receipts\log_receipt( $id, 'email' );
 		}
 	} elseif ( 'transfer' === $action ) {
 		// Moving to a free table takes the booking along. Moving onto another bill
@@ -1162,38 +890,16 @@ function update_order( $request ) {
 			foreach ( (array) json_decode( (string) get_post_meta( $id, 'dinekit_order_tenders', true ), true ) as $t ) {
 				$balance -= (float) $t['amount'];
 			}
-			$max_by_bal = (int) floor( round( max( 0, $balance ) / \DineKit\Loyalty\redeem_value(), 4 ) );
+			$max_by_bal = (int) floor( max( 0, $balance ) / \DineKit\Loyalty\REDEEM_VALUE );
 			$pts        = min( (int) $request->get_param( 'points' ), $have, $max_by_bal );
 			if ( $pts > 0 ) {
 				update_post_meta( $id, 'dinekit_order_redeem', $pts );
-				// The points' value is the bill's loyalty adjustment (one per bill),
-				// kept apart from any manual discount or complimentary item.
-				$list = array();
-				foreach ( Ordering\adjustments( $id ) as $a ) {
-					if ( 'loyalty' !== ( $a['kind'] ?? '' ) ) {
-						$list[] = $a;
-					}
-				}
-				$list[] = array_merge(
-					array(
-						'id'     => 'loyalty',
-						'kind'   => 'loyalty',
-						'amount' => round( $pts * \DineKit\Loyalty\redeem_value(), 2 ),
-						'points' => $pts,
-					),
-					Ordering\actor()
-				);
-				Ordering\save_adjustments( $id, $list );
+				update_post_meta( $id, 'dinekit_order_discount', number_format( $pts * \DineKit\Loyalty\REDEEM_VALUE, 2, '.', '' ) );
 				/* translators: %d: points redeemed. */
 				Ordering\log_event( $id, sprintf( __( 'Redeemed %d loyalty points', 'dinekit' ), $pts ) );
 			}
 		}
 	} elseif ( 'close' === $action ) {
-		$ok = Ordering\can_settle( $id );
-		if ( is_wp_error( $ok ) ) {
-			forget_action_ref( $id, $action_ref );
-			return $ok;
-		}
 		update_post_meta( $id, 'dinekit_order_status', 'completed' );
 		Ordering\log_event( $id, __( 'Tab closed', 'dinekit' ) );
 		// Shared with the settle path in add_tender() so the two can't drift.
@@ -1212,13 +918,6 @@ function update_order( $request ) {
 			return $accepted;
 		}
 		$status = '';
-	}
-	if ( 'completed' === $status ) {
-		$ok = Ordering\can_settle( $id );
-		if ( is_wp_error( $ok ) ) {
-			forget_action_ref( $id, $action_ref );
-			return $ok;
-		}
 	}
 	if ( '' !== $status && array_key_exists( $status, $statuses ) ) {
 		update_post_meta( $id, 'dinekit_order_status', $status );
@@ -1268,7 +967,7 @@ function update_order( $request ) {
 		$pay = sanitize_text_field( (string) $request->get_param( 'payment' ) );
 		update_post_meta( $id, 'dinekit_order_payment', $pay );
 		/* translators: %s: payment status. */
-		Ordering\log_event( $id, sprintf( __( 'Payment marked %s', 'dinekit' ), Ordering\payment_word( $pay ) ) );
+		Ordering\log_event( $id, sprintf( __( 'Payment marked %s', 'dinekit' ), $pay ) );
 	}
 
 	if ( null !== $request->get_param( 'archived' ) ) {
@@ -1305,11 +1004,7 @@ function delete_order( $request ) {
  * @return \WP_REST_Response
  */
 function pos_menu( $request ) {
-	// No menu asked for = the venue's chosen till menu (Ordering settings), so
-	// Take Order and New Order show the same dishes. 0 = every menu.
-	$menu_id = null === $request->get_param( 'menu' )
-		? Ordering\pos_menu_id()
-		: (int) $request->get_param( 'menu' );
+	$menu_id = (int) $request->get_param( 'menu' );
 	return rest_ensure_response(
 		array(
 			'sections' => Ordering\orderable_menu( $menu_id ),
@@ -1355,10 +1050,6 @@ function add_lines( $request ) {
 		return merged_error( $merged_into );
 	}
 	$computed = Ordering\recompute( (array) $request->get_param( 'items' ) );
-	$bad      = Ordering\options_error( $computed );
-	if ( $bad ) {
-		return $bad;
-	}
 	if ( empty( $computed['items'] ) ) {
 		return new \WP_Error( 'dinekit_order_empty', __( 'Add at least one item.', 'dinekit' ), array( 'status' => 400 ) );
 	}
@@ -1383,7 +1074,6 @@ function add_lines( $request ) {
 	}
 	update_post_meta( $id, 'dinekit_order_items', wp_slash( wp_json_encode( $merged ) ) );
 	update_post_meta( $id, 'dinekit_order_total', number_format( $total, 2, '.', '' ) );
-	Ordering\sync_adjustments( $id ); // A percentage discount follows the food.
 	$n = count( $computed['items'] );
 	/* translators: %d: number of items added. */
 	Ordering\log_event( $id, sprintf( _n( 'Added %d item to the tab', 'Added %d items to the tab', $n, 'dinekit' ), $n ) );
@@ -1396,81 +1086,22 @@ function add_lines( $request ) {
  * @return \WP_REST_Response
  */
 function get_settings() {
-	require_once DINEKIT_DIR . 'includes/sample.php';
-	$settings = Ordering\get_settings();
-	// What the page and till-menu pickers can offer. Read-only: save_settings
-	// only takes known keys, so this never round-trips into the option.
-	$menus = array();
-	$terms = get_terms(
-		array(
-			'taxonomy'   => 'dinekit_menu',
-			'hide_empty' => false,
-		)
-	);
-	if ( ! is_wp_error( $terms ) ) {
-		foreach ( $terms as $term ) {
-			$menus[] = array(
-				'id'   => (int) $term->term_id,
-				'name' => $term->name,
-			);
-		}
-	}
-	$settings['choices'] = array(
-		'pages' => \DineKit\Sample\find_pages( 'order' ),
-		'menus' => $menus,
-	);
-	return rest_ensure_response( $settings );
+	return rest_ensure_response( Ordering\get_settings() );
 }
 
 /**
  * POST /orders/settings.
  *
  * @param \WP_REST_Request $request Request.
- * @return \WP_REST_Response|\WP_Error
+ * @return \WP_REST_Response
  */
 function save_settings( $request ) {
-	require_once DINEKIT_DIR . 'includes/access.php';
-	$data = (array) $request->get_json_params();
-	if ( ! \DineKit\Access\can( 'settings' ) && array_diff( array_keys( $data ), service_keys() ) ) {
-		return new \WP_Error( 'dinekit_no_settings', __( 'Changing the ordering settings needs the Settings permission. Ask your manager, or see Access Control.', 'dinekit' ), array( 'status' => 403 ) );
-	}
-	return rest_ensure_response( Ordering\save_settings( $data ) );
+	return rest_ensure_response( Ordering\save_settings( (array) $request->get_json_params() ) );
 }
 
 /* -------------------------------------------------------------------------- */
 /* Public                                                                     */
 /* -------------------------------------------------------------------------- */
-
-/**
- * GET /delivery-zone?postcode= — the zone a postcode is in, for the checkout.
- *
- * @param \WP_REST_Request $request Request.
- * @return \WP_REST_Response
- */
-function delivery_zone( $request ) {
-	$zone = Ordering\zone_for( sanitize_text_field( (string) $request->get_param( 'postcode' ) ) );
-	if ( false === $zone ) {
-		return rest_ensure_response( array( 'zones' => false ) );
-	}
-	if ( null === $zone ) {
-		return rest_ensure_response(
-			array(
-				'zones'   => true,
-				'ok'      => false,
-				'message' => __( 'Sorry, we don’t deliver to that postcode. You can still order for collection.', 'dinekit' ),
-			)
-		);
-	}
-	return rest_ensure_response(
-		array(
-			'zones' => true,
-			'ok'    => true,
-			'name'  => (string) $zone['name'],
-			'fee'   => (float) $zone['fee'],
-			'min'   => (float) $zone['min'],
-		)
-	);
-}
 
 /**
  * POST /order — place a collection order. Public; guarded by honeypot + per-IP
@@ -1506,26 +1137,12 @@ function place_order( $request ) {
 	// A valid FUTURE-day pre-order skips the "are we open right now" gate — that's
 	// the whole point of scheduling — but still requires ordering to be enabled
 	// and the venue to be open at the scheduled time (checked below).
-	// While closed, a restaurant may take orders for later today: a concrete
-	// time inside today's opening hours, held for staff to accept.
-	$closed_later = false;
-	// A table QR order paid upfront follows the table switch, not the collection one.
-	require_once DINEKIT_DIR . 'includes/table-order.php';
-	$token_in = preg_replace( '/[^A-Za-z0-9]/', '', (string) $request->get_param( 'tableToken' ) );
-	$channel  = '' !== $token_in && \DineKit\TableOrder\table_by_token( $token_in ) ? 'table' : 'collection';
 	if ( '' === $when_date ) {
-		$state = Ordering\today_checkout_state( $channel );
-		if ( ! $state['accepting'] ) {
-			$asked = (string) $request->get_param( 'when' );
-			if ( ! $state['later'] ) {
-				return new \WP_Error( 'dinekit_order_off', $state['message'], array( 'status' => 403 ) );
-			}
-			if ( ! preg_match( '/^\d{1,2}:\d{2}$/', $asked ) || ! Ordering\valid_today_time( $asked ) ) {
-				return new \WP_Error( 'dinekit_order_when', __( 'We’re closed right now. Please choose a time later today.', 'dinekit' ), array( 'status' => 400 ) );
-			}
-			$closed_later = true;
+		$gate = Ordering\accepting_orders();
+		if ( empty( $gate['accepting'] ) ) {
+			return new \WP_Error( 'dinekit_order_off', $gate['message'], array( 'status' => 403 ) );
 		}
-	} elseif ( empty( $settings[ 'table' === $channel ? 'table_enabled' : 'enabled' ] ) ) {
+	} elseif ( empty( $settings['enabled'] ) ) {
 		return new \WP_Error( 'dinekit_order_off', __( 'Online ordering is currently unavailable.', 'dinekit' ), array( 'status' => 403 ) );
 	}
 
@@ -1549,13 +1166,6 @@ function place_order( $request ) {
 
 	// Recompute the order authoritatively.
 	$computed = Ordering\recompute( (array) $request->get_param( 'items' ) );
-	$bad      = Ordering\options_error( $computed );
-	if ( ! $bad ) {
-		$bad = Ordering\menu_error( $computed, $request->get_param( 'menuId' ), $request->get_param( 'menuSig' ), $channel );
-	}
-	if ( $bad ) {
-		return $bad;
-	}
 	if ( empty( $computed['items'] ) ) {
 		return new \WP_Error( 'dinekit_order_empty', __( 'Your basket is empty.', 'dinekit' ), array( 'status' => 400 ) );
 	}
@@ -1573,22 +1183,10 @@ function place_order( $request ) {
 		if ( '' === trim( $address ) ) {
 			return new \WP_Error( 'dinekit_order_addr', __( 'Please enter a delivery address.', 'dinekit' ), array( 'status' => 400 ) );
 		}
-		// Zones by postcode (when the restaurant set them up): each has its own
-		// fee and minimum, and a postcode outside every zone is not delivered to.
-		$postcode = mb_substr( sanitize_text_field( (string) $request->get_param( 'postcode' ) ), 0, 12 );
-		$zone     = Ordering\zone_for( $postcode );
-		if ( null === $zone ) {
-			return new \WP_Error( 'dinekit_order_zone', '' === trim( $postcode ) ? __( 'Please enter your postcode, so we can check that we deliver to you.', 'dinekit' ) : __( 'Sorry, we don’t deliver to that postcode. You can still order for collection.', 'dinekit' ), array( 'status' => 400 ) );
-		}
-		$min_spend = $zone ? (float) $zone['min'] : (float) $settings['delivery_min'];
-		if ( $min_spend > 0 && $computed['total'] < $min_spend ) {
+		if ( $settings['delivery_min'] > 0 && $computed['total'] < (float) $settings['delivery_min'] ) {
 			return new \WP_Error( 'dinekit_order_dmin', __( 'Your order is below the delivery minimum.', 'dinekit' ), array( 'status' => 400 ) );
 		}
-		$fee = $zone ? (float) $zone['fee'] : (float) $settings['delivery_fee'];
-		if ( $zone && false === stripos( Ordering\postcode_key( $address ), Ordering\postcode_key( $postcode ) ) ) {
-			$address = trim( $address ) . "\n" . strtoupper( trim( $postcode ) ); // The driver needs it with the address.
-		}
-		$delivery_zone = $zone ? (string) $zone['name'] : '';
+		$fee = (float) $settings['delivery_fee'];
 	}
 	$grand = $computed['total'] + $fee;
 
@@ -1636,18 +1234,12 @@ function place_order( $request ) {
 	if ( is_wp_error( $post_id ) ) {
 		return new \WP_Error( 'dinekit_order_save', __( 'Could not place your order. Please try again.', 'dinekit' ), array( 'status' => 500 ) );
 	}
-	// Which language the guest was reading, for staff to see. The order itself
-	// is always kept in the restaurant's own language.
-	if ( function_exists( '\DineKit\Languages\remember_order_language' ) ) {
-		\DineKit\Languages\remember_order_language( $post_id, $request->get_param( 'lang' ) );
-	}
 
 	// Auto-accept sends it straight to the kitchen; otherwise it's held as "new"
 	// for the restaurant to accept or reject first. A future-day pre-order is
 	// ALWAYS held — auto-accept would put tomorrow's food on today's kitchen
-	// screen; the KDS also hides it until its day. An order taken while closed
-	// is held too, so nobody's kitchen screen fills up overnight.
-	$auto = ! empty( $settings['auto_accept'] ) && '' === $when_date && ! $closed_later;
+	// screen; the KDS also hides it until its day.
+	$auto = ! empty( $settings['auto_accept'] ) && '' === $when_date;
 	update_post_meta( $post_id, 'dinekit_order_number', $number );
 	update_post_meta( $post_id, 'dinekit_order_items', wp_slash( wp_json_encode( $computed['items'] ) ) );
 	update_post_meta( $post_id, 'dinekit_order_total', number_format( $grand, 2, '.', '' ) );
@@ -1662,9 +1254,6 @@ function place_order( $request ) {
 	update_post_meta( $post_id, 'dinekit_order_source', 'online' );
 	update_post_meta( $post_id, 'dinekit_order_fulfilment', $fulfilment );
 	update_post_meta( $post_id, 'dinekit_order_address', $address );
-	if ( ! empty( $delivery_zone ) ) {
-		update_post_meta( $post_id, 'dinekit_order_zone', $delivery_zone );
-	}
 	update_post_meta( $post_id, 'dinekit_order_fee', number_format( $fee, 2, '.', '' ) );
 	// Table QR order with pay-upfront: tag it dine-in for that table + fire to the
 	// kitchen (fulfilment/delivery don't apply).
@@ -1681,9 +1270,6 @@ function place_order( $request ) {
 		}
 	}
 	Ordering\log_event( $post_id, __( 'Order received online', 'dinekit' ) );
-	// Tax added on top of the prices (0 when prices include tax).
-	require_once DINEKIT_DIR . 'includes/tax.php';
-	$grand = round( $grand + \DineKit\Tax\added( $post_id ), 2 );
 	if ( $auto ) {
 		Ordering\log_event( $post_id, __( 'Auto-accepted', 'dinekit' ) );
 	}
@@ -1691,40 +1277,14 @@ function place_order( $request ) {
 	// When Stripe is connected and there's something to charge, hold the order as
 	// awaiting payment (the webhook flips it to 'paid'); otherwise pay-on-collection.
 	require_once DINEKIT_DIR . 'includes/integrations.php';
-	// The restaurant may let collection guests choose to pay when they collect.
-	$pay_later = ! empty( $settings['pay_later'] ) && ! $tqr && 'collection' === $fulfilment && rest_sanitize_boolean( $request->get_param( 'payLater' ) );
-	$pay       = \DineKit\Integrations\stripe_ready() && $grand > 0 && ! $pay_later;
+	$pay = \DineKit\Integrations\stripe_ready() && $grand > 0;
 	update_post_meta( $post_id, 'dinekit_order_payment', $pay ? 'pending' : 'on_collection' );
-	if ( $pay_later ) {
-		Ordering\log_event( $post_id, __( 'Guest chose to pay on collection', 'dinekit' ) );
-	}
-	// Loyalty points, when the restaurant offers them online and the guest asked.
-	$points = 0;
-	if ( ! $tqr && rest_sanitize_boolean( $request->get_param( 'loyalty' ) ) && is_readable( DINEKIT_DIR . 'includes/loyalty.php' ) ) {
-		require_once DINEKIT_DIR . 'includes/loyalty.php';
-		if ( \DineKit\Loyalty\online_enabled() ) {
-			$member = \DineKit\Loyalty\find_or_create( $name, $email, $phone );
-			if ( $member ) {
-				update_post_meta( $post_id, 'dinekit_order_member', $member );
-				$points = \DineKit\Loyalty\points_for( $grand );
-			}
-		}
-	}
 	// A table order with nothing to pay online goes to the kitchen now. One being
 	// paid for goes when the payment succeeds (see the Stripe webhook).
 	if ( $tqr && ! $pay ) {
 		Ordering\fire_unfired( $post_id, '', 'qr' );
 	}
 
-	// The private page where the guest follows this order (not for table orders).
-	$track_url = '';
-	if ( ! $tqr && is_readable( DINEKIT_DIR . 'includes/track.php' ) ) {
-		require_once DINEKIT_DIR . 'includes/track.php';
-		$track_url = \DineKit\Track\url( $post_id );
-		if ( $auto ) {
-			\DineKit\Track\set_ready( $post_id, \DineKit\Track\default_ready_ts( $post_id ) );
-		}
-	}
 	require_once DINEKIT_DIR . 'includes/ordering/emails.php';
 	\DineKit\Ordering\Emails\new_order( $post_id );
 	// Auto-accepted orders are confirmed on arrival — print the kitchen ticket
@@ -1764,12 +1324,6 @@ function place_order( $request ) {
 			'held'    => $held,
 			'number'  => $number,
 			'total'   => number_format( $grand, 2, '.', '' ),
-			// Tax added on top of the prices, included in total ('0.00' when included).
-			'tax'     => number_format( \DineKit\Tax\added( $post_id ), 2, '.', '' ),
-			// Loyalty points this order will earn (0 when not collecting).
-			'points'  => $points,
-			// Where the guest can follow the order ('' for table orders).
-			'track'   => $tqr ? '' : $track_url,
 			'message' => $message,
 		)
 	);

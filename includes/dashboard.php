@@ -179,14 +179,11 @@ function data() {
 	$hours       = get_option( 'dinekit_hours' );
 	$has_hours   = is_array( $hours ) && ! empty( $hours['week'] );
 	$menu_page   = \DineKit\Sample\find_page( 'menu' );
-	$order_page  = \DineKit\Sample\order_page( 'online' );
+	$order_page  = \DineKit\Sample\find_page( 'order' );
 	$book_page   = \DineKit\Sample\find_page( 'booking' );
 	$order_set   = \DineKit\Ordering\get_settings();
 	$ordering_on = ! empty( $order_set['enabled'] );
 	$stripe_on   = \DineKit\Integrations\stripe_ready();
-
-	require_once DINEKIT_DIR . 'includes/access.php';
-	$money_ok = \DineKit\Access\can( 'reports' );
 
 	return array(
 		'today'          => $today,
@@ -196,15 +193,15 @@ function data() {
 		'covers'         => $covers,
 		'bookingsCount'  => count( $today_list ),
 		'ordersToday'    => $orders_today,
-		'revenueToday'   => $money_ok ? number_format( $revenue_today, 2, '.', '' ) : null,
+		'revenueToday'   => number_format( $revenue_today, 2, '.', '' ),
 		'activeOrders'   => $active_orders,
 		'pendingBookings' => $pending,
 		'waitlist'       => $waitlist,
 		'weekCovers'     => $week_covers,
-		'weekRevenue'    => $money_ok ? number_format( $week_revenue, 2, '.', '' ) : null,
+		'weekRevenue'    => number_format( $week_revenue, 2, '.', '' ),
 		'sparkCovers'    => array_values( wp_list_pluck( $series, 'covers' ) ),
 		'sparkOrders'    => array_values( wp_list_pluck( $series, 'orders' ) ),
-		'sparkRevenue'   => $money_ok ? array_map( 'floatval', array_values( wp_list_pluck( $series, 'revenue' ) ) ) : array(),
+		'sparkRevenue'   => array_map( 'floatval', array_values( wp_list_pluck( $series, 'revenue' ) ) ),
 		'todayBookings'  => array_slice( $today_list, 0, 8 ),
 		'upcomingEvents' => $events,
 		'recentOrders'   => $recent_orders,
