@@ -350,8 +350,11 @@ function create_order_intent( $request ) {
 	// Receive-and-hold: authorize only (hold the card) and capture when the
 	// restaurant accepts. Auto-accept: charge immediately.
 	require_once DINEKIT_DIR . 'includes/ordering/ordering.php';
-	$hold  = empty( \DineKit\Ordering\get_settings()['auto_accept'] );
-	$extra = array(
+	// A table order is sent to the kitchen, never accepted, so a hold on it would
+	// never be captured: it is always charged straight away.
+	$is_table = 'dine_in' === (string) get_post_meta( $order_id, 'dinekit_order_channel', true );
+	$hold     = ! $is_table && empty( \DineKit\Ordering\get_settings()['auto_accept'] );
+	$extra    = array(
 		'automatic_payment_methods[enabled]' => 'true',
 		'metadata[order_id]'                 => (string) $order_id,
 		'metadata[site]'                     => home_url(),
@@ -468,6 +471,11 @@ function handle_webhook( $request ) {
 				\DineKit\Ordering\add_tender( $order_id, 'card', display_amount( $got, (string) ( $obj['currency'] ?? '' ) ), 'qr' );
 			} else {
 				update_post_meta( $order_id, 'dinekit_order_payment', 'paid' );
+				// A table order paid upfront goes to the kitchen now the money is in.
+				if ( 'dine_in' === (string) get_post_meta( $order_id, 'dinekit_order_channel', true ) ) {
+					require_once DINEKIT_DIR . 'includes/ordering/ordering.php';
+					\DineKit\Ordering\fire_unfired( $order_id, '', 'qr' );
+				}
 			}
 		}
 		if ( $booking_id && 'dinekit_booking' === get_post_type( $booking_id ) ) {

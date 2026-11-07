@@ -41,6 +41,7 @@ import QrCode2Icon from '@mui/icons-material/QrCode2';
 import { tokens } from '../theme';
 import { copyToClipboard } from '../lib/copy-text';
 import { api } from '../api/client';
+import { BillSheet, canTakePayment, counterOrderDue } from './POSView';
 import { useSyncRevision } from '../lib/useSync';
 import { useToast } from './Toast';
 import { printDoc, esc } from '../lib/print';
@@ -258,6 +259,17 @@ export default function OrdersView() {
 	const [ settingsOpen, setSettingsOpen ] = useState( false );
 	const [ adding, setAdding ] = useState( false );
 	const [ detail, setDetail ] = useState( null ); // Order shown in the detail drawer.
+	const [ payFor, setPayFor ] = useState( null ); // Order open on the payment sheet.
+	const [ servicePct, setServicePct ] = useState( 0 ); // Venue default, loaded when the payment sheet opens.
+	const openPayment = ( o ) => {
+		setDetail( null );
+		setPayFor( o );
+		api.getState().then( ( s ) => setServicePct( Number( s && s.servicePct ) || 0 ) ).catch( () => {} );
+	};
+	const paymentUpdated = ( o ) => {
+		setPayFor( o );
+		setOrders( ( os ) => os.map( ( x ) => ( x.id === o.id ? o : x ) ) );
+	};
 
 	const toast = useToast();
 	const knownIds = useRef( null ); // ids seen so far — announces genuinely NEW arrivals
@@ -324,8 +336,12 @@ export default function OrdersView() {
 		setOrders( ( os ) => os.map( ( o ) => ( o.id === id ? { ...o, ...changes } : o ) ) );
 
 	const setStatus = ( id, status ) => {
+		const was = orders.find( ( o ) => o.id === id );
 		patchLocal( id, { status } );
-		api.updateOrder( id, { status } );
+		api.updateOrder( id, { status } ).catch( ( e ) => {
+			patchLocal( id, { status: ( was && was.status ) || 'new' } );
+			toast.error( e.message || 'Could not change that order.' );
+		} );
 	};
 	const accept = ( id ) => {
 		const was = orders.find( ( o ) => o.id === id );
@@ -743,10 +759,14 @@ export default function OrdersView() {
 											{ isNew && tab !== 'archived' && (
 												<Stack direction="row" spacing={ 1 } sx={ { mb: 1.25 } }>
 													<Button size="small" variant="contained" onClick={ () => accept( o.id ) } sx={ { py: 0.4 } }>Accept</Button>
-													{ canVoid && (
+													{ canVoid && ! ( o.tenders || [] ).length && (
 														<Button size="small" variant="outlined" color="error" onClick={ () => reject( o.id ) } sx={ { py: 0.4 } }>Reject</Button>
 													) }
 												</Stack>
+											) }
+
+											{ ! isNew && tab !== 'archived' && counterOrderDue( o ) && (
+												<Button size="small" variant="outlined" onClick={ () => openPayment( o ) } sx={ { py: 0.4, mb: 1.25 } }>Take payment</Button>
 											) }
 
 											<Typography sx={ { fontSize: 12.5, color: tokens.muted, lineHeight: 1.6 } }>
@@ -770,7 +790,7 @@ export default function OrdersView() {
 				</Stack>
 			) }
 			<Drawer anchor="right" open={ !! detail } onClose={ () => setDetail( null ) } disableEnforceFocus sx={ { zIndex: 100000 } }>
-				{ detail && <OrderDetail order={ detail } money={ money } onClose={ () => setDetail( null ) } onResend={ () => resend( detail.id ) } onCancel={ () => { reject( detail.id ); setDetail( null ); } } onPrint={ ( st ) => printTicket( detail, st ) } onRefund={ ( lines ) => { refund( detail.id, lines ); setDetail( null ); } } onAmend={ async ( body ) => {
+				{ detail && <OrderDetail order={ detail } money={ money } onTakePayment={ () => openPayment( detail ) } onClose={ () => setDetail( null ) } onResend={ () => resend( detail.id ) } onCancel={ () => { reject( detail.id ); setDetail( null ); } } onPrint={ ( st ) => printTicket( detail, st ) } onRefund={ ( lines ) => { refund( detail.id, lines ); setDetail( null ); } } onAmend={ async ( body ) => {
 				try {
 					const fresh = await api.updateOrder( detail.id, body );
 					setDetail( fresh );
@@ -780,6 +800,18 @@ export default function OrdersView() {
 				}
 			} } /> }
 			</Drawer>
+			{ payFor && (
+				<BillSheet
+					order={ payFor }
+					money={ money }
+					tableName={ `Order #${ payFor.number }` }
+					onUpdate={ paymentUpdated }
+					onClose={ () => setPayFor( null ) }
+					onSettled={ () => setPayFor( null ) }
+					servicePct={ servicePct }
+					onServicePct={ ( pct ) => { setServicePct( pct ); api.saveOrderSettings( { service_pct: pct } ).catch( () => {} ); } }
+				/>
+			) }
 		</Page>
 	);
 }
@@ -1133,7 +1165,7 @@ function DRow( { label, value, mono } ) {
 
 // Full order detail: customer, items, payment (+Stripe id), receipt email log
 // with resend, and the status/payment history trail.
-function OrderDetail( { order, money, onClose, onResend, onCancel, onPrint, onRefund, onAmend } ) {
+function OrderDetail( { order, money, onTakePayment, onClose, onResend, onCancel, onPrint, onRefund, onAmend } ) {
 	const m = O_STATUS.find( ( s ) => s.key === order.status ) || O_STATUS[ 0 ];
 	// Amending money is a manager action (same permission as refunds/voids).
 	const canAmendPay = ! window.DINEKIT || ! window.DINEKIT.caps || !! window.DINEKIT.caps.refunds;
@@ -1145,7 +1177,7 @@ function OrderDetail( { order, money, onClose, onResend, onCancel, onPrint, onRe
 	// Manager override: cancel + refund/release even after an order was accepted.
 	// Gated on the same permission the server enforces, so a role without it is
 	// never offered an action that would come back 403.
-	const canCancel = canAmendPay && ! [ 'cancelled', 'completed' ].includes( order.status );
+	const canCancel = canAmendPay && ! [ 'cancelled', 'completed' ].includes( order.status ) && ( ! ( order.tenders || [] ).length || 'refunded' === order.payment );
 	const refundable = [ 'paid', 'authorized', 'pending' ].includes( order.payment );
 	const [ confirm, setConfirm ] = useState( null );
 	// Partial refund: pick specific lines, or leave all unticked to refund it all.
@@ -1246,6 +1278,9 @@ function OrderDetail( { order, money, onClose, onResend, onCancel, onPrint, onRe
 
 			<DSection title="Payment">
 				<DRow label="Status" value={ pay ? pay.label : ( order.payment || '—' ) } />
+				{ canTakePayment( order ) && onTakePayment && (
+					<Button size="small" variant="contained" onClick={ onTakePayment } sx={ { mt: 1 } }>Take payment</Button>
+				) }
 				{ /* Every payment taken, each removable by a manager — the fix for
 				     "pressed cash with the wrong amount". Removing one that leaves
 				     the bill uncovered reopens a settled dine-in tab. */ }

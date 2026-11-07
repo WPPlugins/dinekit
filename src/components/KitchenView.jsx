@@ -56,10 +56,21 @@ function typeMeta( o ) {
 
 function itemLine( li ) {
 	const extra = ( li.chosen || [] ).map( ( c ) => c.label ).concat( ( li.removed || [] ).map( ( r ) => `no ${ r }` ) );
-	return { qty: li.qty, title: li.title, extra };
+	return { qty: li.qty, title: li.title, size: li.priceLabel || '', extra };
 }
 
-// Build the Kitchen Display tickets. A dine-in tab shows ONE ticket per fired
+// Tabs and counter orders sent from the till go through the kitchen round by
+// round. Everything else (online, phone) is one ticket driven by its status.
+const usesRounds = ( o ) => 'dine_in' === o.channel || ( o.items || [] ).some( ( li ) => li.fired );
+const STILL_COOKING_MS = 12 * 60 * 60 * 1000;
+
+// Payment and the kitchen are separate: a settled bill stays on the board while
+// its food is unfinished. The time limit stops an unfinished line from an old
+// bill (a venue that never presses Done) squatting on the pass.
+const paidButCooking = ( o ) => 'completed' === o.status && 'refunded' !== o.payment && usesRounds( o )
+	&& ( o.items || [] ).some( ( li ) => li.fired && ( li.kstage || 'new' ) !== 'done' && Date.now() - new Date( li.firedAt || 0 ).getTime() < STILL_COOKING_MS );
+
+// Build the Kitchen Display tickets. A tab shows ONE ticket per fired
 // round (grouped by firedAt), each moving through the columns on its own — so
 // firing a new round never disturbs an earlier one that's already Preparing or
 // Ready. Online/collection/delivery orders are a single ticket driven by the
@@ -67,7 +78,7 @@ function itemLine( li ) {
 function buildTickets( orders ) {
 	const out = [];
 	( orders || [] ).forEach( ( o ) => {
-		if ( 'dine_in' === o.channel ) {
+		if ( usesRounds( o ) ) {
 			const rounds = {};
 			( o.items || [] ).forEach( ( li ) => {
 				if ( ! li.fired || ( li.kstage || 'new' ) === 'done' ) {
@@ -138,7 +149,7 @@ export default function KitchenView() {
 			const target = new Date( ( o.whenDate || iso ) + 'T' + ( o.when.length === 4 ? '0' : '' ) + o.when + ':00' ).getTime();
 			return Number.isNaN( target ) || target - Date.now() <= kdsLead.current * 60000;
 		};
-		setOrders( ( list || [] ).filter( ( o ) => [ 'new', 'sent', 'preparing', 'ready' ].includes( o.status ) && ! o.archived && ! ( o.whenDate && o.whenDate > iso ) && dueSoon( o ) ) );
+		setOrders( ( list || [] ).filter( ( o ) => ( [ 'new', 'sent', 'preparing', 'ready' ].includes( o.status ) || paidButCooking( o ) ) && ! o.archived && ! ( o.whenDate && o.whenDate > iso ) && dueSoon( o ) ) );
 		} catch ( e ) {
 			// Keep the last board on a transient error rather than blanking the kitchen.
 		}
@@ -309,6 +320,9 @@ export default function KitchenView() {
 																		<Box component="span" sx={ { color: tokens.accent, fontWeight: 800 } }>{ line.qty }× </Box>
 																		{ line.title }
 																	</Typography>
+																	{ line.size && (
+																		<Typography sx={ { fontSize: 13, fontWeight: 700, color: tokens.ink2, pl: 2 } }>{ line.size }</Typography>
+																	) }
 																	{ line.extra.length > 0 && (
 																		<Typography sx={ { fontSize: 12.5, color: tokens.muted, pl: 2 } }>{ line.extra.join( ', ' ) }</Typography>
 																	) }

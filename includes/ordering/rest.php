@@ -328,7 +328,10 @@ function create_order( $request ) {
 	update_post_meta( $post_id, 'dinekit_order_number', $number );
 	update_post_meta( $post_id, 'dinekit_order_items', wp_slash( wp_json_encode( $computed['items'] ) ) );
 	update_post_meta( $post_id, 'dinekit_order_total', number_format( $computed['total'], 2, '.', '' ) );
-	update_post_meta( $post_id, 'dinekit_order_status', $dine_in ? 'open' : 'new' );
+	// A counter order rung up on the till (`held`) waits like a tab until staff
+	// send it; only then does it reach the kitchen. Phone orders go straight in.
+	$held = 'takeaway' === $channel && rest_sanitize_boolean( $request->get_param( 'held' ) );
+	update_post_meta( $post_id, 'dinekit_order_status', ( $dine_in || $held ) ? 'open' : 'new' );
 	update_post_meta( $post_id, 'dinekit_order_channel', $channel );
 	if ( $dine_in ) {
 		update_post_meta( $post_id, 'dinekit_order_table_id', (int) $request->get_param( 'tableId' ) );
@@ -498,6 +501,21 @@ function forget_action_ref( $id, $ref ) {
 }
 
 /**
+ * The refusal for any write to a bill that was merged into another.
+ *
+ * @param int $into Order id that now holds the lines.
+ * @return \WP_Error
+ */
+function merged_error( $into ) {
+	return new \WP_Error(
+		'dinekit_order_merged',
+		/* translators: %d: order number. */
+		sprintf( __( 'This bill was added to order #%d. Please use that bill.', 'dinekit' ), (int) get_post_meta( $into, 'dinekit_order_number', true ) ),
+		array( 'status' => 409 )
+	);
+}
+
+/**
  * PATCH /orders/:id — accept/reject, change status/payment, or archive. Every
  * change is written to the order's history trail.
  *
@@ -511,6 +529,13 @@ function update_order( $request ) {
 	}
 	$action   = (string) $request->get_param( 'action' );
 	$statuses = Ordering\statuses();
+
+	// This bill's food and total now live on another bill. A stale screen acting on
+	// it would bring it back and bill the same food twice.
+	$merged_into = (int) get_post_meta( $id, 'dinekit_order_merged_into', true );
+	if ( $merged_into && null === $request->get_param( 'archived' ) ) {
+		return merged_error( $merged_into );
+	}
 
 	// Idempotency: a write queued while the tablet was offline carries a stable
 	// ref that was also sent on the original (unanswered) attempt. If we already
@@ -534,6 +559,13 @@ function update_order( $request ) {
 		require_once DINEKIT_DIR . 'includes/access.php';
 		if ( ! \DineKit\Access\can( 'refunds' ) ) {
 			return new \WP_Error( 'dinekit_no_refund', __( 'You do not have permission to void or refund orders.', 'dinekit' ), array( 'status' => 403 ) );
+		}
+		// Payments taken at the till have nothing for Stripe to reverse here, so
+		// cancelling would keep the money on the books and tell the customer it was
+		// refunded. The payment has to be dealt with first.
+		$taken = json_decode( (string) get_post_meta( $id, 'dinekit_order_tenders', true ), true );
+		if ( 'refund' !== $action && ! empty( $taken ) && 'refunded' !== (string) get_post_meta( $id, 'dinekit_order_payment', true ) ) {
+			return new \WP_Error( 'dinekit_cancel_paid', __( 'This order has a payment recorded. Refund or remove the payment first, then cancel it.', 'dinekit' ), array( 'status' => 409 ) );
 		}
 	}
 
@@ -588,40 +620,9 @@ function update_order( $request ) {
 		Ordering\log_event( $id, sprintf( __( 'Ticket printed (%s)', 'dinekit' ), '' !== $station ? $station : 'all' ) );
 	} elseif ( 'fire' === $action ) {
 		// Dine-in: commit the not-yet-fired lines as a round to the kitchen.
-		$items = json_decode( (string) get_post_meta( $id, 'dinekit_order_items', true ), true );
-		$items = is_array( $items ) ? $items : array();
-		$new   = 0;
-		$now   = current_time( 'c' );
-		// A unique id for THIS round — never the timestamp alone, which only has
-		// second precision, so two rounds fired in the same second would otherwise
-		// merge into one Kitchen Display ticket.
-		$round_id = uniqid( 'r', true );
 		// Optional ticket note for THIS round ("no rush", "allergy at seat 2")
 		// — rides on the round's lines, shows on the KDS ticket and prints.
-		$fnote = sanitize_text_field( (string) $request->get_param( 'fireNote' ) );
-		foreach ( $items as &$li ) {
-			if ( empty( $li['fired'] ) ) {
-				$li['fired']   = true;
-				$li['firedAt'] = $now;
-				$li['firedId'] = $round_id; // groups this round's lines on the KDS.
-				$li['kstage']  = 'new'; // a fresh round starts in the kitchen's "New" column.
-				if ( '' !== $fnote ) {
-					$li['fnote'] = $fnote;
-				}
-				++$new;
-			}
-		}
-		unset( $li );
-		if ( $new > 0 ) {
-			update_post_meta( $id, 'dinekit_order_items', wp_slash( wp_json_encode( $items ) ) );
-			// There's a new active round, so keep the tab on the board. Each round's
-			// own kstage (not the order status) decides its column, so an earlier
-			// round stays where it is (e.g. still "Ready") when a new one fires.
-			update_post_meta( $id, 'dinekit_order_status', 'sent' );
-			/* translators: %d: number of items fired. */
-			Ordering\log_event( $id, sprintf( _n( 'Fired %d item to the kitchen', 'Fired %d items to the kitchen', $new, 'dinekit' ), $new ) . ( '' !== $fnote ? ' — “' . $fnote . '”' : '' ) );
-			Ordering\fire_round( $id, $round_id, 'staff' );
-		}
+		Ordering\fire_unfired( $id, sanitize_text_field( (string) $request->get_param( 'fireNote' ) ) );
 	} elseif ( 'kitchen_stage' === $action ) {
 		// Advance ONE fired round (identified by its firedAt) through the kitchen —
 		// new → preparing → ready → done — independently of the tab's other rounds.
@@ -673,11 +674,15 @@ function update_order( $request ) {
 				break;
 			}
 		}
-		if ( $active ) {
-			update_post_meta( $id, 'dinekit_order_status', 'sent' );
-		} else {
-			$chan = (string) get_post_meta( $id, 'dinekit_order_channel', true );
-			update_post_meta( $id, 'dinekit_order_status', 'dine_in' === $chan ? 'served' : 'completed' );
+		// A bill already settled stays settled: the kitchen finishing its food must
+		// never reopen it or change what was paid.
+		if ( ! in_array( (string) get_post_meta( $id, 'dinekit_order_status', true ), array( 'completed', 'cancelled' ), true ) ) {
+			if ( $active ) {
+				update_post_meta( $id, 'dinekit_order_status', 'sent' );
+			} else {
+				$chan = (string) get_post_meta( $id, 'dinekit_order_channel', true );
+				update_post_meta( $id, 'dinekit_order_status', 'dine_in' === $chan ? 'served' : 'completed' );
+			}
 		}
 	} elseif ( 'void_line' === $action ) {
 		$idx   = (int) $request->get_param( 'line' );
@@ -781,7 +786,9 @@ function update_order( $request ) {
 		// nothing paid can be walked back entirely — the tab cancels, the
 		// auto-booked walk-in cancels (a REAL booking it seated returns to
 		// confirmed), and the table frees with no bussing: nothing happened.
-		if ( 'dine_in' !== (string) get_post_meta( $id, 'dinekit_order_channel', true ) ) {
+		$tab_channel = (string) get_post_meta( $id, 'dinekit_order_channel', true );
+		$held_order  = 'takeaway' === $tab_channel && 'open' === (string) get_post_meta( $id, 'dinekit_order_status', true );
+		if ( 'dine_in' !== $tab_channel && ! $held_order ) {
 			return new \WP_Error( 'dinekit_not_tab', __( 'Only dine-in tabs can be cancelled this way.', 'dinekit' ), array( 'status' => 400 ) );
 		}
 		$tenders = json_decode( (string) get_post_meta( $id, 'dinekit_order_tenders', true ), true );
@@ -854,10 +861,17 @@ function update_order( $request ) {
 			Ordering\log_event( $id, __( 'Receipt emailed', 'dinekit' ) );
 		}
 	} elseif ( 'transfer' === $action ) {
-		$tid = (int) $request->get_param( 'tableId' );
-		update_post_meta( $id, 'dinekit_order_table_id', $tid );
-		/* translators: %s: table name. */
-		Ordering\log_event( $id, sprintf( __( 'Moved to %s', 'dinekit' ), $tid ? get_the_title( $tid ) : __( 'no table', 'dinekit' ) ) );
+		// Moving to a free table takes the booking along. Moving onto another bill
+		// only happens when the client explicitly names that bill to merge into.
+		$into  = (int) $request->get_param( 'mergeInto' );
+		$moved = $into ? Ordering\merge_tab( $id, $into ) : Ordering\move_tab( $id, (int) $request->get_param( 'tableId' ) );
+		if ( is_wp_error( $moved ) ) {
+			forget_action_ref( $id, $action_ref ); // A retry must run again, not replay as done.
+			return $moved;
+		}
+		if ( $into ) {
+			return rest_ensure_response( order_response( $into ) );
+		}
 	} elseif ( 'reopen' === $action ) {
 		require_once DINEKIT_DIR . 'includes/access.php';
 		if ( ! \DineKit\Access\can( 'refunds' ) ) {
@@ -1030,6 +1044,10 @@ function add_lines( $request ) {
 	$id = (int) $request['id'];
 	if ( 'dinekit_order' !== get_post_type( $id ) ) {
 		return new \WP_Error( 'dinekit_order_404', __( 'Order not found.', 'dinekit' ), array( 'status' => 404 ) );
+	}
+	$merged_into = (int) get_post_meta( $id, 'dinekit_order_merged_into', true );
+	if ( $merged_into ) {
+		return merged_error( $merged_into );
 	}
 	$computed = Ordering\recompute( (array) $request->get_param( 'items' ) );
 	if ( empty( $computed['items'] ) ) {
@@ -1239,6 +1257,7 @@ function place_order( $request ) {
 	update_post_meta( $post_id, 'dinekit_order_fee', number_format( $fee, 2, '.', '' ) );
 	// Table QR order with pay-upfront: tag it dine-in for that table + fire to the
 	// kitchen (fulfilment/delivery don't apply).
+	$tqr         = 0;
 	$table_token = sanitize_text_field( (string) $request->get_param( 'tableToken' ) );
 	if ( '' !== $table_token ) {
 		require_once DINEKIT_DIR . 'includes/table-order.php';
@@ -1260,6 +1279,11 @@ function place_order( $request ) {
 	require_once DINEKIT_DIR . 'includes/integrations.php';
 	$pay = \DineKit\Integrations\stripe_ready() && $grand > 0;
 	update_post_meta( $post_id, 'dinekit_order_payment', $pay ? 'pending' : 'on_collection' );
+	// A table order with nothing to pay online goes to the kitchen now. One being
+	// paid for goes when the payment succeeds (see the Stripe webhook).
+	if ( $tqr && ! $pay ) {
+		Ordering\fire_unfired( $post_id, '', 'qr' );
+	}
 
 	require_once DINEKIT_DIR . 'includes/ordering/emails.php';
 	\DineKit\Ordering\Emails\new_order( $post_id );
@@ -1272,7 +1296,7 @@ function place_order( $request ) {
 		/** This action is documented in includes/ordering/ordering.php */
 		do_action( 'dinekit_before_accept_order', $post_id, 'auto' );
 	}
-	if ( $auto ) {
+	if ( $auto && ! $tqr ) {
 		\DineKit\Ordering\Emails\printer_ticket( $post_id );
 	}
 	if ( $auto_accept ) {

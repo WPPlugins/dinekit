@@ -231,6 +231,20 @@ final class Plugin {
 			}
 		}
 
+		// One-time: settled orders must not flood back onto the Kitchen Display, and
+		// tabs moved under the old logic get a booking on their current table.
+		if ( ! get_option( 'dinekit_kitchen_repaired' ) ) {
+			try {
+				require_once DINEKIT_DIR . 'includes/ordering/ordering.php';
+				Ordering\repair_kitchen_and_moves();
+				update_option( 'dinekit_kitchen_repaired', 1 );
+			} catch ( \Throwable $e ) {
+				if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
+					error_log( 'DineKit kitchen repair: ' . $e->getMessage() ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log
+				}
+			}
+		}
+
 		// Opening Hours are the single source of truth for "are we trading?".
 		// Availability no longer falls back to an invisible default week, so make
 		// sure every install has a real, editable one. Runs above the version gate

@@ -38,6 +38,10 @@ function queueEntry( method, path, body ) {
 		if ( ! QUEUE_ACTIONS.includes( data.action ) && ! cashTender ) {
 			return null;
 		}
+		// Combining bills needs the server's say-so at the time, not a later replay.
+		if ( data.mergeInto ) {
+			return null;
+		}
 		const id = Number( patch[ 1 ] );
 		return { method, path: clean, body: data, tempId: offlineQueue.isTempId( id ) ? id : 0 };
 	}

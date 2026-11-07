@@ -110,7 +110,7 @@ export function localOrder( { tempId, channel, tableId, tableName, items } ) {
 		id: tempId,
 		number: 0,
 		items: items || [],
-		status: 'dine_in' === channel ? 'open' : 'new',
+		status: 'open', // Tabs and till counter orders both wait until sent.
 		name: 'Walk-in',
 		email: '',
 		phone: '',
@@ -155,7 +155,7 @@ export const fold = {
 		const firedAt = new Date().toISOString();
 		return recalc( {
 			...order,
-			status: 'dine_in' === order.channel ? 'sent' : order.status,
+			status: 'sent',
 			items: ( order.items || [] ).map( ( li ) =>
 				( li.fired ? li : { ...li, fired: true, firedAt, kstage: 'new', ...( note ? { fnote: note } : {} ) } )
 			),
@@ -176,7 +176,15 @@ export const fold = {
 			unsynced: true,
 		} );
 		if ( Number( next.balance ) <= 0 ) {
-			next.status = 'completed';
+			next.payment = 'paid';
+			// Mirrors add_tender(): a counter order's unsent food goes to the kitchen.
+			if ( 'takeaway' === next.channel && [ 'open', 'sent' ].includes( next.status ) ) {
+				const firedAt = new Date().toISOString();
+				next.items = next.items.map( ( li ) => ( li.fired ? li : { ...li, fired: true, firedAt, kstage: 'new' } ) );
+			}
+			if ( 'dine_in' === next.channel || next.items.some( ( li ) => li.fired ) ) {
+				next.status = 'completed';
+			}
 		}
 		return next;
 	},

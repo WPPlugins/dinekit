@@ -41,6 +41,127 @@ const SOON = [
 	{ key: 'quickbooks', name: 'QuickBooks', desc: 'Reconcile deposits & prepayments.' },
 ];
 
+// Local / dev sites: Stripe can't reach this address, so card payments are
+// never confirmed (orders sit on "Awaiting payment"). The Stripe CLI can
+// forward webhooks to this computer — explain how, and take the signing
+// secret it prints. Open by default until a secret is saved for this mode.
+function LocalWebhookHelp( { mode, url, webhookSet, onSaved } ) {
+	const [ open, setOpen ] = useState( ! webhookSet );
+	const [ whsec, setWhsec ] = useState( '' );
+	const [ state, setState ] = useState( '' ); // '', 'saving', 'saved', error text
+	const [ copied, setCopied ] = useState( false );
+	const cmd = `stripe listen --forward-to ${ url }`;
+	const ok = /^whsec_[A-Za-z0-9]+$/.test( whsec );
+	const bad = whsec.length > 3 && ! ok;
+
+	const copy = () => {
+		if ( navigator.clipboard ) {
+			navigator.clipboard.writeText( cmd ).then( () => {
+				setCopied( true );
+				setTimeout( () => setCopied( false ), 2000 );
+			} ).catch( () => {} );
+		}
+	};
+	const save = () => {
+		setState( 'saving' );
+		const key = 'live' === mode ? 'liveWebhookSecret' : 'testWebhookSecret';
+		api.saveIntegrations( { stripe: { [ key ]: whsec } } )
+			.then( ( res ) => {
+				onSaved( res );
+				setWhsec( '' );
+				setState( 'saved' );
+			} )
+			.catch( ( e ) => setState( e.message || 'Could not save the secret.' ) );
+	};
+	const step = ( n ) => (
+		<Box sx={ { width: 20, height: 20, borderRadius: '50%', bgcolor: tokens.accent, color: '#fff', fontSize: 11, fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, mt: 0.1 } }>{ n }</Box>
+	);
+	const code = { fontFamily: 'ui-monospace, Menlo, Consolas, monospace', fontSize: 12.5, bgcolor: tokens.soft, px: 0.75, py: 0.25, borderRadius: 1 };
+
+	return (
+		<Box sx={ { mt: 0.5 } }>
+			<Typography sx={ { fontSize: 12.5, color: tokens.muted2 } }>
+				Stripe can’t reach this address ({ url }), so the automatic set-up works on your live site only.{ ' ' }
+				<Box
+					component="button"
+					type="button"
+					onClick={ () => setOpen( ( o ) => ! o ) }
+					aria-expanded={ open }
+					sx={ { background: 'none', border: 0, p: 0, cursor: 'pointer', color: tokens.accent, fontWeight: 600, fontSize: 12.5, textDecoration: 'underline' } }
+				>
+					{ open ? 'Hide instructions' : 'Testing on your own computer?' }
+				</Box>
+			</Typography>
+			{ open && (
+				<Box sx={ { mt: 1, p: 1.75, borderRadius: 2, border: `1px solid ${ tokens.border }` } }>
+					<Typography sx={ { fontSize: 13, color: tokens.ink2, mb: 1.5 } }>
+						On a site running on your own computer, Stripe can’t send payment confirmations to it, so test card
+						orders stay on “Awaiting payment”. The free Stripe CLI fixes that by passing them on while you test.
+					</Typography>
+					<Stack spacing={ 1.5 }>
+						<Stack direction="row" spacing={ 1.25 }>
+							{ step( 1 ) }
+							<Typography sx={ { fontSize: 13, color: tokens.ink2 } }>
+								Install the{ ' ' }
+								<a href="https://docs.stripe.com/stripe-cli" target="_blank" rel="noopener noreferrer">Stripe CLI</a>,
+								then run <Box component="span" sx={ code }>stripe login</Box> once.
+							</Typography>
+						</Stack>
+						<Stack direction="row" spacing={ 1.25 }>
+							{ step( 2 ) }
+							<Box sx={ { flex: 1, minWidth: 0 } }>
+								<Typography sx={ { fontSize: 13, color: tokens.ink2, mb: 0.75 } }>
+									Run this and leave the window open while you test:
+								</Typography>
+								<Stack direction="row" spacing={ 1 } alignItems="center">
+									<Box sx={ { ...code, flex: 1, minWidth: 0, overflowX: 'auto', whiteSpace: 'nowrap', py: 0.75 } }>{ cmd }</Box>
+									<Button size="small" variant="outlined" onClick={ copy }>{ copied ? 'Copied' : 'Copy' }</Button>
+								</Stack>
+								<Typography sx={ { fontSize: 12, color: tokens.muted2, mt: 0.5 } }>
+									If your local site uses https with its own certificate, add{ ' ' }
+									<Box component="span" sx={ code }>--skip-verify</Box>.
+								</Typography>
+							</Box>
+						</Stack>
+						<Stack direction="row" spacing={ 1.25 }>
+							{ step( 3 ) }
+							<Box sx={ { flex: 1, minWidth: 0 } }>
+								<Typography sx={ { fontSize: 13, color: tokens.ink2, mb: 0.75 } }>
+									It prints a webhook signing secret starting <Box component="span" sx={ code }>whsec_</Box>. Paste it here
+									({ 'live' === mode ? 'live' : 'test' } mode). It stays the same each time you run the command on this computer.
+								</Typography>
+								<Stack direction="row" spacing={ 1 } alignItems="flex-start">
+									<TextField
+										size="small"
+										type="password"
+										placeholder={ webhookSet ? '•••••••• (saved — paste a new one to replace)' : 'whsec_…' }
+										value={ whsec }
+										onChange={ ( e ) => { setWhsec( e.target.value.trim() ); setState( '' ); } }
+										error={ bad }
+										helperText={ bad ? 'That doesn’t look like a signing secret (should start whsec_).' : ' ' }
+										fullWidth
+									/>
+									<Button variant="contained" onClick={ save } disabled={ ! ok || 'saving' === state }>
+										{ 'saving' === state ? 'Saving…' : 'Save' }
+									</Button>
+								</Stack>
+								{ 'saved' === state && (
+									<Typography sx={ { fontSize: 13, color: tokens.green, fontWeight: 600 } }>
+										✓ Saved. Place a test order with card 4242 4242 4242 4242 and it will be confirmed.
+									</Typography>
+								) }
+								{ state && ! [ 'saving', 'saved' ].includes( state ) && (
+									<Typography sx={ { fontSize: 13, color: tokens.red, fontWeight: 600 } }>✗ { state }</Typography>
+								) }
+							</Box>
+						</Stack>
+					</Stack>
+				</Box>
+			) }
+		</Box>
+	);
+}
+
 export default function IntegrationsView() {
 	const [ loading, setLoading ] = useState( true );
 	const [ data, setData ] = useState( null );
@@ -344,9 +465,12 @@ export default function IntegrationsView() {
 				</Stack>
 
 				{ ! webhookable && (
-					<Typography sx={ { fontSize: 12.5, color: tokens.muted2 } }>
-						Available on your live site — Stripe can’t reach a local/dev address ({ data.stripe.webhookUrl }).
-					</Typography>
+					<LocalWebhookHelp
+						mode={ mode }
+						url={ data.stripe.webhookUrl }
+						webhookSet={ webhookSet }
+						onSaved={ setData }
+					/>
 				) }
 
 				{ hook && (

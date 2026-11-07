@@ -34,6 +34,33 @@ import Card from './ui/Card';
 const TAB_CLOSED = [ 'completed', 'cancelled' ];
 const isOpenTab = ( o ) => o && 'dine_in' === o.channel && ! TAB_CLOSED.includes( o.status ) && ! o.archived;
 
+// A takeaway, collection or delivery order that can still be paid at the till.
+export const canTakePayment = ( o ) => !! o && 'dine_in' !== o.channel && ! o.archived && 'cancelled' !== o.status && [ 'unpaid', 'on_collection' ].includes( o.payment );
+
+// The same, narrowed to what the till should show right now: orders from this
+// service (the last 24 hours, or scheduled for today), and not online orders the
+// venue hasn't accepted yet. Anything older stays payable from the Orders screen.
+export const counterOrderDue = ( o ) => {
+	if ( ! canTakePayment( o ) || ! ( o.items || [] ).length ) {
+		return false;
+	}
+	if ( 'open' !== o.status && Number( o.balance ) <= 0 ) {
+		return false; // Nothing to collect (a free item, or a full discount).
+	}
+	if ( 'new' === o.status && 'online' === o.source ) {
+		return false;
+	}
+	const d = new Date();
+	const p2 = ( n ) => ( n < 10 ? '0' : '' ) + n;
+	const today = d.getFullYear() + '-' + p2( d.getMonth() + 1 ) + '-' + p2( d.getDate() );
+	if ( o.whenDate ) {
+		return o.whenDate === today;
+	}
+	return Date.now() - new Date( o.placed || 0 ).getTime() < 24 * 60 * 60 * 1000;
+};
+// Staff-rung orders still being built reopen on the pad; the rest go straight to payment.
+const reopensOnPad = ( o ) => 'staff' === o.source && ! [ 'completed', 'delivered' ].includes( o.status ) && ( 'open' === o.status || ( o.items || [] ).some( ( li ) => li.fired ) );
+
 const minsSince = ( iso ) => {
 	if ( ! iso ) {
 		return null;
@@ -251,7 +278,7 @@ function ClearSheet( { table, money, onClean, onHistory, onClose } ) {
 	);
 }
 
-function FloorPicker( { floor, zones, zone, setZone, tabFor, seatedBooking, nextBooking, openTable, onDirty, turnMin, checkMins, money } ) {
+function FloorPicker( { floor, zones, zone, setZone, tabFor, tabsFor, seatedBooking, nextBooking, openTable, onDirty, turnMin, checkMins, money } ) {
 	const zoneTables = ( floor.tables || [] ).filter( ( t ) => ( t.areaId || 0 ) === ( zone || 0 ) );
 	const seated = zoneTables.filter( ( t ) => tabFor( t.id ) ).length;
 	const dirty = zoneTables.filter( ( t ) => t.cleaning && ! tabFor( t.id ) ).length;
@@ -272,7 +299,8 @@ function FloorPicker( { floor, zones, zone, setZone, tabFor, seatedBooking, next
 			if ( overdue ) {
 				return { bg: tokens.redSoft, border: tokens.red, fg: tokens.red, sub: `CHECK · ${ mins }m`, raised: true, pulse: true, title: `${ t.name } · nobody has checked this table in ${ minsSinceTouched( tab ) } min — tap to open, then "Checked ✓"` };
 			}
-			return { bg: tone.bg, border: tone.br, fg: tone.fg, sub: `${ stage } · ${ mins }m`, raised: true, title: `${ t.name } · ${ stage.toLowerCase() } · open ${ money( tab.total ) }` };
+			const bills = ( tabsFor && tabsFor( t.id ).length ) || 1;
+			return { bg: tone.bg, border: tone.br, fg: tone.fg, sub: bills > 1 ? `${ bills } bills · ${ mins }m` : `${ stage } · ${ mins }m`, raised: true, title: bills > 1 ? `${ t.name } has ${ bills } open bills` : `${ t.name } · ${ stage.toLowerCase() } · open ${ money( tab.total ) }` };
 		}
 		if ( needsBussing ) {
 			return { bg: tokens.skySoft, border: tokens.sky, fg: tokens.sky, sub: 'Clear ✓', dashed: true, title: `${ t.name } · needs clearing — tap to free it or check the last tab` };
@@ -360,6 +388,11 @@ export default function POSView() {
 	const [ floor, setFloor ] = useState( { tables: [], areas: [], combos: [] } );
 	const [ sections, setSections ] = useState( [] );
 	const [ orders, setOrders ] = useState( [] ); // open dine-in tabs
+	const [ counterOrders, setCounterOrders ] = useState( [] ); // takeaway/collection orders still to pay
+	const [ payOrder, setPayOrder ] = useState( null ); // counter order open on the payment sheet alone
+	const [ tabChooser, setTabChooser ] = useState( null ); // { table, tabs } when a table holds 2+ bills
+	const [ mergeAsk, setMergeAsk ] = useState( null ); // { table, tab } moving onto an occupied table
+	const [ moveMsg, setMoveMsg ] = useState( '' );
 	const [ cur, setCur ] = useState( { symbol: '£', position: 'before' } );
 	const [ active, setActive ] = useState( null ); // { tableId, tableName, order|null, takeaway? }
 	const [ padGuest, setPadGuest ] = useState( null ); // { booking, intel } — who's seated at the open table
@@ -403,6 +436,7 @@ export default function POSView() {
 			setFloor( f || { tables: [], areas: [] } );
 			setSections( ( m && m.sections ) || [] );
 			setOrders( ( o || [] ).filter( isOpenTab ) );
+			setCounterOrders( ( o || [] ).filter( counterOrderDue ) );
 			if ( s.currency ) {
 				setCur( { symbol: s.currency || '£', position: s.currencyPosition || 'before' } );
 			}
@@ -444,6 +478,7 @@ export default function POSView() {
 				}
 			}
 			setOrders( [ ...list, ...locals.filter( ( o ) => ! resolved[ o.id ] ) ] );
+			setCounterOrders( ( all || [] ).filter( counterOrderDue ) );
 			setActive( ( a ) => {
 				if ( ! a || ! a.order ) {
 					return a;
@@ -527,6 +562,7 @@ export default function POSView() {
 		return 'after' === cur.position ? `${ v }${ cur.symbol }` : `${ cur.symbol }${ v }`;
 	};
 	const tabFor = ( tableId ) => orders.find( ( o ) => o.tableId === tableId );
+	const tabsFor = ( tableId ) => orders.filter( ( o ) => o.tableId === tableId );
 
 	// Who's at this table? The diary knows: today's live booking on the open
 	// pad's table gives the till the guest's name, VIP flag and allergens —
@@ -582,7 +618,30 @@ export default function POSView() {
 		}
 	};
 
-	const openTable = ( t ) => { setActive( { tableId: t.id, tableName: t.name, order: tabFor( t.id ) || null } ); setCourse( '' ); };
+	const openTable = ( t ) => {
+		// Normally one bill per table. Old data or an offline race can leave two:
+		// every bill must stay reachable, so only then does staff get a choice.
+		const tabs = tabsFor( t.id );
+		if ( tabs.length > 1 ) {
+			setTabChooser( { table: t, tabs } );
+			return;
+		}
+		setActive( { tableId: t.id, tableName: t.name, order: tabs[ 0 ] || null } );
+		setCourse( '' );
+	};
+	const openTabFromChooser = ( tab ) => {
+		setActive( { tableId: tabChooser.table.id, tableName: tabChooser.table.name, order: tab } );
+		setCourse( '' );
+		setTabChooser( null );
+	};
+	const openCounterOrder = ( o ) => {
+		if ( reopensOnPad( o ) ) {
+			setActive( { tableId: 0, tableName: `Takeaway #${ o.number }`, order: o, takeaway: true } );
+			setCourse( '' );
+		} else {
+			setPayOrder( o );
+		}
+	};
 	// Clear a table's "needs bussing" flag once it's cleaned down and ready to seat.
 	const markReady = ( t ) => {
 		setFloor( ( f ) => ( { ...f, tables: ( f.tables || [] ).map( ( x ) => ( x.id === t.id ? { ...x, cleaning: '' } : x ) ) } ) );
@@ -599,6 +658,7 @@ export default function POSView() {
 			const all = await api.getOrders();
 			const list = ( all || [] ).filter( isOpenTab );
 			setOrders( list );
+			setCounterOrders( ( all || [] ).filter( counterOrderDue ) );
 			setActive( ( a ) => ( a && ! a.takeaway && ! a.order ? { ...a, order: list.find( ( o ) => o.tableId === a.tableId ) || null } : a ) );
 			// A reopened tab makes its "dirty table" sheet moot.
 			setClearSheet( ( c ) => ( c && list.some( ( o ) => o.tableId === c.id ) ? null : c ) );
@@ -618,6 +678,7 @@ export default function POSView() {
 		try {
 			const fresh = await api.updateOrder( active.order.id, { action: 'cancel_tab' } );
 			setOrders( ( os ) => os.filter( ( o ) => o.id !== fresh.id ) );
+			setCounterOrders( ( os ) => os.filter( ( o ) => o.id !== fresh.id ) );
 			loadDayBookings(); // the released booking must stop lighting the tile now
 			setActive( null );
 		} catch ( e ) {
@@ -628,6 +689,11 @@ export default function POSView() {
 		}
 	};
 
+	const syncCounterOrder = ( order ) => setCounterOrders( ( os ) => {
+		const without = os.filter( ( o ) => o.id !== order.id );
+		return counterOrderDue( order ) ? [ ...without, order ] : without;
+	} );
+
 	// Reflect an updated/created order into both the active pad and the tab list.
 	const syncOrder = ( order ) => {
 		setActive( ( a ) => ( a ? { ...a, order } : a ) );
@@ -635,6 +701,7 @@ export default function POSView() {
 			const without = os.filter( ( o ) => o.id !== order.id );
 			return isOpenTab( order ) ? [ ...without, order ] : without;
 		} );
+		syncCounterOrder( order );
 		// Settling THIS tab flags its table for clearing server-side — mirror
 		// that locally so the tile flips to "Clear ✓" the moment the bill is
 		// paid, not on the next heartbeat. (Settled only — a CANCELLED tab
@@ -671,6 +738,7 @@ export default function POSView() {
 				const tempId = offlineQueue.newTempId();
 				syncOrder( await api.createOrder( {
 					channel: active.takeaway ? 'takeaway' : 'dine_in',
+					held: !! active.takeaway, // Stays off the kitchen screen until staff send it.
 					tableId: active.tableId,
 					items: [ payload ],
 					clientRef: ref,
@@ -734,19 +802,57 @@ export default function POSView() {
 			return;
 		}
 		setBusy( true );
+		setMoveMsg( '' );
 		try {
 			const updated = await api.updateOrder( active.order.id, { action: 'transfer', tableId: t.id, ref: offlineQueue.newRef() } );
 			setActive( ( a ) => ( { ...a, tableId: t.id, tableName: t.name, order: updated } ) );
 			setOrders( ( os ) => os.map( ( o ) => ( o.id === updated.id ? updated : o ) ) );
+			loadDayBookings(); // The old table frees and the new one lights up now.
 			setMoveOpen( false );
 		} catch ( e ) {
 			if ( ! isQueued( e ) ) {
-				throw e;
+				setMoveMsg( e.message || 'Could not move the bill.' );
+				refreshTabs(); // Another tablet may have just taken that table.
+				return;
 			}
 			const moved = { ...active.order, tableId: t.id, table: t.name, unsynced: true };
 			setActive( ( a ) => ( { ...a, tableId: t.id, tableName: t.name, order: moved } ) );
 			setOrders( ( os ) => os.map( ( o ) => ( o.id === moved.id ? moved : o ) ) );
 			setMoveOpen( false );
+		} finally { setBusy( false ); }
+	};
+	// Choosing a table with its own open bill asks first. Bills only ever merge
+	// on an explicit yes, and never once money has been taken on the moving bill.
+	const chooseMoveTarget = ( t ) => {
+		setMoveMsg( '' );
+		const other = tabsFor( t.id ).find( ( o ) => ! active.order || o.id !== active.order.id );
+		if ( ! other ) {
+			transfer( t );
+			return;
+		}
+		if ( ! online ) {
+			setMoveMsg( `${ t.name } already has an open bill. Bills can only be combined when you are back online.` );
+		} else if ( ( active.order.tenders || [] ).length || Number( active.order.discount ) > 0 || active.order.pi || ! [ '', 'unpaid', 'on_collection' ].includes( active.order.payment || '' ) ) {
+			setMoveMsg( `${ t.name } already has an open bill, and this bill has a payment or discount on it. Settle this bill first, or choose a free table.` );
+		} else {
+			setMergeAsk( { table: t, tab: other } );
+		}
+	};
+	const mergeIntoTab = async () => {
+		const { table, tab } = mergeAsk;
+		setMergeAsk( null );
+		setBusy( true );
+		setMoveMsg( '' );
+		try {
+			const movedId = active.order.id;
+			const updated = await api.updateOrder( movedId, { action: 'transfer', tableId: table.id, mergeInto: tab.id, ref: offlineQueue.newRef() } );
+			setActive( ( a ) => ( { ...a, tableId: table.id, tableName: table.name, order: updated } ) );
+			setOrders( ( os ) => os.filter( ( o ) => o.id !== movedId ).map( ( o ) => ( o.id === updated.id ? updated : o ) ) );
+			loadDayBookings();
+			setMoveOpen( false );
+		} catch ( e ) {
+			setMoveMsg( e.message || 'Could not add this bill.' );
+			refreshTabs();
 		} finally { setBusy( false ); }
 	};
 
@@ -830,6 +936,53 @@ export default function POSView() {
 				/>
 				{ cashUp && <CashSheet money={ money } onClose={ () => setCashUp( false ) } /> }
 				{ tableQr && <TableQrSheet onClose={ () => setTableQr( false ) } /> }
+				{ /* Only there while takeaway or collection orders are waiting to be paid. */ }
+				{ counterOrders.length > 0 && (
+					<Box sx={ { mb: 2 } }>
+						<Typography sx={ { fontSize: 11, fontWeight: 650, letterSpacing: '0.08em', textTransform: 'uppercase', color: tokens.muted, mb: 1, px: 0.5 } }>Counter orders to pay</Typography>
+						<Box sx={ { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: 1 } }>
+							{ counterOrders.map( ( o ) => (
+								<Card key={ o.id } hover onClick={ () => openCounterOrder( o ) } sx={ { p: 1.25, cursor: 'pointer' } }>
+									<Stack direction="row" justifyContent="space-between" spacing={ 1 }>
+										<Typography sx={ { fontWeight: 700, fontSize: 13.5, color: tokens.ink } }>#{ o.number } · { o.name || 'Walk-in' }</Typography>
+										<Typography sx={ { fontWeight: 700, fontSize: 13.5, color: tokens.accentDark, fontVariantNumeric: 'tabular-nums' } }>{ money( o.balance ) }</Typography>
+									</Stack>
+									<Typography sx={ { fontSize: 12, color: tokens.muted } }>
+										{ 'open' === o.status ? 'Not sent to kitchen yet' : 'Take payment' }
+									</Typography>
+								</Card>
+							) ) }
+						</Box>
+					</Box>
+				) }
+				{ tabChooser && (
+					<Modal open onClose={ () => setTabChooser( null ) }>
+						<Box sx={ { p: 3, width: 'min(420px, 94vw)' } }>
+							<Typography variant="h6" sx={ { mb: 0.5 } }>{ tabChooser.table.name } has { tabChooser.tabs.length } open bills</Typography>
+							<Typography sx={ { fontSize: 13, color: tokens.muted, mb: 2 } }>Choose the bill to open.</Typography>
+							<Stack spacing={ 1 }>
+								{ tabChooser.tabs.map( ( o ) => (
+									<Button key={ o.id } variant="outlined" onClick={ () => openTabFromChooser( o ) } sx={ { justifyContent: 'space-between' } }>
+										<span>Order #{ o.number } · { ( o.items || [] ).length } item{ ( o.items || [] ).length === 1 ? '' : 's' }</span>
+										<span>{ money( o.balance ) }</span>
+									</Button>
+								) ) }
+							</Stack>
+						</Box>
+					</Modal>
+				) }
+				{ payOrder && (
+					<BillSheet
+						order={ payOrder }
+						money={ money }
+						tableName={ `Order #${ payOrder.number }` }
+						onUpdate={ ( o ) => { setPayOrder( o ); syncCounterOrder( o ); } }
+						onClose={ () => setPayOrder( null ) }
+						onSettled={ () => setPayOrder( null ) }
+						servicePct={ servicePct }
+						onServicePct={ ( pct ) => { setServicePct( pct ); api.saveOrderSettings( { service_pct: pct } ).catch( () => {} ); } }
+					/>
+				) }
 				{ ( floor.tables || [] ).length > 0 && (
 					<ToggleButtonGroup size="small" exclusive value={ posView } onChange={ ( e, v ) => v && setPosView( v ) } sx={ { mb: 2 } }>
 						<ToggleButton value="floor"><GridViewIcon sx={ { fontSize: 16, mr: 0.5 } } />Floor</ToggleButton>
@@ -847,6 +1000,7 @@ export default function POSView() {
 						zone={ zone }
 						setZone={ setZone }
 						tabFor={ tabFor }
+						tabsFor={ tabsFor }
 						seatedBooking={ seatedBooking }
 						nextBooking={ nextBooking }
 						openTable={ openTable }
@@ -883,7 +1037,7 @@ export default function POSView() {
 											</Stack>
 											{ tab ? (
 												<Typography sx={ { fontSize: 12.5, color: tokens.accentDark, fontWeight: 600 } }>
-													Open · { money( tab.total ) } · { ( tab.items || [] ).length } item{ ( tab.items || [] ).length === 1 ? '' : 's' }
+													{ tabsFor( t.id ).length > 1 ? `${ tabsFor( t.id ).length } open bills` : `Open · ${ money( tab.total ) } · ${ ( tab.items || [] ).length } item${ ( tab.items || [] ).length === 1 ? '' : 's' }` }
 												</Typography>
 											) : sb ? (
 												<Typography sx={ { fontSize: 12.5, color: tokens.green, fontWeight: 600 } }>
@@ -940,7 +1094,7 @@ export default function POSView() {
 							) }
 						</Stack>
 					<Typography sx={ { fontSize: 13, color: tokens.muted } }>
-						{ active.order ? `Open tab · ${ money( total ) }` : ( active.takeaway ? 'New counter order' : 'New tab — add the first item' ) }
+						{ active.order ? `${ active.takeaway ? 'Counter order' : 'Open tab' } · ${ money( total ) }` : ( active.takeaway ? 'New counter order' : 'New tab — add the first item' ) }
 						{ active.order && ! active.takeaway && (
 							<Box
 								component="button"
@@ -1004,8 +1158,8 @@ export default function POSView() {
 				) }
 					{ /* Escape hatch for an accidental open: nothing fired, nothing
 					     paid → the tab can be scrapped and the table freed. */ }
-					{ active.order && ! active.takeaway && isOpenTab( active.order ) && ! ( active.order.tenders || [] ).length && ( active.order.items || [] ).every( ( li ) => ! li.fired ) && (
-						<Button variant="outlined" color="error" onClick={ () => setCancelTabOpen( true ) }>Cancel tab</Button>
+					{ active.order && ( active.takeaway ? 'open' === active.order.status : isOpenTab( active.order ) ) && ! ( active.order.tenders || [] ).length && ( active.order.items || [] ).every( ( li ) => ! li.fired ) && (
+						<Button variant="outlined" color="error" onClick={ () => setCancelTabOpen( true ) }>{ active.takeaway ? 'Cancel order' : 'Cancel tab' }</Button>
 					) }
 			</Stack>
 
@@ -1216,9 +1370,9 @@ export default function POSView() {
 
 			<ConfirmDialog
 				open={ cancelTabOpen }
-				title="Cancel this tab?"
-				message={ `Nothing has been fired or paid — the tab is scrapped, ${ active.tableName } frees up, and any booking it seated is released.` }
-				confirmLabel="Cancel tab"
+				title={ active.takeaway ? 'Cancel this order?' : 'Cancel this tab?' }
+				message={ active.takeaway ? 'Nothing has been sent to the kitchen or paid, so this order is simply scrapped.' : `Nothing has been fired or paid — the tab is scrapped, ${ active.tableName } frees up, and any booking it seated is released.` }
+				confirmLabel={ active.takeaway ? 'Cancel order' : 'Cancel tab' }
 				onConfirm={ cancelTab }
 				onCancel={ () => setCancelTabOpen( false ) }
 			/>
@@ -1227,14 +1381,26 @@ export default function POSView() {
 				<Modal open onClose={ () => setMoveOpen( false ) }>
 					<Box sx={ { p: 3, maxHeight: '80vh', overflowY: 'auto' } }>
 						<Typography variant="h6" sx={ { mb: 2 } }>Move { active.tableName } to…</Typography>
+						{ moveMsg && (
+							<Typography sx={ { fontSize: 13, fontWeight: 600, color: tokens.amber, bgcolor: tokens.amberSoft, borderRadius: 2, px: 1.5, py: 1, mb: 2 } }>{ moveMsg }</Typography>
+						) }
 						<Box sx={ { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 1 } }>
 							{ ( floor.tables || [] ).filter( ( t ) => t.id !== active.tableId && 'maintenance' !== t.status ).map( ( t ) => (
-								<Button key={ t.id } variant="outlined" disabled={ busy } onClick={ () => transfer( t ) }>{ t.name }</Button>
+								<Button key={ t.id } variant="outlined" disabled={ busy } onClick={ () => chooseMoveTarget( t ) }>{ t.name }{ tabFor( t.id ) ? ' · open bill' : '' }</Button>
 							) ) }
 						</Box>
 					</Box>
 				</Modal>
 			) }
+
+			<ConfirmDialog
+				open={ !! mergeAsk }
+				title={ mergeAsk ? `${ mergeAsk.table.name } already has an open bill (${ money( mergeAsk.tab.total ) })` : '' }
+				message={ mergeAsk ? `Add this bill (${ money( active.order ? active.order.total : 0 ) }) to it? Everything goes on one bill for ${ mergeAsk.table.name }, and the kitchen is not affected. To pay separately afterwards, use split by item in Bill & pay.` : '' }
+				confirmLabel="Add to that bill"
+				onConfirm={ mergeIntoTab }
+				onCancel={ () => setMergeAsk( null ) }
+			/>
 
 			{ bill && active.order && (
 				<BillSheet
@@ -1509,7 +1675,7 @@ const round2 = ( n ) => Math.round( n * 100 ) / 100;
 
 // Settle a tab: service charge + tip, then take payment (cash w/ change, or
 // card/voucher/comp settling the balance). Auto-closes when fully paid.
-function BillSheet( { order, money, tableName, onUpdate, onClose, onSettled, servicePct = 12.5, onServicePct } ) {
+export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettled, servicePct = 12.5, onServicePct } ) {
 	const [ cash, setCash ] = useState( '' );
 	const [ tipInput, setTipInput ] = useState( order.tip && Number( order.tip ) ? String( order.tip ) : '' );
 	const [ shares, setShares ] = useState( 1 );
@@ -1529,7 +1695,12 @@ function BillSheet( { order, money, tableName, onUpdate, onClose, onSettled, ser
 	const online = useOnline();
 	const caps = ( typeof window !== 'undefined' && window.DINEKIT && window.DINEKIT.caps ) || {};
 
-	useEffect( () => { if ( 'completed' === order.status ) { onSettled(); } }, [ order.status ] );
+	// Settled = the money is in. A collection order the kitchen has finished is
+	// "completed" but may still be owed, and paying it must not need its status to change.
+	const isSettled = ( o ) => ( 'dine_in' === o.channel ? 'completed' === o.status : 'paid' === o.payment );
+	const readerPoll = useRef( null );
+	useEffect( () => () => window.clearInterval( readerPoll.current ), [] );
+	useEffect( () => { if ( isSettled( order ) ) { onSettled(); } }, [ order.status, order.payment ] );
 	useEffect( () => { api.getTerminal().then( setTerm ).catch( () => setTerm( { paired: false } ) ); }, [] );
 
 	const food = Number( order.total );
@@ -1585,7 +1756,7 @@ function BillSheet( { order, money, tableName, onUpdate, onClose, onSettled, ser
 				setReaderMsg( 'Cash recorded on this device — it will post to the books when you reconnect.' );
 			}
 			onUpdate( updated );
-			if ( 'completed' === updated.status ) {
+			if ( isSettled( updated ) ) {
 				// Settled in full → close the tab cleanly. We deliberately do NOT
 				// auto-open a print window: popping a new browser tab to print on
 				// every card/voucher/comp settle is jarring and reads as a crash.
@@ -1619,17 +1790,17 @@ function BillSheet( { order, money, tableName, onUpdate, onClose, onSettled, ser
 		try {
 			await api.terminalCharge( order.id, charge );
 			let tries = 0;
-			const iv = setInterval( async () => {
+			const iv = window.setInterval( async () => {
 				tries++;
 				try {
 					const os = await api.getOrders();
 					const o = ( os || [] ).find( ( x ) => x.id === order.id );
 					if ( o ) {
 						onUpdate( o );
-						if ( 'completed' === o.status || Number( o.balance ) <= 0 ) {
+						if ( isSettled( o ) || Number( o.balance ) <= 0 ) {
 							clearInterval( iv );
 							setReaderMsg( '' );
-							if ( 'completed' === o.status ) {
+							if ( isSettled( o ) ) {
 								onSettled();
 							}
 						}
@@ -1640,6 +1811,7 @@ function BillSheet( { order, money, tableName, onUpdate, onClose, onSettled, ser
 					setReaderMsg( '' );
 				}
 			}, 3000 );
+			readerPoll.current = iv;
 		} catch ( e ) {
 			setReaderMsg( ( e && e.message ) || 'Could not start the reader.' );
 		} finally { setBusy( false ); }
@@ -1762,12 +1934,13 @@ function BillSheet( { order, money, tableName, onUpdate, onClose, onSettled, ser
 							component="input"
 							type="number"
 							inputMode="decimal"
+							step="any"
 							aria-label="Service charge percent"
 							defaultValue={ servicePct }
 							key={ servicePct }
 							onBlur={ ( e ) => changeServicePct( e.target.value ) }
 							onKeyDown={ ( e ) => { if ( 'Enter' === e.key ) { changeServicePct( e.target.value ); } } }
-							sx={ { width: 44, py: 0.5, border: 'none', fontFamily: 'inherit', fontSize: 13.5, textAlign: 'right', outline: 'none', bgcolor: 'transparent' } }
+							sx={ { width: 64, py: 0.5, px: 0, border: 'none', fontFamily: 'inherit', fontSize: 13.5, textAlign: 'right', outline: 'none', bgcolor: 'transparent' } }
 						/>
 						<Typography sx={ { fontSize: 13, color: tokens.muted } }>% svc</Typography>
 					</Stack>

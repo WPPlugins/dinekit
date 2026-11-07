@@ -60,12 +60,12 @@ function schedule_sweep() {
 function sweep_stale_service() {
 	$today = current_time( 'Y-m-d' );
 
-	// Dine-in tabs from previous days still "open" on the floor.
+	// Tabs and counter orders from previous days still "open" on the floor.
 	$orders = get_posts(
 		array(
 			'post_type'      => 'dinekit_order',
 			'post_status'    => 'publish',
-			'posts_per_page' => 200, // phpcs:ignore WordPress.WP.PostsPerPage.posts_per_page_posts_per_page -- bounded nightly sweep.
+			'posts_per_page' => 500, // phpcs:ignore WordPress.WP.PostsPerPage.posts_per_page_posts_per_page -- bounded nightly sweep.
 			'no_found_rows'  => true,
 			'fields'         => 'ids',
 			'date_query'     => array(
@@ -75,17 +75,37 @@ function sweep_stale_service() {
 			),
 			'meta_query'     => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- daily cron, bounded set.
 				array(
-					'key'   => 'dinekit_order_channel',
-					'value' => 'dine_in',
+					'key'     => 'dinekit_order_channel',
+					'value'   => array( 'dine_in', 'takeaway' ),
+					'compare' => 'IN',
 				),
 			),
 		)
 	);
 	foreach ( $orders as $oid ) {
-		$status = (string) get_post_meta( $oid, 'dinekit_order_status', true );
+		$status   = (string) get_post_meta( $oid, 'dinekit_order_status', true );
+		$takeaway = 'takeaway' === (string) get_post_meta( $oid, 'dinekit_order_channel', true );
+		if ( $takeaway && 'open' === $status ) {
+			// A counter order rung up but never sent or paid: nothing happened. One
+			// with money on it stays open so its balance can still be collected, and
+			// one from just before midnight may have its customer still at the counter.
+			$tenders = json_decode( (string) get_post_meta( $oid, 'dinekit_order_tenders', true ), true );
+			$unpaid  = empty( $tenders ) && 'unpaid' === (string) get_post_meta( $oid, 'dinekit_order_payment', true );
+			if ( $unpaid && (int) get_post_time( 'U', true, $oid ) < time() - 12 * HOUR_IN_SECONDS ) {
+				update_post_meta( $oid, 'dinekit_order_status', 'cancelled' );
+				log_event( $oid, __( 'Auto-closed by the nightly sweep — never sent or paid', 'dinekit' ) );
+			}
+			continue;
+		}
+		if ( $takeaway && 'sent' !== $status && 'completed' !== $status ) {
+			continue; // Phone orders in their own kitchen flow are not the sweep's business.
+		}
 		if ( ! in_array( $status, array( 'completed', 'cancelled' ), true ) ) {
 			update_post_meta( $oid, 'dinekit_order_status', 'completed' );
 			log_event( $oid, __( 'Auto-closed by the nightly sweep — left open from a previous day', 'dinekit' ) );
+		}
+		if ( 'cancelled' !== $status ) {
+			namespace\finish_kitchen_lines( $oid ); // Yesterday's tickets leave the board.
 		}
 	}
 
@@ -895,8 +915,8 @@ function claim_acceptance( $id ) {
 }
 
 /**
- * Fire the public "round fired" action for integrations, once a dine-in round
- * has been saved to the order. The round's lines are the order lines whose
+ * Fire the public "round fired" action for integrations, once a round (dine-in
+ * or counter order) has been saved to the order. The round's lines are the order lines whose
  * `firedId` equals $round_id.
  *
  * @param int    $id       Order (tab) id.
@@ -906,7 +926,7 @@ function claim_acceptance( $id ) {
  */
 function fire_round( $id, $round_id, $context ) {
 	/**
-	 * Fires after a dine-in round has been sent to the kitchen and saved.
+	 * Fires after a round (dine-in or counter order) has been sent to the kitchen and saved.
 	 *
 	 * @param int    $id       Order (tab) id.
 	 * @param string $round_id The round id; its lines carry this as `firedId`.
@@ -1330,6 +1350,13 @@ function add_tender( $order_id, $type, $amount, $via = '', $ref = '' ) {
 	if ( $amount <= 0 ) {
 		return;
 	}
+	// A payment already under way when this bill was merged (a card reader, an open
+	// pay link) belongs to the bill that now holds its food.
+	$merged_into = (int) get_post_meta( $order_id, 'dinekit_order_merged_into', true );
+	if ( $merged_into ) {
+		namespace\add_tender( $merged_into, $type, $amount, $via, $ref );
+		return;
+	}
 	$tenders = json_decode( (string) get_post_meta( $order_id, 'dinekit_order_tenders', true ), true );
 	$tenders = is_array( $tenders ) ? $tenders : array();
 	// Idempotency: a cash tender queued offline carries a stable ref. If a tender
@@ -1364,8 +1391,24 @@ function add_tender( $order_id, $type, $amount, $via = '', $ref = '' ) {
 	}
 	if ( round( $paid - grand_total( $order_id ), 2 ) >= 0 ) {
 		update_post_meta( $order_id, 'dinekit_order_payment', 'paid' );
-		update_post_meta( $order_id, 'dinekit_order_status', 'completed' );
-		log_event( $order_id, __( 'Tab settled & closed', 'dinekit' ) );
+		$channel = (string) get_post_meta( $order_id, 'dinekit_order_channel', true );
+		$status  = (string) get_post_meta( $order_id, 'dinekit_order_status', true );
+		// A counter order paid before anyone pressed Send still has to be cooked:
+		// taking the money sends whatever is left, so paid food is never stranded.
+		if ( 'takeaway' === $channel && in_array( $status, array( 'open', 'sent' ), true ) ) {
+			namespace\fire_unfired( $order_id );
+		}
+		$items = json_decode( (string) get_post_meta( $order_id, 'dinekit_order_items', true ), true );
+		// Tabs and sent counter orders close here; the Kitchen Display follows each
+		// line's own stage, so the food stays on the board until the kitchen is done.
+		// Other orders (online, phone) are driven through the kitchen by their status,
+		// so payment must leave that status alone.
+		if ( 'dine_in' === $channel || namespace\has_fired_lines( $items ) ) {
+			update_post_meta( $order_id, 'dinekit_order_status', 'completed' );
+			log_event( $order_id, __( 'Tab settled & closed', 'dinekit' ) );
+		} else {
+			log_event( $order_id, __( 'Paid in full', 'dinekit' ) );
+		}
 		// Award loyalty points to any member on the tab.
 		$member = (int) get_post_meta( $order_id, 'dinekit_order_member', true );
 		if ( $member ) {
@@ -1374,6 +1417,409 @@ function add_tender( $order_id, $type, $amount, $via = '', $ref = '' ) {
 		}
 		flag_table_for_bussing( $order_id );
 		complete_linked_booking( $order_id );
+	}
+}
+
+/**
+ * Does this order have any line that has been sent to the kitchen?
+ *
+ * @param mixed $items Decoded order lines.
+ * @return bool
+ */
+function has_fired_lines( $items ) {
+	foreach ( (array) $items as $li ) {
+		if ( ! empty( $li['fired'] ) ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/**
+ * Send every line not yet sent to the kitchen, as one round.
+ *
+ * @param int    $id   Order id.
+ * @param string $note    Optional ticket note for this round.
+ * @param string $context 'staff' (POS / staff app) or 'qr' (guest at the table).
+ * @return int Number of lines sent.
+ */
+function fire_unfired( $id, $note = '', $context = 'staff' ) {
+	$items = json_decode( (string) get_post_meta( $id, 'dinekit_order_items', true ), true );
+	$items = is_array( $items ) ? $items : array();
+	$new   = 0;
+	$now   = current_time( 'c' );
+	// A unique id for THIS round — never the timestamp alone, which only has
+	// second precision, so two rounds fired in the same second would otherwise
+	// merge into one Kitchen Display ticket.
+	$round_id = uniqid( 'r', true );
+	foreach ( $items as &$li ) {
+		if ( empty( $li['fired'] ) ) {
+			$li['fired']   = true;
+			$li['firedAt'] = $now;
+			$li['firedId'] = $round_id; // Groups this round's lines on the KDS.
+			$li['kstage']  = 'new'; // A fresh round starts in the kitchen's "New" column.
+			if ( '' !== $note ) {
+				$li['fnote'] = $note;
+			}
+			++$new;
+		}
+	}
+	unset( $li );
+	if ( $new > 0 ) {
+		update_post_meta( $id, 'dinekit_order_items', wp_slash( wp_json_encode( $items ) ) );
+		// There's a new active round, so keep the order on the board. Each round's
+		// own kstage (not the order status) decides its column, so an earlier
+		// round stays where it is (e.g. still "Ready") when a new one fires.
+		update_post_meta( $id, 'dinekit_order_status', 'sent' );
+		/* translators: %d: number of items fired. */
+		log_event( $id, sprintf( _n( 'Fired %d item to the kitchen', 'Fired %d items to the kitchen', $new, 'dinekit' ), $new ) . ( '' !== $note ? ' — “' . $note . '”' : '' ) );
+		// A counter order's ticket goes to the email printer once, when first sent.
+		// It prints the whole order, so a later round must not repeat dishes.
+		if ( ( 'qr' === $context || 'takeaway' === (string) get_post_meta( $id, 'dinekit_order_channel', true ) ) && add_post_meta( $id, 'dinekit_order_ticket_sent', 1, true ) ) {
+			require_once DINEKIT_DIR . 'includes/ordering/emails.php';
+			Emails\printer_ticket( $id );
+		}
+		namespace\fire_round( $id, $round_id, $context );
+	}
+	return $new;
+}
+
+/**
+ * Mark every sent line as finished in the kitchen.
+ *
+ * @param int $id Order id.
+ * @return void
+ */
+function finish_kitchen_lines( $id ) {
+	$items = json_decode( (string) get_post_meta( $id, 'dinekit_order_items', true ), true );
+	if ( ! is_array( $items ) ) {
+		return;
+	}
+	$touched = false;
+	foreach ( $items as &$li ) {
+		if ( ! empty( $li['fired'] ) && ( isset( $li['kstage'] ) ? $li['kstage'] : 'new' ) !== 'done' ) {
+			$li['kstage'] = 'done';
+			if ( empty( $li['doneAt'] ) ) {
+				$li['doneAt'] = current_time( 'c' );
+			}
+			$touched = true;
+		}
+	}
+	unset( $li );
+	if ( $touched ) {
+		update_post_meta( $id, 'dinekit_order_items', wp_slash( wp_json_encode( $items ) ) );
+	}
+}
+
+/**
+ * Open dine-in tabs on a table.
+ *
+ * @param int $table_id Table id.
+ * @param int $except   Order id to leave out.
+ * @return int[] Order ids.
+ */
+function open_tabs_on_table( $table_id, $except = 0 ) {
+	$ids = get_posts(
+		array(
+			'post_type'      => 'dinekit_order',
+			'post_status'    => 'publish',
+			'posts_per_page' => 20,
+			'no_found_rows'  => true,
+			'fields'         => 'ids',
+			'meta_query'     => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- POS action, small set.
+				array(
+					'key'   => 'dinekit_order_channel',
+					'value' => 'dine_in',
+				),
+				array(
+					'key'   => 'dinekit_order_table_id',
+					'value' => (int) $table_id,
+				),
+			),
+		)
+	);
+	$out = array();
+	foreach ( $ids as $oid ) {
+		if ( (int) $oid === (int) $except || '1' === (string) get_post_meta( $oid, 'dinekit_order_archived', true ) ) {
+			continue;
+		}
+		if ( ! in_array( (string) get_post_meta( $oid, 'dinekit_order_status', true ), array( 'completed', 'cancelled' ), true ) ) {
+			$out[] = (int) $oid;
+		}
+	}
+	return $out;
+}
+
+/**
+ * Today's seated bookings on a table.
+ *
+ * @param int $table_id Table id.
+ * @return int[] Booking ids.
+ */
+function seated_bookings_on_table( $table_id ) {
+	return array_map(
+		'intval',
+		get_posts(
+			array(
+				'post_type'   => 'dinekit_booking',
+				'post_status' => 'publish',
+				'numberposts' => -1,
+				'fields'      => 'ids',
+				'meta_query'  => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- small per-day set, POS action.
+					array(
+						'key'   => 'dinekit_date',
+						'value' => current_time( 'Y-m-d' ),
+					),
+					array(
+						'key'   => 'dinekit_table_id',
+						'value' => (int) $table_id,
+					),
+					array(
+						'key'   => 'dinekit_status',
+						'value' => 'seated',
+					),
+				),
+			)
+		)
+	);
+}
+
+/**
+ * Move an open tab to a free table. The party's booking moves with it, so the
+ * old table is released on every screen. A table already holding another bill or
+ * a seated party is refused: merging bills is always an explicit choice.
+ *
+ * @param int $id       Order id.
+ * @param int $table_id Destination table id.
+ * @return true|\WP_Error
+ */
+function move_tab( $id, $table_id ) {
+	$table_id = (int) $table_id;
+	if ( 'dine_in' !== (string) get_post_meta( $id, 'dinekit_order_channel', true ) ) {
+		return new \WP_Error( 'dinekit_not_tab', __( 'Only dine-in tabs can move table.', 'dinekit' ), array( 'status' => 400 ) );
+	}
+	if ( 'dinekit_table' !== get_post_type( $table_id ) ) {
+		return new \WP_Error( 'dinekit_table_404', __( 'That table no longer exists.', 'dinekit' ), array( 'status' => 404 ) );
+	}
+	$old = (int) get_post_meta( $id, 'dinekit_order_table_id', true );
+	if ( $old === $table_id ) {
+		return true; // Already there (a replayed move).
+	}
+	if ( in_array( (string) get_post_meta( $id, 'dinekit_order_status', true ), array( 'completed', 'cancelled' ), true ) ) {
+		return new \WP_Error( 'dinekit_tab_closed', __( 'This bill is already closed, so it cannot move table.', 'dinekit' ), array( 'status' => 409 ) );
+	}
+	$bid = (int) get_post_meta( $id, 'dinekit_order_booking', true );
+	namespace\lock_table( $table_id );
+	if ( namespace\open_tabs_on_table( $table_id, $id ) ) {
+		namespace\unlock_table( $table_id );
+		return new \WP_Error(
+			'dinekit_table_occupied',
+			/* translators: %s: table name. */
+			sprintf( __( '%s already has an open bill. Choose another table, or add this bill to it.', 'dinekit' ), get_the_title( $table_id ) ),
+			array( 'status' => 409 )
+		);
+	}
+	if ( array_diff( namespace\seated_bookings_on_table( $table_id ), array( $bid ) ) ) {
+		namespace\unlock_table( $table_id );
+		return new \WP_Error(
+			'dinekit_table_seated',
+			/* translators: %s: table name. */
+			sprintf( __( 'A party is already seated at %s. Choose another table.', 'dinekit' ), get_the_title( $table_id ) ),
+			array( 'status' => 409 )
+		);
+	}
+	// A tab from before the diary link existed: adopt the one party seated here.
+	if ( ! $bid || 'dinekit_booking' !== get_post_type( $bid ) ) {
+		$seated = $old ? namespace\seated_bookings_on_table( $old ) : array();
+		$bid    = 1 === count( $seated ) ? (int) $seated[0] : 0;
+	}
+	update_post_meta( $id, 'dinekit_order_table_id', $table_id );
+	if ( $bid ) {
+		update_post_meta( $id, 'dinekit_order_booking', $bid );
+		update_post_meta( $bid, 'dinekit_table_id', $table_id );
+		update_post_meta( $bid, 'dinekit_combo_id', 0 ); // A joined-tables booking is now on this one table.
+	}
+	// No party to bring along (a QR tab has no booking): the bill alone moves. Linking
+	// here could mark someone else's reservation at the new table as arrived.
+	delete_post_meta( $table_id, 'dinekit_cleaning' );
+	namespace\unlock_table( $table_id );
+	/* translators: %s: table name. */
+	log_event( $id, sprintf( __( 'Moved to %s', 'dinekit' ), get_the_title( $table_id ) ) );
+	return true;
+}
+
+/**
+ * Add one open tab's bill to another tab, then close the first as merged. Lines
+ * keep their kitchen rounds and stages, so the Kitchen Display is undisturbed.
+ *
+ * @param int $id   Order id being merged away.
+ * @param int $into Order id that takes the lines.
+ * @return true|\WP_Error
+ */
+function merge_tab( $id, $into ) {
+	$id   = (int) $id;
+	$into = (int) $into;
+	// Both tables are locked, always in the same order, so two merges or a merge and
+	// a new QR order cannot act on the same bills at once.
+	$tables = array_values( array_unique( array( (int) get_post_meta( $id, 'dinekit_order_table_id', true ), (int) get_post_meta( $into, 'dinekit_order_table_id', true ) ) ) );
+	sort( $tables );
+	foreach ( $tables as $t ) {
+		namespace\lock_table( $t );
+	}
+	$result = namespace\merge_tab_locked( $id, $into );
+	foreach ( array_reverse( $tables ) as $t ) {
+		namespace\unlock_table( $t );
+	}
+	return $result;
+}
+
+/**
+ * The body of merge_tab(), run while both tables are locked.
+ *
+ * @param int $id   Order id being merged away.
+ * @param int $into Order id that takes the lines.
+ * @return true|\WP_Error
+ */
+function merge_tab_locked( $id, $into ) {
+	// Another request may have just changed either bill; read what is stored now.
+	wp_cache_delete( $id, 'post_meta' );
+	wp_cache_delete( $into, 'post_meta' );
+	$closed = array( 'completed', 'cancelled' );
+	if ( $id === $into || 'dinekit_order' !== get_post_type( $into )
+		|| 'dine_in' !== (string) get_post_meta( $id, 'dinekit_order_channel', true )
+		|| 'dine_in' !== (string) get_post_meta( $into, 'dinekit_order_channel', true )
+		|| in_array( (string) get_post_meta( $id, 'dinekit_order_status', true ), $closed, true )
+		|| in_array( (string) get_post_meta( $into, 'dinekit_order_status', true ), $closed, true ) ) {
+		return new \WP_Error( 'dinekit_merge_stale', __( 'One of those bills has changed. Refresh and try again.', 'dinekit' ), array( 'status' => 409 ) );
+	}
+	// Money can sit on a bill without a tender: a QR order paid upfront has a Stripe
+	// payment and no till record. Merging that would ask the next table to pay again.
+	$tenders = json_decode( (string) get_post_meta( $id, 'dinekit_order_tenders', true ), true );
+	$payment = (string) get_post_meta( $id, 'dinekit_order_payment', true );
+	if ( ( is_array( $tenders ) && count( $tenders ) > 0 )
+		|| (float) get_post_meta( $id, 'dinekit_order_discount', true ) > 0
+		|| '' !== (string) get_post_meta( $id, 'dinekit_order_pi', true )
+		|| in_array( $payment, array( 'paid', 'authorized', 'pending', 'part_refunded', 'refunded' ), true ) ) {
+		return new \WP_Error( 'dinekit_merge_paid', __( 'This bill already has a payment or discount, so it cannot be added to another bill. Settle it first.', 'dinekit' ), array( 'status' => 409 ) );
+	}
+	$lines = json_decode( (string) get_post_meta( $id, 'dinekit_order_items', true ), true );
+	$lines = is_array( $lines ) ? $lines : array();
+	// Compare-and-swap, like a QR round: a guest's order landing during the merge
+	// must not be overwritten.
+	$saved  = false;
+	$merged = array();
+	$total  = 0.0;
+	for ( $attempt = 0; $attempt < 10 && ! $saved; $attempt++ ) {
+		wp_cache_delete( $into, 'post_meta' );
+		$raw    = (string) get_post_meta( $into, 'dinekit_order_items', true );
+		$target = json_decode( $raw, true );
+		$merged = array_merge( is_array( $target ) ? $target : array(), $lines );
+		$total  = 0.0;
+		foreach ( $merged as $li ) {
+			$total += (float) $li['lineTotal'];
+		}
+		$next  = wp_slash( wp_json_encode( $merged ) );
+		$saved = '' === $raw
+			? (bool) add_post_meta( $into, 'dinekit_order_items', $next, true )
+			: (bool) update_post_meta( $into, 'dinekit_order_items', $next, $raw );
+		if ( ! $saved ) {
+			usleep( 50000 );
+		}
+	}
+	if ( ! $saved ) {
+		return new \WP_Error( 'dinekit_merge_busy', __( 'That bill is busy right now. Please try again in a moment.', 'dinekit' ), array( 'status' => 409 ) );
+	}
+	update_post_meta( $into, 'dinekit_order_total', number_format( $total, 2, '.', '' ) );
+	foreach ( array( 'service', 'tip' ) as $k ) {
+		$sum = (float) get_post_meta( $into, 'dinekit_order_' . $k, true ) + (float) get_post_meta( $id, 'dinekit_order_' . $k, true );
+		update_post_meta( $into, 'dinekit_order_' . $k, number_format( $sum, 2, '.', '' ) );
+	}
+	update_post_meta( $into, 'dinekit_order_covers', (int) get_post_meta( $into, 'dinekit_order_covers', true ) + (int) get_post_meta( $id, 'dinekit_order_covers', true ) );
+	$notes = array_filter( array( (string) get_post_meta( $into, 'dinekit_order_notes', true ), (string) get_post_meta( $id, 'dinekit_order_notes', true ) ) );
+	update_post_meta( $into, 'dinekit_order_notes', wp_slash( implode( ' — ', $notes ) ) );
+	if ( ! (int) get_post_meta( $into, 'dinekit_order_member', true ) && (int) get_post_meta( $id, 'dinekit_order_member', true ) ) {
+		update_post_meta( $into, 'dinekit_order_member', (int) get_post_meta( $id, 'dinekit_order_member', true ) );
+	}
+	foreach ( $merged as $li ) {
+		if ( ! empty( $li['fired'] ) && ( isset( $li['kstage'] ) ? $li['kstage'] : 'new' ) !== 'done' ) {
+			update_post_meta( $into, 'dinekit_order_status', 'sent' );
+			break;
+		}
+	}
+	$number_from = (int) get_post_meta( $id, 'dinekit_order_number', true );
+	$number_into = (int) get_post_meta( $into, 'dinekit_order_number', true );
+	update_post_meta( $id, 'dinekit_order_status', 'cancelled' );
+	update_post_meta( $id, 'dinekit_order_merged_into', $into );
+	delete_post_meta( $id, 'dinekit_order_pay_token' ); // A pay link for this bill must not still work.
+	/* translators: %d: order number. */
+	log_event( $id, sprintf( __( 'Merged into order #%d — its items and total moved there', 'dinekit' ), $number_into ) );
+	/* translators: %d: order number. */
+	log_event( $into, sprintf( __( 'Order #%d added to this bill', 'dinekit' ), $number_from ) );
+	// That party has joined this bill: their own sitting ends, freeing their table.
+	// A QR tab has no booking link, so this also finds the party seated at the table.
+	$same_table   = (int) get_post_meta( $id, 'dinekit_order_table_id', true ) === (int) get_post_meta( $into, 'dinekit_order_table_id', true );
+	$from_booking = (int) get_post_meta( $id, 'dinekit_order_booking', true );
+	if ( ! $same_table && ( ! $from_booking || (int) get_post_meta( $into, 'dinekit_order_booking', true ) !== $from_booking ) ) {
+		namespace\complete_linked_booking( $id );
+	}
+	require_once DINEKIT_DIR . 'includes/activity.php';
+	/* translators: 1: order number merged away, 2: order number that took it. */
+	\DineKit\Activity\log( 'order', sprintf( __( 'Merged order #%1$d into #%2$d', 'dinekit' ), $number_from, $number_into ) );
+	return true;
+}
+
+/**
+ * One-time repair for records written before payment and the kitchen were
+ * separated: settled orders must not flood back onto the Kitchen Display, and an
+ * open tab that was moved must be tied to a booking on its current table.
+ *
+ * @return void
+ */
+function repair_kitchen_and_moves() {
+	$ids = get_posts(
+		array(
+			'post_type'      => 'dinekit_order',
+			'post_status'    => 'publish',
+			'posts_per_page' => 1000, // phpcs:ignore WordPress.WP.PostsPerPage.posts_per_page_posts_per_page -- bounded one-time repair; the board only reads the newest 300.
+			'no_found_rows'  => true,
+			'fields'         => 'ids',
+			'orderby'        => 'date',
+			'order'          => 'DESC',
+		)
+	);
+	foreach ( $ids as $oid ) {
+		$status = (string) get_post_meta( $oid, 'dinekit_order_status', true );
+		if ( in_array( $status, array( 'completed', 'delivered' ), true ) ) {
+			namespace\finish_kitchen_lines( $oid );
+			continue;
+		}
+		$table = (int) get_post_meta( $oid, 'dinekit_order_table_id', true );
+		$bid   = (int) get_post_meta( $oid, 'dinekit_order_booking', true );
+		if ( 'cancelled' === $status || 'dine_in' !== (string) get_post_meta( $oid, 'dinekit_order_channel', true ) || ! $table || ! $bid || 'seated' !== (string) get_post_meta( $bid, 'dinekit_status', true ) ) {
+			continue;
+		}
+		$booked = (int) get_post_meta( $bid, 'dinekit_table_id', true );
+		if ( $booked === $table ) {
+			continue;
+		}
+		$here = array_values( array_diff( namespace\seated_bookings_on_table( $table ), array( $bid ) ) );
+		$old  = $booked ? namespace\open_tabs_on_table( $booked ) : array();
+		if ( $old ) {
+			// The old table has its own bill, so its booking stays; this tab joins
+			// the party on its own table, or books a walk-in there.
+			delete_post_meta( $oid, 'dinekit_order_booking' );
+			if ( $here ) {
+				update_post_meta( $oid, 'dinekit_order_booking', $here[0] );
+			} else {
+				namespace\link_booking_for_tab( $oid );
+			}
+		} elseif ( $here ) {
+			update_post_meta( $bid, 'dinekit_status', 'completed' );
+			update_post_meta( $oid, 'dinekit_order_booking', $here[0] );
+		} else {
+			update_post_meta( $bid, 'dinekit_table_id', $table );
+			update_post_meta( $bid, 'dinekit_combo_id', 0 );
+		}
 	}
 }
 
@@ -1553,7 +1999,15 @@ function complete_linked_booking( $order_id ) {
  * @return void
  */
 function reopen_tab( $order_id ) {
-	update_post_meta( $order_id, 'dinekit_order_status', 'served' );
+	// Food still cooking keeps the tab on the Kitchen Display.
+	$cooking = false;
+	foreach ( (array) json_decode( (string) get_post_meta( $order_id, 'dinekit_order_items', true ), true ) as $li ) {
+		if ( ! empty( $li['fired'] ) && ( isset( $li['kstage'] ) ? $li['kstage'] : 'new' ) !== 'done' ) {
+			$cooking = true;
+			break;
+		}
+	}
+	update_post_meta( $order_id, 'dinekit_order_status', $cooking ? 'sent' : 'served' );
 	$bid = (int) get_post_meta( $order_id, 'dinekit_order_booking', true );
 	if ( $bid && 'completed' === (string) get_post_meta( $bid, 'dinekit_status', true ) ) {
 		update_post_meta( $bid, 'dinekit_status', 'seated' );
