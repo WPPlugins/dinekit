@@ -52,6 +52,8 @@ import Card from './ui/Card';
 import { ListSkeleton } from './ui/Skeletons';
 import PageTour from './PageTour';
 import useHashTab from '../lib/useHashTab';
+import { __, _n, sprintf, tx } from '../lib/i18n';
+import { tenderLabel, tenderWord, stationLabel, sourceLabel, emailTypeLabel } from '../lib/orderLabels';
 
 // Prominent "how customers order online" panel — the link + QR to share, or a
 // one-click create if the ordering page doesn't exist yet. Makes the online
@@ -97,9 +99,9 @@ function ShareOrdering() {
 					<StorefrontIcon />
 				</Box>
 				<Box sx={ { flex: 1, minWidth: 220 } }>
-					<Typography sx={ { fontWeight: 700, fontSize: 14, color: tokens.ink } }>Your online ordering page</Typography>
+					<Typography sx={ { fontWeight: 700, fontSize: 14, color: tokens.ink } }>{ __( 'Your online ordering page' ) }</Typography>
 					<Typography sx={ { fontSize: 12.5, color: tokens.muted } }>
-						Share this link (or the QR) so customers can order takeaway &amp; delivery — orders land on the board below.
+						{ __( 'Share this link (or the QR) so customers can order takeaway & delivery — orders land on the board below.' ) }
 					</Typography>
 				</Box>
 				{ url ? (
@@ -108,12 +110,12 @@ function ShareOrdering() {
 							{ url }
 						</Box>
 						<Button size="small" variant="outlined" startIcon={ <ContentCopyIcon fontSize="small" /> } onClick={ copy }>
-							{ copied ? 'Copied' : 'Copy' }
+							{ copied ? __( 'Copied' ) : __( 'Copy' ) }
 						</Button>
 						<Button size="small" variant="outlined" component="a" href={ url } target="_blank" startIcon={ <LaunchIcon fontSize="small" /> }>
-							Preview
+							{ __( 'Preview' ) }
 						</Button>
-						<Tooltip title="Print a QR poster (QR Code screen)">
+						<Tooltip title={ __( 'Print a QR poster (QR Code screen)' ) }>
 							<IconButton size="small" onClick={ () => { window.location.hash = '#/qr'; } } sx={ { color: tokens.muted } }>
 								<QrCode2Icon />
 							</IconButton>
@@ -127,13 +129,13 @@ function ShareOrdering() {
 					</Stack>
 				) : (
 					<Button variant="contained" disabled={ creating } onClick={ create }>
-						{ creating ? 'Creating…' : 'Create ordering page' }
+						{ creating ? __( 'Creating…' ) : __( 'Create ordering page' ) }
 					</Button>
 				) }
 			</Stack>
 			{ url && ! orderingOn && (
 				<Typography sx={ { mt: 1, fontSize: 12.5, color: tokens.amber, fontWeight: 600 } }>
-					⚠ Online ordering is currently off — turn it on via the gear (Ordering settings) so customers can check out.
+					{ __( '⚠ Online ordering is currently off — turn it on via the gear (Ordering settings) so customers can check out.' ) }
 				</Typography>
 			) }
 		</Card>
@@ -141,28 +143,28 @@ function ShareOrdering() {
 }
 
 const O_STATUS = [
-	{ key: 'open', label: 'Open tab', fg: tokens.violet, bg: tokens.violetSoft },
-	{ key: 'sent', label: 'Sent to kitchen', fg: tokens.accentDark, bg: tokens.accentSoft },
-	{ key: 'new', label: 'New', fg: tokens.accentDark, bg: tokens.accentSoft },
-	{ key: 'preparing', label: 'Preparing', fg: tokens.amber, bg: tokens.amberSoft },
-	{ key: 'ready', label: 'Ready', fg: tokens.green, bg: tokens.greenSoft },
-	{ key: 'out_for_delivery', label: 'Out for delivery', fg: tokens.violet, bg: tokens.violetSoft },
-	{ key: 'delivered', label: 'Delivered', fg: tokens.muted, bg: tokens.soft },
-	{ key: 'completed', label: 'Completed', fg: tokens.muted, bg: tokens.soft },
-	{ key: 'cancelled', label: 'Cancelled', fg: tokens.red, bg: tokens.redSoft },
+	{ key: 'open', label: __( 'Open tab' ), fg: tokens.violet, bg: tokens.violetSoft },
+	{ key: 'sent', label: __( 'Sent to kitchen' ), fg: tokens.accentDark, bg: tokens.accentSoft },
+	{ key: 'new', label: __( 'New' ), fg: tokens.accentDark, bg: tokens.accentSoft },
+	{ key: 'preparing', label: __( 'Preparing' ), fg: tokens.amber, bg: tokens.amberSoft },
+	{ key: 'ready', label: __( 'Ready' ), fg: tokens.green, bg: tokens.greenSoft },
+	{ key: 'out_for_delivery', label: __( 'Out for delivery' ), fg: tokens.violet, bg: tokens.violetSoft },
+	{ key: 'delivered', label: __( 'Delivered' ), fg: tokens.muted, bg: tokens.soft },
+	{ key: 'completed', label: __( 'Completed' ), fg: tokens.muted, bg: tokens.soft },
+	{ key: 'cancelled', label: __( 'Cancelled' ), fg: tokens.red, bg: tokens.redSoft },
 ];
 const meta = ( k ) => O_STATUS.find( ( s ) => s.key === k ) || O_STATUS[ 0 ];
 
 // Payment status → label + tint for the card chip.
 const PAYMENT = {
-	paid: { label: 'Paid', fg: tokens.green, bg: tokens.greenSoft },
-	authorized: { label: 'Card held', fg: tokens.amber, bg: tokens.amberSoft },
-	pending: { label: 'Awaiting payment', fg: tokens.muted, bg: tokens.soft },
-	refunded: { label: 'Refunded', fg: tokens.red, bg: tokens.redSoft },
-	part_refunded: { label: 'Part-refunded', fg: tokens.amber, bg: tokens.amberSoft },
-	released: { label: 'Hold released', fg: tokens.muted, bg: tokens.soft },
-	on_collection: { label: 'Pay on collection', fg: tokens.muted2, bg: tokens.soft },
-	unpaid: { label: 'Unpaid', fg: tokens.muted2, bg: tokens.soft },
+	paid: { label: __( 'Paid' ), fg: tokens.green, bg: tokens.greenSoft },
+	authorized: { label: __( 'Card held' ), fg: tokens.amber, bg: tokens.amberSoft },
+	pending: { label: __( 'Awaiting payment' ), fg: tokens.muted, bg: tokens.soft },
+	refunded: { label: __( 'Refunded' ), fg: tokens.red, bg: tokens.redSoft },
+	part_refunded: { label: __( 'Part-refunded' ), fg: tokens.amber, bg: tokens.amberSoft },
+	released: { label: __( 'Hold released' ), fg: tokens.muted, bg: tokens.soft },
+	on_collection: { label: __( 'Pay on collection' ), fg: tokens.muted2, bg: tokens.soft },
+	unpaid: { label: __( 'Unpaid' ), fg: tokens.muted2, bg: tokens.soft },
 };
 
 // Group orders (already newest-first) under Today / Yesterday / date headings.
@@ -178,10 +180,10 @@ const fmtWhenDate = ( iso ) => new Date( iso + 'T12:00:00' ).toLocaleDateString(
 // the server's source/channel stamps (online checkout, table QR, till tab,
 // staff-entered phone/counter order).
 const CHANNELS = [
-	{ key: 'online', label: '🌐 Online', chip: 'Online', fg: '#4f46e5', bg: '#eef2ff' },
-	{ key: 'qr', label: '📱 QR table', chip: 'QR table', fg: '#0369a1', bg: '#e0f2fe' },
-	{ key: 'till', label: '🍽 Till tabs', chip: 'Till', fg: '#92400e', bg: '#fef3c7' },
-	{ key: 'phone', label: '📞 Phone / counter', chip: 'Phone', fg: '#065f46', bg: '#d1fae5' },
+	{ key: 'online', label: __( '🌐 Online' ), chip: __( 'Online' ), fg: '#4f46e5', bg: '#eef2ff' },
+	{ key: 'qr', label: __( '📱 QR table' ), chip: __( 'QR table' ), fg: '#0369a1', bg: '#e0f2fe' },
+	{ key: 'till', label: __( '🍽 Till tabs' ), chip: __( 'Till' ), fg: '#92400e', bg: '#fef3c7' },
+	{ key: 'phone', label: __( '📞 Phone / counter' ), chip: __( 'Phone' ), fg: '#065f46', bg: '#d1fae5' },
 ];
 const orderChannel = ( o ) => {
 	if ( o.source === 'online' ) {
@@ -199,7 +201,7 @@ const channelMeta = ( key ) => CHANNELS.find( ( c ) => c.key === key );
 
 const dayLabel = ( iso ) => {
 	if ( ! iso ) {
-		return 'Earlier';
+		return __( 'Earlier' );
 	}
 	const d = new Date( iso );
 	const now = new Date();
@@ -207,10 +209,10 @@ const dayLabel = ( iso ) => {
 	y.setDate( now.getDate() - 1 );
 	const same = ( a, b ) => a.toDateString() === b.toDateString();
 	if ( same( d, now ) ) {
-		return 'Today';
+		return __( 'Today' );
 	}
 	if ( same( d, y ) ) {
-		return 'Yesterday';
+		return __( 'Yesterday' );
 	}
 	return d.toLocaleDateString( undefined, { weekday: 'short', day: 'numeric', month: 'short' } );
 };
@@ -243,7 +245,7 @@ const groupByDay = ( list ) => {
 		return d.getFullYear() + '-' + p( d.getMonth() + 1 ) + '-' + p( d.getDate() );
 	} )();
 	const future = Object.keys( scheduled ).sort().map( ( iso ) => ( {
-		label: `📅 Scheduled — ${ iso === tmr ? 'tomorrow' : fmtWhenDate( iso ) }`,
+		label: iso === tmr ? __( '📅 Scheduled — tomorrow' ) : sprintf( __( '📅 Scheduled — %s' ), fmtWhenDate( iso ) ),
 		scheduled: true,
 		orders: scheduled[ iso ].sort( ( a, b ) => ( a.when || '' ) < ( b.when || '' ) ? -1 : 1 ),
 	} ) );
@@ -304,8 +306,8 @@ export default function OrdersView() {
 			fresh.slice( 0, 3 ).forEach( ( o ) => {
 				const cm = channelMeta( orderChannel( o ) );
 				toast.info(
-					`New ${ cm ? cm.chip.toLowerCase() : '' } order #${ o.number }`,
-					o.whenDate ? `Pre-order for ${ fmtWhenDate( o.whenDate ) } · ${ o.when }` : ( o.items || [] ).length + ' item' + ( ( o.items || [] ).length === 1 ? '' : 's' )
+					sprintf( __( 'New %1$s order #%2$s' ), cm ? cm.chip.toLowerCase() : '', o.number ),
+					o.whenDate ? sprintf( __( 'Pre-order for %1$s · %2$s' ), fmtWhenDate( o.whenDate ), o.when ) : sprintf( _n( '%d item', '%d items', ( o.items || [] ).length ), ( o.items || [] ).length )
 				);
 			} );
 		} ).catch( () => {} );
@@ -340,7 +342,7 @@ export default function OrdersView() {
 		patchLocal( id, { status } );
 		api.updateOrder( id, { status } ).catch( ( e ) => {
 			patchLocal( id, { status: ( was && was.status ) || 'new' } );
-			toast.error( e.message || 'Could not change that order.' );
+			toast.error( e.message || __( 'Could not change that order.' ) );
 		} );
 	};
 	const accept = ( id ) => {
@@ -351,7 +353,7 @@ export default function OrdersView() {
 			.catch( ( e ) => {
 				// Not accepted (e.g. the card payment failed): put it back as waiting.
 				patchLocal( id, { status: ( was && was.status ) || 'new' } );
-				toast.error( 'Order not accepted', e.message || 'Could not accept that order.' );
+				toast.error( __( 'Order not accepted' ), e.message || __( 'Could not accept that order.' ) );
 			} );
 	};
 	const reject = ( id ) => {
@@ -363,7 +365,7 @@ export default function OrdersView() {
 				// Put the order back. An optimistic "cancelled" the server refused
 				// otherwise reads as done until someone reloads and finds it live.
 				patchLocal( id, { status: ( was && was.status ) || 'new' } );
-				toast.error( e.message || 'Could not reject that order.' );
+				toast.error( e.message || __( 'Could not reject that order.' ) );
 			} );
 	};
 	const archive = ( id ) => {
@@ -490,15 +492,15 @@ export default function OrdersView() {
 		const line = ( li ) => {
 			let s = '<div class="dinekit-row"><span><strong>' + li.qty + '×</strong> ' + esc( li.title ) +
 				( li.priceLabel ? ' (' + esc( li.priceLabel ) + ')' : '' ) + '</span></div>';
-			const mods = li.chosen.map( ( c ) => c.label ).concat( ( li.removed || [] ).map( ( r ) => 'no ' + r ) );
+			const mods = li.chosen.map( ( c ) => c.label ).concat( ( li.removed || [] ).map( ( r ) => sprintf( __( 'no %s' ), r ) ) );
 			if ( mods.length ) {
 				s += '<div style="font-size:13px;color:#64748b;padding:2px 0 6px 16px">' + esc( mods.join( ', ' ) ) + '</div>';
 			}
 			return s;
 		};
-		let body = '<h1>Order #' + o.number + '</h1>';
+		let body = '<h1>' + esc( sprintf( __( 'Order #%s' ), o.number ) ) + '</h1>';
 		body += '<p class="dinekit-sub">' + esc( o.name ) + ( o.phone ? ' · ' + esc( o.phone ) : '' ) +
-			' · ' + ( o.whenDate ? esc( fmtWhenDate( o.whenDate ) ) + ' · ' + esc( o.when ) : ( o.when === 'asap' ? 'ASAP' : esc( o.when ) ) ) + '</p>';
+			' · ' + ( o.whenDate ? esc( fmtWhenDate( o.whenDate ) ) + ' · ' + esc( o.when ) : ( o.when === 'asap' ? esc( __( 'ASAP' ) ) : esc( o.when ) ) ) + '</p>';
 		const stations = station === 'all' ? [ 'kitchen', 'bar' ] : [ station ];
 		stations.forEach( ( st ) => {
 			const rows = wanted.filter( ( li ) => stationOf( li ) === st );
@@ -506,7 +508,7 @@ export default function OrdersView() {
 				return;
 			}
 			if ( station === 'all' && wanted.some( ( li ) => stationOf( li ) !== st ) ) {
-				body += '<h2 style="font-size:15px;text-transform:uppercase;letter-spacing:.06em;margin:14px 0 4px">' + ( st === 'bar' ? 'Bar' : 'Kitchen' ) + '</h2>';
+				body += '<h2 style="font-size:15px;text-transform:uppercase;letter-spacing:.06em;margin:14px 0 4px">' + esc( st === 'bar' ? __( 'Bar' ) : __( 'Kitchen' ) ) + '</h2>';
 			}
 			rows.forEach( ( li ) => { body += line( li ); } );
 		} );
@@ -517,7 +519,7 @@ export default function OrdersView() {
 		if ( o.notes ) {
 			body += '<p class="dinekit-flag">“' + esc( o.notes ) + '”</p>';
 		}
-		printDoc( 'Order #' + o.number + ( station === 'all' ? '' : ' · ' + station ), body );
+		printDoc( station === 'all' ? sprintf( __( 'Order #%s' ), o.number ) : sprintf( __( 'Order #%1$s · %2$s' ), o.number, stationLabel( station ) ), body );
 		markPrinted( o.id, station );
 	};
 
@@ -525,8 +527,8 @@ export default function OrdersView() {
 		return (
 			<Page>
 				<PageHeader
-					title="Orders"
-					subtitle="Commission-free takeaway orders from your own site — you keep 100%."
+					title={ __( 'Orders' ) }
+					subtitle={ __( 'Commission-free takeaway orders from your own site — you keep 100%.' ) }
 				/>
 				<ListSkeleton rows={ 5 } />
 			</Page>
@@ -536,17 +538,17 @@ export default function OrdersView() {
 	return (
 		<Page>
 			<PageHeader
-				title="Orders"
-				subtitle="Takeaway, collection & delivery — from your online page or taken by phone. You keep 100%, no commission."
+				title={ __( 'Orders' ) }
+				subtitle={ __( 'Takeaway, collection & delivery — from your online page or taken by phone. You keep 100%, no commission.' ) }
 				actions={
 					<>
 						<Chip
 							icon={ <ReceiptLongIcon sx={ { fontSize: 14 } } /> }
-							label={ `${ activeCount } active` }
+							label={ sprintf( __( '%d active' ), activeCount ) }
 							size="small"
 							sx={ { height: 22, fontSize: 12, bgcolor: activeCount ? tokens.accentSoft : tokens.soft, color: activeCount ? tokens.accentDark : tokens.muted, fontWeight: 600 } }
 						/>
-						<Tooltip title="Ordering settings & the public page">
+						<Tooltip title={ __( 'Ordering settings & the public page' ) }>
 							<IconButton
 								onClick={ () => setSettingsOpen( ( v ) => ! v ) }
 								sx={ { border: `1px solid ${ tokens.border }`, borderRadius: 2, color: settingsOpen ? tokens.accent : tokens.muted } }
@@ -555,7 +557,7 @@ export default function OrdersView() {
 							</IconButton>
 						</Tooltip>
 						<Button variant="contained" startIcon={ <AddIcon /> } onClick={ () => setAdding( ( v ) => ! v ) }>
-							New order
+							{ __( 'New order' ) }
 						</Button>
 					</>
 				}
@@ -563,11 +565,11 @@ export default function OrdersView() {
 
 			<PageTour
 				id="orders"
-				title="Commission-free takeaway orders"
+				title={ __( 'Commission-free takeaway orders' ) }
 				points={ [
-					'Orders from your site land here live; move them New → Preparing → Ready → Completed.',
-					'“New order” takes a phone/walk-in order; print a kitchen ticket from each card.',
-					'The gear opens ordering settings & the public order page. You keep 100% — no commission.',
+					__( 'Orders from your site land here live; move them New → Preparing → Ready → Completed.' ),
+					__( '“New order” takes a phone/walk-in order; print a kitchen ticket from each card.' ),
+					__( 'The gear opens ordering settings & the public order page. You keep 100% — no commission.' ),
 				] }
 			/>
 
@@ -588,16 +590,16 @@ export default function OrdersView() {
 			</Modal>
 
 			<ToggleButtonGroup size="small" exclusive value={ tab } onChange={ ( e, v ) => v && setTab( v ) } sx={ { mb: 1.25 } }>
-				<ToggleButton value="active">Active</ToggleButton>
-				<ToggleButton value="done">Completed</ToggleButton>
-				<ToggleButton value="all">All</ToggleButton>
-				<ToggleButton value="archived">Archived</ToggleButton>
+				<ToggleButton value="active">{ __( 'Active' ) }</ToggleButton>
+				<ToggleButton value="done">{ __( 'Completed' ) }</ToggleButton>
+				<ToggleButton value="all">{ __( 'All' ) }</ToggleButton>
+				<ToggleButton value="archived">{ __( 'Archived' ) }</ToggleButton>
 			</ToggleButtonGroup>
 
 			{ /* Day navigator for the history tabs — step, jump or open the floodgates. */ }
 			{ dayScoped && (
 				<Stack direction="row" spacing={ 0.75 } alignItems="center" flexWrap="wrap" useFlexGap sx={ { mb: 1.25 } }>
-					<IconButton size="small" onClick={ () => stepDay( -1 ) } disabled={ curDay === 'all' } sx={ { border: `1px solid ${ tokens.border }`, borderRadius: 2 } } title="Previous day">
+					<IconButton size="small" onClick={ () => stepDay( -1 ) } disabled={ curDay === 'all' } sx={ { border: `1px solid ${ tokens.border }`, borderRadius: 2 } } title={ __( 'Previous day' ) }>
 						<Typography component="span" sx={ { fontSize: 14, lineHeight: 1 } }>◀</Typography>
 					</IconButton>
 					<TextField
@@ -607,10 +609,10 @@ export default function OrdersView() {
 						onChange={ ( e ) => setDay( e.target.value || 'all' ) }
 						sx={ { width: 170 } }
 					/>
-					<IconButton size="small" onClick={ () => stepDay( 1 ) } disabled={ curDay === 'all' } sx={ { border: `1px solid ${ tokens.border }`, borderRadius: 2 } } title="Next day">
+					<IconButton size="small" onClick={ () => stepDay( 1 ) } disabled={ curDay === 'all' } sx={ { border: `1px solid ${ tokens.border }`, borderRadius: 2 } } title={ __( 'Next day' ) }>
 						<Typography component="span" sx={ { fontSize: 14, lineHeight: 1 } }>▶</Typography>
 					</IconButton>
-					{ [ [ 'Today', isoDayOffset( 0 ) ], [ 'Yesterday', isoDayOffset( -1 ) ], [ 'All days', 'all' ] ].map( ( [ lab, v ] ) => (
+					{ [ [ __( 'Today' ), isoDayOffset( 0 ) ], [ __( 'Yesterday' ), isoDayOffset( -1 ) ], [ __( 'All days' ), 'all' ] ].map( ( [ lab, v ] ) => (
 						<Chip
 							key={ lab }
 							label={ lab }
@@ -620,7 +622,9 @@ export default function OrdersView() {
 						/>
 					) ) }
 					<Typography sx={ { fontSize: 12.5, color: tokens.muted2 } }>
-						{ filtered.length } order{ filtered.length === 1 ? '' : 's' }{ curDay !== 'all' && curDay ? ` on ${ fmtWhenDate( curDay ) }` : ' in total' }
+						{ curDay !== 'all' && curDay
+							? sprintf( _n( '%1$d order on %2$s', '%1$d orders on %2$s', filtered.length ), filtered.length, fmtWhenDate( curDay ) )
+							: sprintf( _n( '%d order in total', '%d orders in total', filtered.length ), filtered.length ) }
 					</Typography>
 				</Stack>
 			) }
@@ -628,7 +632,7 @@ export default function OrdersView() {
 			{ /* Where from? One stream, but any channel is one tap away. */ }
 			<Stack direction="row" spacing={ 0.75 } alignItems="center" flexWrap="wrap" useFlexGap sx={ { mb: 2 } }>
 				<Chip
-					label={ `All channels · ${ channelCounts.all }` }
+					label={ sprintf( __( 'All channels · %d' ), channelCounts.all ) }
 					onClick={ () => pickChannel( 'all' ) }
 					size="small"
 					sx={ { fontWeight: 700, cursor: 'pointer', bgcolor: channel === 'all' ? tokens.ink : tokens.surface, color: channel === 'all' ? '#fff' : tokens.ink2, border: `1px solid ${ channel === 'all' ? tokens.ink : tokens.border2 }` } }
@@ -647,8 +651,8 @@ export default function OrdersView() {
 			{ filtered.length === 0 ? (
 				<EmptyState
 					icon={ <ReceiptLongIcon /> }
-					title={ tab === 'archived' ? 'Nothing archived' : 'No orders here' }
-					description={ tab === 'archived' ? 'Archived orders are kept here as a permanent record.' : 'Orders placed on your site land here in real time.' }
+					title={ tab === 'archived' ? __( 'Nothing archived' ) : __( 'No orders here' ) }
+					description={ tab === 'archived' ? __( 'Archived orders are kept here as a permanent record.' ) : __( 'Orders placed on your site land here in real time.' ) }
 				/>
 			) : (
 				<Stack spacing={ 3 }>
@@ -656,7 +660,7 @@ export default function OrdersView() {
 						<Box key={ g.label } sx={ g.scheduled ? { p: 1.5, borderRadius: '12px', border: `1px dashed ${ tokens.amber }`, bgcolor: tokens.amberSoft } : {} }>
 							<Typography
 								onClick={ g.scheduled ? () => setSchedOpen( ( s ) => ( { ...s, [ g.label ]: ! schedExpanded( g ) } ) ) : undefined }
-								title={ g.scheduled ? ( schedExpanded( g ) ? 'Click to collapse' : 'Click to expand' ) : undefined }
+								title={ g.scheduled ? ( schedExpanded( g ) ? __( 'Click to collapse' ) : __( 'Click to expand' ) ) : undefined }
 								sx={ { fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: g.scheduled ? tokens.amber : tokens.muted2, mb: g.scheduled && ! schedExpanded( g ) ? 0 : 1, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.5, ...( g.scheduled ? { cursor: 'pointer', userSelect: 'none', borderRadius: '8px', mx: -0.75, px: 0.75, py: 0.25, transition: 'background .12s ease', '&:hover': { bgcolor: 'rgba(217,119,6,0.12)' } } : {} ) } }
 							>
 								{ g.scheduled && (
@@ -669,12 +673,12 @@ export default function OrdersView() {
 								{ g.label } · { g.orders.length }
 								{ g.scheduled && (
 									<Box component="span" sx={ { textTransform: 'none', letterSpacing: 0, fontWeight: 600 } }>
-										— pre-orders, not for today’s kitchen
+										{ __( '— pre-orders, not for today’s kitchen' ) }
 									</Box>
 								) }
 								{ g.scheduled && (
 									<Box component="span" sx={ { textTransform: 'none', letterSpacing: 0, fontWeight: 700, ml: 'auto', border: `1px solid ${ tokens.amber }`, borderRadius: 999, px: 1, py: 0.1, fontSize: 11 } }>
-										{ schedExpanded( g ) ? 'Hide ▲' : `Show ${ g.orders.length } ▼` }
+										{ schedExpanded( g ) ? __( 'Hide ▲' ) : sprintf( __( 'Show %d ▼' ), g.orders.length ) }
 									</Box>
 								) }
 							</Typography>
@@ -692,26 +696,26 @@ export default function OrdersView() {
 											<Stack direction="row" alignItems="center" spacing={ 1.5 } flexWrap="wrap" useFlexGap sx={ { mb: 1, rowGap: 1 } }>
 												<Typography sx={ { fontWeight: 650, fontSize: 15, fontVariantNumeric: 'tabular-nums' } }>#{ o.number }</Typography>
 												<Typography sx={ { fontSize: 13, color: tokens.muted } } noWrap>
-													{ o.name }{ o.phone ? ` · ${ o.phone }` : '' } · { o.whenDate ? `${ fmtWhenDate( o.whenDate ) } · ${ o.when }` : ( o.when === 'asap' ? 'ASAP' : o.when ) }
+													{ o.name }{ o.phone ? ` · ${ o.phone }` : '' } · { o.whenDate ? `${ fmtWhenDate( o.whenDate ) } · ${ o.when }` : ( o.when === 'asap' ? __( 'ASAP' ) : o.when ) }
 												</Typography>
 												{ ( () => {
 													const cm = channelMeta( orderChannel( o ) );
 													return cm ? <Chip label={ o.table ? `${ cm.chip } · ${ o.table }` : cm.chip } size="small" sx={ { height: 20, fontSize: 11, fontWeight: 700, color: cm.fg, bgcolor: cm.bg } } /> : null;
 												} )() }
 												{ !! o.whenDate && (
-													<Chip label={ o.whenDate > todayIso() ? 'Scheduled' : 'Pre-ordered' } size="small" sx={ { height: 20, fontSize: 11, fontWeight: 700, color: tokens.amber, bgcolor: tokens.amberSoft } } />
+													<Chip label={ o.whenDate > todayIso() ? __( 'Scheduled' ) : __( 'Pre-ordered' ) } size="small" sx={ { height: 20, fontSize: 11, fontWeight: 700, color: tokens.amber, bgcolor: tokens.amberSoft } } />
 												) }
 												{ pay && (
 													<Chip label={ pay.label } size="small" sx={ { height: 20, fontSize: 11, fontWeight: 600, color: pay.fg, bgcolor: pay.bg } } />
 												) }
 												{ o.printed && (
-													<Chip label="Printed" size="small" sx={ { height: 20, fontSize: 11, fontWeight: 600, color: tokens.muted, bgcolor: tokens.soft } } />
+													<Chip label={ __( 'Printed' ) } size="small" sx={ { height: 20, fontSize: 11, fontWeight: 600, color: tokens.muted, bgcolor: tokens.soft } } />
 												) }
 												{ o.fulfilment === 'delivery' && o.channel !== 'dine_in' && (
-													<Chip label="Delivery" size="small" sx={ { height: 20, fontSize: 11, fontWeight: 700, color: tokens.violet, bgcolor: tokens.violetSoft } } />
+													<Chip label={ __( 'Delivery' ) } size="small" sx={ { height: 20, fontSize: 11, fontWeight: 700, color: tokens.violet, bgcolor: tokens.violetSoft } } />
 												) }
 												{ o.channel === 'dine_in' && (
-													<Chip label={ o.table ? `Dine-in · ${ o.table }` : 'Dine-in' } size="small" sx={ { height: 20, fontSize: 11, fontWeight: 700, color: tokens.accentDark, bgcolor: tokens.accentSoft } } />
+													<Chip label={ o.table ? sprintf( __( 'Dine-in · %s' ), o.table ) : __( 'Dine-in' ) } size="small" sx={ { height: 20, fontSize: 11, fontWeight: 700, color: tokens.accentDark, bgcolor: tokens.accentSoft } } />
 												) }
 												<Box sx={ { flex: 1 } } />
 												<Typography sx={ { fontWeight: 650, fontVariantNumeric: 'tabular-nums', textAlign: 'right' } }>{ money( o.total ) }</Typography>
@@ -739,18 +743,18 @@ export default function OrdersView() {
 														) ) }
 													</Select>
 												) }
-												<Tooltip title="Details">
+												<Tooltip title={ __( 'Details' ) }>
 													<IconButton size="small" onClick={ () => setDetail( o ) } sx={ { color: tokens.muted } }><InfoOutlinedIcon fontSize="small" /></IconButton>
 												</Tooltip>
-												<Tooltip title="Print ticket">
+												<Tooltip title={ __( 'Print ticket' ) }>
 													<IconButton size="small" onClick={ () => printTicket( o ) } sx={ { color: tokens.muted } }><PrintIcon fontSize="small" /></IconButton>
 												</Tooltip>
 												{ tab === 'archived' ? (
-													<Tooltip title="Restore from archive">
+													<Tooltip title={ __( 'Restore from archive' ) }>
 														<IconButton size="small" onClick={ () => restore( o.id ) } sx={ { color: tokens.muted } }><UnarchiveIcon fontSize="small" /></IconButton>
 													</Tooltip>
 												) : (
-													<Tooltip title="Archive (kept on record)">
+													<Tooltip title={ __( 'Archive (kept on record)' ) }>
 														<IconButton size="small" onClick={ () => archive( o.id ) } sx={ { color: tokens.muted2 } }><ArchiveIcon fontSize="small" /></IconButton>
 													</Tooltip>
 												) }
@@ -758,22 +762,22 @@ export default function OrdersView() {
 
 											{ isNew && tab !== 'archived' && (
 												<Stack direction="row" spacing={ 1 } sx={ { mb: 1.25 } }>
-													<Button size="small" variant="contained" onClick={ () => accept( o.id ) } sx={ { py: 0.4 } }>Accept</Button>
+													<Button size="small" variant="contained" onClick={ () => accept( o.id ) } sx={ { py: 0.4 } }>{ __( 'Accept' ) }</Button>
 													{ canVoid && ! ( o.tenders || [] ).length && (
-														<Button size="small" variant="outlined" color="error" onClick={ () => reject( o.id ) } sx={ { py: 0.4 } }>Reject</Button>
+														<Button size="small" variant="outlined" color="error" onClick={ () => reject( o.id ) } sx={ { py: 0.4 } }>{ __( 'Reject' ) }</Button>
 													) }
 												</Stack>
 											) }
 
 											{ ! isNew && tab !== 'archived' && counterOrderDue( o ) && (
-												<Button size="small" variant="outlined" onClick={ () => openPayment( o ) } sx={ { py: 0.4, mb: 1.25 } }>Take payment</Button>
+												<Button size="small" variant="outlined" onClick={ () => openPayment( o ) } sx={ { py: 0.4, mb: 1.25 } }>{ __( 'Take payment' ) }</Button>
 											) }
 
 											<Typography sx={ { fontSize: 12.5, color: tokens.muted, lineHeight: 1.6 } }>
 												{ o.items.map( ( li ) => {
 													const extra = [ li.priceLabel ]
 														.concat( li.chosen.map( ( c ) => c.label ) )
-														.concat( ( li.removed || [] ).map( ( r ) => `no ${ r }` ) )
+														.concat( ( li.removed || [] ).map( ( r ) => sprintf( __( 'no %s' ), r ) ) )
 														.filter( Boolean );
 													return `${ li.qty }× ${ li.title }${ extra.length ? ` (${ extra.join( ', ' ) })` : '' }`;
 												} ).join( '  ·  ' ) }
@@ -796,7 +800,7 @@ export default function OrdersView() {
 					setDetail( fresh );
 					setOrders( ( os ) => os.map( ( o ) => ( o.id === fresh.id ? fresh : o ) ) );
 				} catch ( e ) {
-					toast.error( e.message || 'Could not amend the payment.' );
+					toast.error( e.message || __( 'Could not amend the payment.' ) );
 				}
 			} } /> }
 			</Drawer>
@@ -804,7 +808,7 @@ export default function OrdersView() {
 				<BillSheet
 					order={ payFor }
 					money={ money }
-					tableName={ `Order #${ payFor.number }` }
+					tableName={ sprintf( __( 'Order #%s' ), payFor.number ) }
 					onUpdate={ paymentUpdated }
 					onClose={ () => setPayFor( null ) }
 					onSettled={ () => setPayFor( null ) }
@@ -877,7 +881,7 @@ function NewOrder( { money, onCreated, onCancel } ) {
 
 	const create = async () => {
 		if ( ! lines.length ) {
-			setError( 'Add at least one item.' );
+			setError( __( 'Add at least one item.' ) );
 			return;
 		}
 		setSaving( true );
@@ -893,7 +897,7 @@ function NewOrder( { money, onCreated, onCancel } ) {
 			} );
 			onCreated( order );
 		} catch ( e ) {
-			setError( e.message || 'Could not create the order.' );
+			setError( e.message || __( 'Could not create the order.' ) );
 		} finally {
 			setSaving( false );
 		}
@@ -901,21 +905,21 @@ function NewOrder( { money, onCreated, onCancel } ) {
 
 	return (
 		<Box sx={ { p: { xs: 2, md: 3 }, maxHeight: '90vh', overflowY: 'auto' } }>
-			<Typography variant="subtitle2" sx={ { color: tokens.ink, mb: 1.5, fontSize: 16, fontWeight: 700 } }>New order (phone / walk-in)</Typography>
+			<Typography variant="subtitle2" sx={ { color: tokens.ink, mb: 1.5, fontSize: 16, fontWeight: 700 } }>{ __( 'New order (phone / walk-in)' ) }</Typography>
 			<Stack direction={ { xs: 'column', md: 'row' } } spacing={ 2.5 } alignItems="flex-start">
 				{ /* Left: the tap-to-add menu, straight from the till. */ }
 				<Box sx={ { flex: 1, minWidth: 0, width: '100%' } }>
 					{ sections === null ? (
 						<Stack direction="row" spacing={ 1 } alignItems="center" sx={ { color: tokens.muted, py: 3 } }>
 							<CircularProgress size={ 16 } />
-							<Typography sx={ { fontSize: 13 } }>Loading the menu…</Typography>
+							<Typography sx={ { fontSize: 13 } }>{ __( 'Loading the menu…' ) }</Typography>
 						</Stack>
 					) : tiles.length === 0 ? (
-						<Typography sx={ { fontSize: 13, color: tokens.muted, py: 3 } }>No priced dishes yet — add prices in the Menu Builder first.</Typography>
+						<Typography sx={ { fontSize: 13, color: tokens.muted, py: 3 } }>{ __( 'No priced dishes yet — add prices in the Menu Builder first.' ) }</Typography>
 					) : (
 						<>
 							<Stack direction="row" spacing={ 0.75 } flexWrap="wrap" useFlexGap sx={ { mb: 1.25 } }>
-								<Chip label="All" size="small" onClick={ () => setSec( 0 ) } sx={ { fontWeight: 700, cursor: 'pointer', bgcolor: sec === 0 ? tokens.accentSoft : tokens.surface, color: sec === 0 ? tokens.accentDark : tokens.muted, border: `1px solid ${ sec === 0 ? tokens.accentDark : tokens.border2 }` } } />
+								<Chip label={ __( 'All' ) } size="small" onClick={ () => setSec( 0 ) } sx={ { fontWeight: 700, cursor: 'pointer', bgcolor: sec === 0 ? tokens.accentSoft : tokens.surface, color: sec === 0 ? tokens.accentDark : tokens.muted, border: `1px solid ${ sec === 0 ? tokens.accentDark : tokens.border2 }` } } />
 								{ ( sections || [] ).filter( ( s ) => ( s.items || [] ).length ).map( ( s ) => (
 									<Chip key={ s.id } label={ s.name } size="small" onClick={ () => setSec( s.id ) } sx={ { fontWeight: 700, cursor: 'pointer', bgcolor: sec === s.id ? tokens.accentSoft : tokens.surface, color: sec === s.id ? tokens.accentDark : tokens.muted, border: `1px solid ${ sec === s.id ? tokens.accentDark : tokens.border2 }` } } />
 								) ) }
@@ -939,7 +943,7 @@ function NewOrder( { money, onCreated, onCancel } ) {
 											{ t.title }{ t.label ? <Box component="span" sx={ { color: tokens.muted, fontWeight: 600 } }> · { t.label }</Box> : null }
 										</Typography>
 										<Typography sx={ { fontSize: 12.5, fontWeight: 700, color: t.off ? tokens.muted2 : tokens.accentDark, mt: 0.25 } }>
-											{ t.off ? '86’d' : money( t.unit ) }
+											{ t.off ? __( '86’d' ) : money( t.unit ) }
 										</Typography>
 									</Box>
 								) ) }
@@ -951,10 +955,10 @@ function NewOrder( { money, onCreated, onCancel } ) {
 				{ /* Right: the order so far + customer details. */ }
 				<Box sx={ { width: { xs: '100%', md: 340 }, flexShrink: 0 } }>
 					<Typography sx={ { fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: tokens.muted2, mb: 0.75 } }>
-						The order
+						{ __( 'The order' ) }
 					</Typography>
 					{ lines.length === 0 ? (
-						<Typography sx={ { fontSize: 13, color: tokens.muted, mb: 1.5 } }>Tap dishes to add them.</Typography>
+						<Typography sx={ { fontSize: 13, color: tokens.muted, mb: 1.5 } }>{ __( 'Tap dishes to add them.' ) }</Typography>
 					) : (
 						<Stack spacing={ 0.75 } sx={ { mb: 1.5 } }>
 							{ lines.map( ( l ) => (
@@ -970,17 +974,17 @@ function NewOrder( { money, onCreated, onCancel } ) {
 						</Stack>
 					) }
 					<Stack spacing={ 1.25 }>
-						<TextField size="small" label="Customer name" value={ name } onChange={ ( e ) => setName( e.target.value ) } fullWidth />
-						<TextField size="small" label="Phone" value={ phone } onChange={ ( e ) => setPhone( e.target.value ) } fullWidth />
-						<TextField size="small" fullWidth label="Notes (allergies, requests…)" value={ notes } onChange={ ( e ) => setNotes( e.target.value ) } />
+						<TextField size="small" label={ __( 'Customer name' ) } value={ name } onChange={ ( e ) => setName( e.target.value ) } fullWidth />
+						<TextField size="small" label={ __( 'Phone' ) } value={ phone } onChange={ ( e ) => setPhone( e.target.value ) } fullWidth />
+						<TextField size="small" fullWidth label={ __( 'Notes (allergies, requests…)' ) } value={ notes } onChange={ ( e ) => setNotes( e.target.value ) } />
 					</Stack>
 					{ error && <Typography sx={ { color: tokens.red, fontSize: 13, mt: 1 } }>{ error }</Typography> }
 					<Stack direction="row" alignItems="center" spacing={ 1.5 } sx={ { mt: 1.5 } }>
 						<Typography sx={ { fontWeight: 800, fontSize: 17 } }>{ money( total ) }</Typography>
 						<Box sx={ { flex: 1 } } />
-						<Button onClick={ onCancel } sx={ { color: tokens.muted } }>Cancel</Button>
+						<Button onClick={ onCancel } sx={ { color: tokens.muted } }>{ __( 'Cancel' ) }</Button>
 						<Button variant="contained" onClick={ create } disabled={ saving || lines.length === 0 }>
-							{ saving ? 'Creating…' : 'Create order' }
+							{ saving ? __( 'Creating…' ) : __( 'Create order' ) }
 						</Button>
 					</Stack>
 				</Box>
@@ -1001,7 +1005,8 @@ function SGroup( { title, children } ) {
 }
 function SRow( { title, desc, children, last } ) {
 	return (
-		<Stack direction={ { xs: 'column', sm: 'row' } } alignItems={ { xs: 'flex-start', sm: 'center' } } spacing={ 1.5 } sx={ { py: 1.4, borderBottom: last ? 'none' : `1px solid ${ tokens.soft }` } }>
+		<Stack direction={ { xs: 'column', sm: 'row' } } alignItems={ { xs: 'flex-start', sm: 'center' } } spacing={ 1.5 } sx={ { py: 1.4, borderBottom: last ? 'none' : `1px solid ${ tokens.soft }` } } // wording-ignore
+		>
 			<Box sx={ { flex: 1, minWidth: 0, pr: 1 } }>
 				<Typography sx={ { fontSize: 13.5, fontWeight: 650, color: tokens.ink } }>{ title }</Typography>
 				<Typography sx={ { fontSize: 12.5, color: tokens.muted, mt: 0.2, lineHeight: 1.5 } }>{ desc }</Typography>
@@ -1042,79 +1047,90 @@ function OrderSettings() {
 	return (
 		<Box sx={ { bgcolor: tokens.surface, border: `1px solid ${ tokens.border }`, borderRadius: 3, p: 2.5, mb: 2 } }>
 			<Stack direction="row" alignItems="center" justifyContent="space-between" sx={ { mb: 2 } }>
-				<Typography variant="subtitle2" sx={ { color: tokens.ink } }>Ordering settings</Typography>
+				<Typography variant="subtitle2" sx={ { color: tokens.ink } }>{ __( 'Ordering settings' ) }</Typography>
 				{ /* Save feedback lives in the topbar pill only (no duplicates). */ }
 			</Stack>
 
-			<SGroup title="Taking orders">
-				<SRow title="Accept online orders" desc="The master switch for your ordering page. Off = the menu still shows online, but checkout is closed.">
+			<SGroup title={ __( 'Taking orders' ) }>
+				<SRow title={ __( 'Accept online orders' ) } desc={ __( 'The master switch for your ordering page. Off = the menu still shows online, but checkout is closed.' ) }>
 					<Switch checked={ cfg.enabled } onChange={ ( e ) => patch( { enabled: e.target.checked } ) } />
 				</SRow>
-				<SRow title="Auto-accept orders" desc="On: new orders go straight to the kitchen. Off (recommended with card payments): every order waits for your Accept — a held card is only charged when you accept.">
+				<SRow title={ __( 'Auto-accept orders' ) } desc={ __( 'On: new orders go straight to the kitchen. Off (recommended with card payments): every order waits for your Accept — a held card is only charged when you accept.' ) }>
 					<Switch checked={ !! cfg.auto_accept } onChange={ ( e ) => patch( { auto_accept: e.target.checked } ) } />
 				</SRow>
-				<SRow title="Table QR: pay upfront" desc="Off: an order from a table's QR code joins that table's tab, paid at the end like normal dining. On: guests pay by card as they order, each time." last>
+				<SRow title={ __( 'When you\'re closed' ) } desc={ __( 'Outside your opening hours, diners can still browse the menu. Choose whether they can also order for later today. Those orders always wait for your Accept.' ) }>
+					<Select size="small" value={ 'later' === cfg.closed_orders ? 'later' : 'none' } onChange={ ( e ) => patch( { closed_orders: e.target.value } ) } sx={ { width: 240, fontSize: 13 } }>
+						<MenuItem value="none" sx={ { fontSize: 13 } }>{ __( 'No orders until we open' ) }</MenuItem>
+						<MenuItem value="later" sx={ { fontSize: 13 } }>{ __( 'Take orders for later today' ) }</MenuItem>
+					</Select>
+				</SRow>
+				<SRow title={ __( 'Table QR: pay upfront' ) } desc={ __( 'Off: an order from a table\'s QR code joins that table\'s tab, paid at the end like normal dining. On: guests pay by card as they order, each time.' ) } last>
 					<Switch checked={ !! cfg.table_qr_pay } onChange={ ( e ) => patch( { table_qr_pay: e.target.checked } ) } />
 				</SRow>
 			</SGroup>
 
-			<SGroup title="Timing & capacity">
-				<SRow title="Prep time (minutes)" desc="How long the kitchen needs. An “ASAP” order is promised in about this long, and it's the earliest collection time diners are offered.">
+			<SGroup title={ __( 'Timing & capacity' ) }>
+				<SRow title={ __( 'Prep time (minutes)' ) } desc={ __( 'How long the kitchen needs. An “ASAP” order is promised in about this long, and it\'s the earliest collection time diners are offered.' ) }>
 					<TextField type="number" size="small" value={ cfg.prep_mins } onChange={ ( e ) => patch( { prep_mins: Math.max( 0, parseInt( e.target.value, 10 ) || 0 ) } ) } sx={ { width: 110 } } />
 				</SRow>
-				<SRow title="Slot length (minutes)" desc="Orders are counted in time slots of this length — the window the capacity cap below applies to.">
+				<SRow title={ __( 'Slot length (minutes)' ) } desc={ __( 'Orders are counted in time slots of this length — the window the capacity cap below applies to.' ) }>
 					<TextField type="number" size="small" value={ cfg.slot_mins != null ? cfg.slot_mins : 15 } onChange={ ( e ) => patch( { slot_mins: Math.max( 5, parseInt( e.target.value, 10 ) || 15 ) } ) } sx={ { width: 110 } } />
 				</SRow>
-				<SRow title="Max orders per slot" desc="Cap how many online orders can target the same slot, so a rush can't swamp the kitchen. Full slots grey out in the diner's time picker. 0 = no limit.">
+				<SRow title={ __( 'Max orders per slot' ) } desc={ __( 'Cap how many online orders can target the same slot, so a rush can\'t swamp the kitchen. Full slots grey out in the diner\'s time picker. 0 = no limit.' ) }>
 					<TextField type="number" size="small" value={ cfg.slot_max != null ? cfg.slot_max : 0 } onChange={ ( e ) => patch( { slot_max: Math.max( 0, parseInt( e.target.value, 10 ) || 0 ) } ) } sx={ { width: 110 } } />
 				</SRow>
-				<SRow title="Pre-order days ahead" desc="Let diners order for later days — tomorrow's lunch, Saturday's collection. They're only offered times you're open, and scheduled orders always arrive held for your Accept. 0 = today only.">
+				<SRow title={ __( 'Pre-order days ahead' ) } desc={ __( 'Let diners order for later days — tomorrow\'s lunch, Saturday\'s collection. They\'re only offered times you\'re open, and scheduled orders always arrive held for your Accept. 0 = today only.' ) }>
 					<TextField type="number" size="small" value={ cfg.preorder_days != null ? cfg.preorder_days : 0 } onChange={ ( e ) => patch( { preorder_days: Math.max( 0, Math.min( 14, parseInt( e.target.value, 10 ) || 0 ) ) } ) } sx={ { width: 110 } } />
 				</SRow>
-				<SRow title="Kitchen sees timed orders (minutes before)" desc="A “collect at 19:00” order joins the Kitchen Display this many minutes before its slot, instead of sitting on the screen all day. 0 = show all day." last>
+				<SRow title={ __( 'Kitchen sees timed orders (minutes before)' ) } desc={ __( 'A “collect at 19:00” order joins the Kitchen Display this many minutes before its slot, instead of sitting on the screen all day. 0 = show all day.' ) } last>
 					<TextField type="number" size="small" value={ cfg.kds_lead_mins != null ? cfg.kds_lead_mins : 60 } onChange={ ( e ) => patch( { kds_lead_mins: Math.max( 0, Math.min( 1440, parseInt( e.target.value, 10 ) || 0 ) ) } ) } sx={ { width: 110 } } />
 				</SRow>
 			</SGroup>
 
-			<SGroup title="Money">
-				<SRow title="Minimum order" desc="The smallest basket the checkout accepts. 0 = no minimum." last>
+			<SGroup title={ __( 'Money' ) }>
+				<SRow title={ __( 'Minimum order' ) } desc={ __( 'The smallest basket the checkout accepts. 0 = no minimum.' ) } last>
 					<TextField type="number" size="small" value={ cfg.min_order } onChange={ ( e ) => patch( { min_order: Math.max( 0, parseFloat( e.target.value ) || 0 ) } ) } sx={ { width: 110 } } />
 				</SRow>
 			</SGroup>
 
-			<SGroup title="Notifications & printing">
-				<SRow title="Email notifications" desc="Email the customer their confirmation and receipt, and alert the kitchen about each new order.">
+			<SGroup title={ __( 'Notifications & printing' ) }>
+				<SRow title={ __( 'Email notifications' ) } desc={ __( 'Email the customer their confirmation and receipt, and alert the kitchen about each new order.' ) }>
 					<Switch checked={ cfg.emails_enabled } onChange={ ( e ) => patch( { emails_enabled: e.target.checked } ) } />
 				</SRow>
-				<SRow title="Kitchen email" desc="Where new-order alerts are sent. Leave blank to use the site admin address.">
-					<TextField type="email" size="small" placeholder="Defaults to site admin" value={ cfg.notify_email } onChange={ ( e ) => patch( { notify_email: e.target.value } ) } sx={ { width: 240 } } />
+				<SRow title={ __( 'Kitchen email' ) } desc={ __( 'Where new-order alerts are sent. Leave blank to use the site admin address.' ) }>
+					<TextField type="email" size="small" placeholder={ __( 'Defaults to site admin' ) } value={ cfg.notify_email } onChange={ ( e ) => patch( { notify_email: e.target.value } ) } sx={ { width: 240 } } />
 				</SRow>
 				<SRow
-					title="Kitchen printer email"
-					desc={ <>Auto-print tickets on a thermal printer that has its own email address (e.g. <strong>Epson TM-m30</strong> via Epson Connect, <strong>Star mC-Print</strong> via CloudPRNT) — when an order is accepted, DineKit emails it a plain ticket and it prints itself, no computer needed. Leave blank to print manually from the order card.</> }
+					title={ __( 'Kitchen printer email' ) }
+					desc={ tx(
+						__( 'Auto-print tickets on a thermal printer that has its own email address (e.g. %1$s via Epson Connect, %2$s via CloudPRNT) — when an order is accepted, DineKit emails it a plain ticket and it prints itself, no computer needed. Leave blank to print manually from the order card.' ),
+						<strong>Epson TM-m30</strong>, // wording-ignore
+						<strong>Star mC-Print</strong> // wording-ignore
+					) }
 					last
 				>
-					<TextField type="email" size="small" placeholder="abc123@print.epsonconnect.com" value={ cfg.printer_email || '' } onChange={ ( e ) => patch( { printer_email: e.target.value } ) } sx={ { width: 260 } } />
+					<TextField type="email" size="small" placeholder="abc123@print.epsonconnect.com" value={ cfg.printer_email || '' } onChange={ ( e ) => patch( { printer_email: e.target.value } ) } sx={ { width: 260 } } // wording-ignore
+					/>
 				</SRow>
 			</SGroup>
 
-			<SGroup title="Delivery">
-				<SRow title="Offer delivery" desc="Diners choose collection or delivery at checkout. (No live driver tracking yet.)" last={ ! cfg.delivery_enabled }>
+			<SGroup title={ __( 'Delivery' ) }>
+				<SRow title={ __( 'Offer delivery' ) } desc={ __( 'Diners choose collection or delivery at checkout. (No live driver tracking yet.)' ) } last={ ! cfg.delivery_enabled }>
 					<Switch checked={ !! cfg.delivery_enabled } onChange={ ( e ) => patch( { delivery_enabled: e.target.checked } ) } />
 				</SRow>
 				{ cfg.delivery_enabled && (
 					<>
-						<SRow title="Delivery fee" desc="Flat fee added to every delivery order.">
+						<SRow title={ __( 'Delivery fee' ) } desc={ __( 'Flat fee added to every delivery order.' ) }>
 							<TextField type="number" size="small" value={ cfg.delivery_fee } onChange={ ( e ) => patch( { delivery_fee: Math.max( 0, parseFloat( e.target.value ) || 0 ) } ) } sx={ { width: 110 } } />
 						</SRow>
-						<SRow title="Delivery minimum" desc="The smallest food total you'll deliver for. 0 = none.">
+						<SRow title={ __( 'Delivery minimum' ) } desc={ __( 'The smallest food total you\'ll deliver for. 0 = none.' ) }>
 							<TextField type="number" size="small" value={ cfg.delivery_min } onChange={ ( e ) => patch( { delivery_min: Math.max( 0, parseFloat( e.target.value ) || 0 ) } ) } sx={ { width: 110 } } />
 						</SRow>
-						<SRow title="Delivery time (minutes)" desc="The estimate shown to diners at checkout.">
+						<SRow title={ __( 'Delivery time (minutes)' ) } desc={ __( 'The estimate shown to diners at checkout.' ) }>
 							<TextField type="number" size="small" value={ cfg.delivery_mins } onChange={ ( e ) => patch( { delivery_mins: Math.max( 0, parseInt( e.target.value, 10 ) || 0 ) } ) } sx={ { width: 110 } } />
 						</SRow>
-						<SRow title="Delivery area" desc="A note shown at checkout so diners know if you'll reach them — e.g. “within 3 miles of GL1”." last>
-							<TextField size="small" placeholder="e.g. within 3 miles" value={ cfg.delivery_area } onChange={ ( e ) => patch( { delivery_area: e.target.value } ) } sx={ { width: 240 } } />
+						<SRow title={ __( 'Delivery area' ) } desc={ __( 'A note shown at checkout so diners know if you\'ll reach them — e.g. “within 3 miles of GL1”.' ) } last>
+							<TextField size="small" placeholder={ __( 'e.g. within 3 miles' ) } value={ cfg.delivery_area } onChange={ ( e ) => patch( { delivery_area: e.target.value } ) } sx={ { width: 240 } } />
 						</SRow>
 					</>
 				) }
@@ -1123,10 +1139,10 @@ function OrderSettings() {
 			<Divider sx={ { my: 2 } } />
 			<Stack direction="row" alignItems="center" spacing={ 1.5 } flexWrap="wrap" useFlexGap>
 				<Typography sx={ { fontSize: 13, color: tokens.muted } }>
-					Add the ordering page anywhere with this shortcode:
+					{ __( 'Add the ordering page anywhere with this shortcode:' ) }
 				</Typography>
 				<Chip
-					label="[dinekit_order]"
+					label="[dinekit_order]" // wording-ignore
 					onClick={ copyShortcode }
 					onDelete={ copyShortcode }
 					deleteIcon={ <ContentCopyIcon /> }
@@ -1134,10 +1150,9 @@ function OrderSettings() {
 				/>
 			</Stack>
 			<Typography sx={ { fontSize: 12, color: tokens.muted2, mt: 1.5 } }>
-				Card payment runs on your own Stripe (0% commission) — connect it in Integrations. With
-				auto-accept off, a customer's card is held and only charged when you accept.
+				{ __( 'Card payment runs on your own Stripe (0% commission) — connect it in Integrations. With auto-accept off, a customer\'s card is held and only charged when you accept.' ) }
 			</Typography>
-			<Snackbar open={ copied } autoHideDuration={ 1800 } onClose={ () => setCopied( false ) } message="Shortcode copied" anchorOrigin={ { vertical: 'bottom', horizontal: 'center' } } />
+			<Snackbar open={ copied } autoHideDuration={ 1800 } onClose={ () => setCopied( false ) } message={ __( 'Shortcode copied' ) } anchorOrigin={ { vertical: 'bottom', horizontal: 'center' } } />
 		</Box>
 	);
 }
@@ -1191,7 +1206,7 @@ function OrderDetail( { order, money, onTakePayment, onClose, onResend, onCancel
 		<>
 		<Box sx={ { p: 3 } }>
 			<Stack direction="row" alignItems="center" justifyContent="space-between" sx={ { mb: 2 } }>
-				<Typography variant="h6" sx={ { fontSize: 18 } }>Order #{ order.number }</Typography>
+				<Typography variant="h6" sx={ { fontSize: 18 } }>{ sprintf( __( 'Order #%s' ), order.number ) }</Typography>
 				<IconButton size="small" onClick={ onClose }><CloseIcon fontSize="small" /></IconButton>
 			</Stack>
 			<Stack direction="row" spacing={ 1 } sx={ { mb: 2 } }>
@@ -1205,14 +1220,14 @@ function OrderDetail( { order, money, onTakePayment, onClose, onResend, onCancel
 					variant="outlined"
 					color="error"
 					onClick={ () => setConfirm( {
-						title: refundable ? 'Cancel & refund this order?' : 'Cancel this order?',
-						message: refundable ? 'The order is cancelled and the payment is refunded (or the hold released).' : 'This order will be cancelled.',
-						confirmLabel: refundable ? 'Cancel & refund' : 'Cancel order',
+						title: refundable ? __( 'Cancel & refund this order?' ) : __( 'Cancel this order?' ),
+						message: refundable ? __( 'The order is cancelled and the payment is refunded (or the hold released).' ) : __( 'This order will be cancelled.' ),
+						confirmLabel: refundable ? __( 'Cancel & refund' ) : __( 'Cancel order' ),
 						onConfirm: onCancel,
 					} ) }
 					sx={ { mb: 2 } }
 				>
-					{ refundable ? 'Cancel & refund' : 'Cancel order' }
+					{ refundable ? __( 'Cancel & refund' ) : __( 'Cancel order' ) }
 				</Button>
 			) }
 
@@ -1225,13 +1240,13 @@ function OrderDetail( { order, money, onTakePayment, onClose, onResend, onCancel
 					onClick={ () => { setRefundSel( new Set() ); setRefundOpen( true ); } }
 					sx={ { mb: 2 } }
 				>
-					Refund…
+					{ __( 'Refund…' ) }
 				</Button>
 			) }
 
 			{ order.refundDue && (
 				<Box sx={ { mb: 2, p: 1.5, borderRadius: 2, bgcolor: tokens.redSoft } }>
-					<Typography sx={ { fontSize: 13, color: tokens.red, fontWeight: 600 } }>A refund is owed but could not be processed automatically — refund the customer in Stripe.</Typography>
+					<Typography sx={ { fontSize: 13, color: tokens.red, fontWeight: 600 } }>{ __( 'A refund is owed but could not be processed automatically — refund the customer in Stripe.' ) }</Typography>
 				</Box>
 			) }
 
@@ -1239,23 +1254,23 @@ function OrderDetail( { order, money, onTakePayment, onClose, onResend, onCancel
 			     buried under items and totals. */ }
 			{ order.notes && (
 				<Box sx={ { mb: 2, p: 1.25, borderRadius: '10px', bgcolor: tokens.amberSoft, border: `1px solid ${ tokens.amber }` } }>
-					<Typography sx={ { fontSize: 11, fontWeight: 700, letterSpacing: '0.05em', textTransform: 'uppercase', color: tokens.amber } }>Customer note</Typography>
+					<Typography sx={ { fontSize: 11, fontWeight: 700, letterSpacing: '0.05em', textTransform: 'uppercase', color: tokens.amber } }>{ __( 'Customer note' ) }</Typography>
 					<Typography sx={ { fontSize: 13.5, fontWeight: 600, color: tokens.ink, mt: 0.25 } }>“{ order.notes }”</Typography>
 				</Box>
 			) }
 
-			<DSection title="Customer">
-				<DRow label="Name" value={ order.name || '—' } />
-				{ order.phone && <DRow label="Phone" value={ order.phone } /> }
-				{ order.email && <DRow label="Email" value={ order.email } /> }
-				<DRow label="Collection" value={ order.when === 'asap' ? 'ASAP' : order.when } />
-				{ order.source && <DRow label="Source" value={ order.source } /> }
+			<DSection title={ __( 'Customer' ) }>
+				<DRow label={ __( 'Name' ) } value={ order.name || '—' } />
+				{ order.phone && <DRow label={ __( 'Phone' ) } value={ order.phone } /> }
+				{ order.email && <DRow label={ __( 'Email' ) } value={ order.email } /> }
+				<DRow label={ __( 'Collection' ) } value={ order.when === 'asap' ? __( 'ASAP' ) : order.when } />
+				{ order.source && <DRow label={ __( 'Source' ) } value={ sourceLabel( order.source ) } /> }
 			</DSection>
 
-			<DSection title="Items">
+			<DSection title={ __( 'Items' ) }>
 				<Stack spacing={ 0.75 }>
 					{ order.items.map( ( li, i ) => {
-						const extra = [ li.priceLabel ].concat( ( li.chosen || [] ).map( ( c ) => c.label ) ).concat( ( li.removed || [] ).map( ( r ) => `no ${ r }` ) ).filter( Boolean );
+						const extra = [ li.priceLabel ].concat( ( li.chosen || [] ).map( ( c ) => c.label ) ).concat( ( li.removed || [] ).map( ( r ) => sprintf( __( 'no %s' ), r ) ) ).filter( Boolean );
 						return (
 							<Stack key={ i } direction="row" justifyContent="space-between" spacing={ 2 }>
 								<Typography sx={ { fontSize: 13.5 } }>{ li.qty }× { li.title }{ extra.length ? ` (${ extra.join( ', ' ) })` : '' }</Typography>
@@ -1265,21 +1280,21 @@ function OrderDetail( { order, money, onTakePayment, onClose, onResend, onCancel
 					} ) }
 					<Divider sx={ { my: 0.5 } } />
 					<Stack direction="row" justifyContent="space-between" sx={ { fontWeight: 700 } }>
-						<span>Total</span><span>{ money( order.total ) }</span>
+						<span>{ __( 'Total' ) }</span><span>{ money( order.total ) }</span>
 					</Stack>
 				</Stack>
 			</DSection>
 
 			{ order.notes && (
-				<DSection title="Notes">
+				<DSection title={ __( 'Notes' ) }>
 					<Typography sx={ { fontSize: 13, fontStyle: 'italic', color: tokens.ink2 } }>“{ order.notes }”</Typography>
 				</DSection>
 			) }
 
-			<DSection title="Payment">
-				<DRow label="Status" value={ pay ? pay.label : ( order.payment || '—' ) } />
+			<DSection title={ __( 'Payment' ) }>
+				<DRow label={ __( 'Status' ) } value={ pay ? pay.label : ( order.payment || '—' ) } />
 				{ canTakePayment( order ) && onTakePayment && (
-					<Button size="small" variant="contained" onClick={ onTakePayment } sx={ { mt: 1 } }>Take payment</Button>
+					<Button size="small" variant="contained" onClick={ onTakePayment } sx={ { mt: 1 } }>{ __( 'Take payment' ) }</Button>
 				) }
 				{ /* Every payment taken, each removable by a manager — the fix for
 				     "pressed cash with the wrong amount". Removing one that leaves
@@ -1289,31 +1304,31 @@ function OrderDetail( { order, money, onTakePayment, onClose, onResend, onCancel
 						{ order.tenders.map( ( t, i ) => (
 							<Box key={ i }>
 								<Stack direction="row" alignItems="center" spacing={ 1 } >
-									<Typography sx={ { fontSize: 13, color: tokens.ink2 } }>{ t.type } · { money( Number( t.amount ) ) }</Typography>
+									<Typography sx={ { fontSize: 13, color: tokens.ink2 } }>{ tenderLabel( t.type ) } · { money( Number( t.amount ) ) }</Typography>
 									<Box sx={ { flex: 1 } } />
 									{ canAmendPay && onAmend && (
-										<Button size="small" onClick={ () => setRetypeIdx( retypeIdx === i ? -1 : i ) }>Change</Button>
+										<Button size="small" onClick={ () => setRetypeIdx( retypeIdx === i ? -1 : i ) }>{ __( 'Change' ) }</Button>
 									) }
 									{ canAmendPay && onAmend && (
 										<Button
 											size="small"
 											color="error"
 											onClick={ () => setConfirm( {
-												title: 'Remove this payment?',
-												message: `The ${ t.type } payment of ${ money( Number( t.amount ) ) } comes off order #${ order.number }. If the bill is no longer covered, a settled tab reopens on its table.`,
-												confirmLabel: 'Remove payment',
+												title: __( 'Remove this payment?' ),
+												message: sprintf( __( 'The %1$s payment of %2$s comes off order #%3$s. If the bill is no longer covered, a settled tab reopens on its table.' ), tenderWord( t.type ), money( Number( t.amount ) ), order.number ),
+												confirmLabel: __( 'Remove payment' ),
 												onConfirm: () => onAmend( { action: 'remove_tender', tenderIndex: i, tenderType: t.type, amount: t.amount } ),
 											} ) }
 										>
-											Remove
+											{ __( 'Remove' ) }
 										</Button>
 									) }
 								</Stack>
 								{ retypeIdx === i && (
 									<Stack direction="row" spacing={ 0.75 } alignItems="center" flexWrap="wrap" useFlexGap sx={ { mt: 0.5 } }>
-										<Typography sx={ { fontSize: 12, color: tokens.muted } }>Was actually…</Typography>
+										<Typography sx={ { fontSize: 12, color: tokens.muted } }>{ __( 'Was actually…' ) }</Typography>
 										{ [ 'cash', 'card', 'voucher', 'comp', 'account' ].filter( ( ty ) => ty !== t.type ).map( ( ty ) => (
-											<Chip key={ ty } label={ ty } size="small" onClick={ () => { setRetypeIdx( -1 ); onAmend( { action: 'retype_tender', tenderIndex: i, tenderType: t.type, amount: t.amount, newType: ty } ); } } sx={ { cursor: 'pointer', fontWeight: 600, bgcolor: tokens.soft, color: tokens.ink2, '&:hover': { bgcolor: tokens.accentSoft, color: tokens.accentDark } } } />
+											<Chip key={ ty } label={ tenderLabel( ty ) } size="small" onClick={ () => { setRetypeIdx( -1 ); onAmend( { action: 'retype_tender', tenderIndex: i, tenderType: t.type, amount: t.amount, newType: ty } ); } } sx={ { cursor: 'pointer', fontWeight: 600, bgcolor: tokens.soft, color: tokens.ink2, '&:hover': { bgcolor: tokens.accentSoft, color: tokens.accentDark } } } />
 										) ) }
 									</Stack>
 								) }
@@ -1327,18 +1342,20 @@ function OrderDetail( { order, money, onTakePayment, onClose, onResend, onCancel
 						variant="outlined"
 						sx={ { mt: 1 } }
 						onClick={ () => setConfirm( {
-							title: 'Reopen this tab?',
-							message: `Order #${ order.number } goes back onto ${ order.table || 'its table' } as an open tab — settle it again when it's right.`,
-							confirmLabel: 'Reopen tab',
+							title: __( 'Reopen this tab?' ),
+							message: order.table
+								? sprintf( __( 'Order #%1$s goes back onto %2$s as an open tab — settle it again when it\'s right.' ), order.number, order.table )
+								: sprintf( __( 'Order #%s goes back onto its table as an open tab — settle it again when it\'s right.' ), order.number ),
+							confirmLabel: __( 'Reopen tab' ),
 							onConfirm: () => onAmend( { action: 'reopen' } ),
 						} ) }
 					>
-						Reopen tab
+						{ __( 'Reopen tab' ) }
 					</Button>
 				) }
 				{ order.pi && (
 					<DRow
-						label="Stripe"
+						label="Stripe" // wording-ignore
 						mono
 						value={
 							<Box
@@ -1355,24 +1372,24 @@ function OrderDetail( { order, money, onTakePayment, onClose, onResend, onCancel
 				) }
 			</DSection>
 
-			<DSection title="Tickets">
+			<DSection title={ __( 'Tickets' ) }>
 				<Stack direction="row" spacing={ 1 } flexWrap="wrap" useFlexGap>
-					<Button size="small" variant="outlined" onClick={ () => onPrint( 'all' ) }>Print ticket</Button>
-					{ hasKitchen && hasBar && <Button size="small" variant="outlined" onClick={ () => onPrint( 'kitchen' ) }>Kitchen only</Button> }
-					{ hasBar && <Button size="small" variant="outlined" onClick={ () => onPrint( 'bar' ) }>Bar only</Button> }
+					<Button size="small" variant="outlined" onClick={ () => onPrint( 'all' ) }>{ __( 'Print ticket' ) }</Button>
+					{ hasKitchen && hasBar && <Button size="small" variant="outlined" onClick={ () => onPrint( 'kitchen' ) }>{ __( 'Kitchen only' ) }</Button> }
+					{ hasBar && <Button size="small" variant="outlined" onClick={ () => onPrint( 'bar' ) }>{ __( 'Bar only' ) }</Button> }
 				</Stack>
-				{ order.printed && <Typography sx={ { fontSize: 12.5, color: tokens.muted, mt: 0.75 } }>Last printed { fmt( order.printed ) }</Typography> }
+				{ order.printed && <Typography sx={ { fontSize: 12.5, color: tokens.muted, mt: 0.75 } }>{ sprintf( __( 'Last printed %s' ), fmt( order.printed ) ) }</Typography> }
 			</DSection>
 
-			<DSection title="Receipt email" action={ order.email ? <Button size="small" startIcon={ <ReplayIcon /> } onClick={ onResend }>Resend</Button> : null }>
+			<DSection title={ __( 'Receipt email' ) } action={ order.email ? <Button size="small" startIcon={ <ReplayIcon /> } onClick={ onResend }>{ __( 'Resend' ) }</Button> : null }>
 				{ ( order.emailLog || [] ).length === 0 ? (
-					<Typography sx={ { fontSize: 13, color: tokens.muted } }>No emails sent yet.</Typography>
+					<Typography sx={ { fontSize: 13, color: tokens.muted } }>{ __( 'No emails sent yet.' ) }</Typography>
 				) : (
 					<Stack spacing={ 0.5 }>
 						{ order.emailLog.map( ( e, i ) => (
 							<Stack key={ i } direction="row" alignItems="center" spacing={ 1 } sx={ { color: tokens.muted } }>
 								{ e.ok ? <CheckCircleIcon sx={ { fontSize: 15, color: tokens.green } } /> : <ErrorOutlineIcon sx={ { fontSize: 15, color: tokens.red } } /> }
-								<Typography sx={ { fontSize: 12.5 } }>{ e.type } → { e.to || '—' }</Typography>
+								<Typography sx={ { fontSize: 12.5 } }>{ emailTypeLabel( e.type ) } → { e.to || '—' }</Typography>
 								<Box sx={ { flex: 1 } } />
 								<Typography sx={ { fontSize: 12 } }>{ fmt( e.t ) }</Typography>
 							</Stack>
@@ -1381,7 +1398,7 @@ function OrderDetail( { order, money, onTakePayment, onClose, onResend, onCancel
 				) }
 			</DSection>
 
-			<DSection title="History">
+			<DSection title={ __( 'History' ) }>
 				<Stack spacing={ 0.5 }>
 					{ ( order.history || [] ).map( ( h, i ) => (
 						<Stack key={ i } direction="row" spacing={ 1 }>
@@ -1402,9 +1419,9 @@ function OrderDetail( { order, money, onTakePayment, onClose, onResend, onCancel
 		/>
 		<ConfirmDialog
 			open={ refundOpen }
-			title="Refund"
-			message={ refundSel.size ? 'Refunding just the ticked items.' : 'Leave everything unticked to refund the whole order, or tick specific items for a partial refund.' }
-			confirmLabel={ refundSel.size ? `Refund ${ money( selAmount ) }` : 'Refund whole order' }
+			title={ __( 'Refund' ) }
+			message={ refundSel.size ? __( 'Refunding just the ticked items.' ) : __( 'Leave everything unticked to refund the whole order, or tick specific items for a partial refund.' ) }
+			confirmLabel={ refundSel.size ? sprintf( __( 'Refund %s' ), money( selAmount ) ) : __( 'Refund whole order' ) }
 			onConfirm={ () => { const lines = Array.from( refundSel ); setRefundOpen( false ); onRefund( lines ); } }
 			onCancel={ () => setRefundOpen( false ) }
 			details={
@@ -1418,7 +1435,7 @@ function OrderDetail( { order, money, onTakePayment, onClose, onResend, onCancel
 							</Stack>
 						) ) }
 						{ ( order.items || [] ).some( ( li ) => li.refunded ) && (
-							<Typography sx={ { fontSize: 11.5, color: tokens.muted, pt: 0.5 } }>Already-refunded items are hidden.</Typography>
+							<Typography sx={ { fontSize: 11.5, color: tokens.muted, pt: 0.5 } }>{ __( 'Already-refunded items are hidden.' ) }</Typography>
 						) }
 					</Stack>
 				) : null

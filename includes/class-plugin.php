@@ -63,6 +63,10 @@ final class Plugin {
 		// Translations load automatically on wp.org-hosted plugins (WP 4.6+);
 		// no load_plugin_textdomain() call needed.
 
+		// Wording overrides first, so every later __() call already sees them.
+		if ( $this->load( 'wording.php' ) ) {
+			Wording\init();
+		}
 		// Access control (role → permission matrix). Loaded early so module
 		// permission callbacks can consult it.
 		if ( $this->load( 'access.php' ) ) {

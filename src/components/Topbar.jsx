@@ -6,6 +6,7 @@ import PeopleAltIcon from '@mui/icons-material/PeopleAlt';
 import RestaurantMenuIcon from '@mui/icons-material/RestaurantMenu';
 import CelebrationIcon from '@mui/icons-material/Celebration';
 import { tokens } from '../theme';
+import { __ } from '../lib/i18n';
 import NotificationCenter from './NotificationCenter';
 import SavePill from './ui/SavePill';
 
@@ -16,10 +17,10 @@ export default function Topbar( { saveStatus, title, navigate, businessType, onQ
 	// screen — no navigation, no lost place. Authoring work (a dish, an
 	// event) still goes to its screen: that's a sit-down job, not a capture.
 	const quick = [
-		businessType !== 'takeaway' && { label: 'New booking', icon: <EventSeatIcon fontSize="small" />, popup: 'booking' },
-		businessType !== 'takeaway' && { label: 'Seat a walk-in', icon: <PeopleAltIcon fontSize="small" />, popup: 'walkin' },
-		{ label: 'New dish', icon: <RestaurantMenuIcon fontSize="small" />, view: 'builder' },
-		{ label: 'New event', icon: <CelebrationIcon fontSize="small" />, view: 'events' },
+		businessType !== 'takeaway' && { label: __( 'New booking' ), icon: <EventSeatIcon fontSize="small" />, popup: 'booking' },
+		businessType !== 'takeaway' && { label: __( 'Seat a walk-in' ), icon: <PeopleAltIcon fontSize="small" />, popup: 'walkin' },
+		{ label: __( 'New dish' ), icon: <RestaurantMenuIcon fontSize="small" />, view: 'builder' },
+		{ label: __( 'New event' ), icon: <CelebrationIcon fontSize="small" />, view: 'events' },
 	].filter( Boolean );
 
 	return (
@@ -40,7 +41,7 @@ export default function Topbar( { saveStatus, title, navigate, businessType, onQ
 			} }
 		>
 			<Typography sx={ { fontSize: 15, fontWeight: 650, letterSpacing: '-0.014em', color: tokens.ink } }>
-				{ title || 'Home' }
+				{ title || __( 'Home' ) }
 			</Typography>
 
 			<Stack direction="row" spacing={ 1.5 } alignItems="center" sx={ { minWidth: 0, flexShrink: 1 } }>
@@ -58,7 +59,7 @@ export default function Topbar( { saveStatus, title, navigate, businessType, onQ
 					onClick={ ( e ) => setAnchor( e.currentTarget ) }
 					sx={ { minHeight: 32, px: 1.5, fontSize: 13 } }
 				>
-					New
+					{ __( 'New' ) }
 				</Button>
 				<Menu
 					anchorEl={ anchor }

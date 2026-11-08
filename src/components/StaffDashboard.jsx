@@ -5,6 +5,7 @@ import { tokens } from '../theme';
 import { api } from '../api/client';
 import { money } from '../lib/l10n';
 import Card from './ui/Card';
+import { __, _n, sprintf, tx } from '../lib/i18n';
 
 const pad = ( n ) => ( n < 10 ? '0' : '' ) + n;
 const todayIso = () => {
@@ -48,12 +49,12 @@ export default function StaffDashboard() {
 	const statusTint = under ? tokens.red : over ? tokens.amber : tokens.green;
 	const summary = ops
 		? ( ops.required === 0
-			? `No covers booked for this day yet — ${ ops.staffOn } staff scheduled.`
+			? sprintf( __( 'No covers booked for this day yet — %s staff scheduled.' ), ops.staffOn )
 			: under
-				? `Understaffed by ~${ Math.abs( ops.overUnderPct ) }% — ${ ops.serversOn } front-of-house on, ~${ ops.required } needed for ${ ops.covers } covers.`
+				? sprintf( __( 'Understaffed by ~%1$s%% — %2$s front-of-house on, ~%3$s needed for %4$s covers.' ), Math.abs( ops.overUnderPct ), ops.serversOn, ops.required, ops.covers )
 				: over
-					? `Overstaffed by ~${ ops.overUnderPct }% — ${ ops.serversOn } on vs ~${ ops.required } needed. Room to trim labour.`
-					: `Well matched — ${ ops.serversOn } front-of-house on for ${ ops.covers } covers (~${ ops.required } needed).` )
+					? sprintf( __( 'Overstaffed by ~%1$s%% — %2$s on vs ~%3$s needed. Room to trim labour.' ), ops.overUnderPct, ops.serversOn, ops.required )
+					: sprintf( __( 'Well matched — %1$s front-of-house on for %2$s covers (~%3$s needed).' ), ops.serversOn, ops.covers, ops.required ) )
 		: '';
 
 	return (
@@ -74,13 +75,14 @@ export default function StaffDashboard() {
 						<Box sx={ { mb: 2, p: 2, borderRadius: '12px', bgcolor: `${ tokens.amber }14`, border: `1px solid ${ tokens.amber }55` } }>
 							<Typography sx={ { fontWeight: 750, fontSize: 14, color: tokens.amber, mb: 0.75, display: 'flex', alignItems: 'center', gap: 0.75 } }>
 								<WarningAmberIcon sx={ { fontSize: 18 } } />
-								{ ops.clashCount } potential holiday { ops.clashCount === 1 ? 'clash' : 'clashes' } — needs attention
+								{ sprintf( _n( '%s potential holiday clash — needs attention', '%s potential holiday clashes — needs attention', ops.clashCount ), ops.clashCount ) }
 							</Typography>
 							<Stack spacing={ 0.5 }>
 								{ ops.clashes.map( ( c, i ) => (
 									<Typography key={ i } sx={ { fontSize: 13, color: tokens.ink2, lineHeight: 1.45 } }>
-										<strong>{ c.name }</strong> ({ c.role }) is on the rota { c.start }–{ c.end } but on approved holiday
-										{ c.from !== c.to ? ` (${ c.from } → ${ c.to })` : '' }. Left as-is you’ll pay both the holiday and the shift — remove the shift, or move the holiday.
+										{ c.from !== c.to
+											? tx( __( '%1$s (%2$s) is on the rota %3$s–%4$s but on approved holiday (%5$s → %6$s). Left as-is you’ll pay both the holiday and the shift — remove the shift, or move the holiday.' ), <strong>{ c.name }</strong>, c.role, c.start, c.end, c.from, c.to )
+											: tx( __( '%1$s (%2$s) is on the rota %3$s–%4$s but on approved holiday. Left as-is you’ll pay both the holiday and the shift — remove the shift, or move the holiday.' ), <strong>{ c.name }</strong>, c.role, c.start, c.end ) }
 									</Typography>
 								) ) }
 							</Stack>
@@ -88,62 +90,62 @@ export default function StaffDashboard() {
 					) }
 
 					<Box sx={ { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 1.5, mb: 2 } }>
-						<Tile label="Covers booked" value={ ops.covers } sub={ `of ~${ ops.theoretical } seats-capacity` } />
-						<Tile label="Capacity used" value={ `${ ops.capacityPct }%` } sub={ `${ ops.seats } seats · ${ ops.serviceHours }h · ${ ops.turnTime }m turns` } tint={ ops.capacityPct > 90 ? tokens.amber : tokens.ink } />
-						<Tile label="Front-of-house on" value={ `${ ops.serversOn }/${ ops.required || 0 }` } sub="scheduled / needed" tint={ statusTint } />
-						<Tile label="Labour today" value={ money( ops.labourCost ) } sub={ `${ ops.staffOn } staff scheduled` } />
+						<Tile label={ __( 'Covers booked' ) } value={ ops.covers } sub={ sprintf( __( 'of ~%s seats-capacity' ), ops.theoretical ) } />
+						<Tile label={ __( 'Capacity used' ) } value={ `${ ops.capacityPct }%` } sub={ sprintf( __( '%1$s seats · %2$sh · %3$sm turns' ), ops.seats, ops.serviceHours, ops.turnTime ) } tint={ ops.capacityPct > 90 ? tokens.amber : tokens.ink } />
+						<Tile label={ __( 'Front-of-house on' ) } value={ `${ ops.serversOn }/${ ops.required || 0 }` } sub={ __( 'scheduled / needed' ) } tint={ statusTint } />
+						<Tile label={ __( 'Labour today' ) } value={ money( ops.labourCost ) } sub={ sprintf( __( '%s staff scheduled' ), ops.staffOn ) } />
 					</Box>
 				</>
 			) }
 
 			{ cfg && (
 				<Card sx={ { p: 2.5 } }>
-					<Typography sx={ { fontWeight: 650, fontSize: 15, color: tokens.ink, mb: 0.25 } }>Labour rules</Typography>
-					<Typography sx={ { fontSize: 12.5, color: tokens.muted, mb: 1.5 } }>Tune these to your venue — they drive the numbers above.</Typography>
+					<Typography sx={ { fontWeight: 650, fontSize: 15, color: tokens.ink, mb: 0.25 } }>{ __( 'Labour rules' ) }</Typography>
+					<Typography sx={ { fontSize: 12.5, color: tokens.muted, mb: 1.5 } }>{ __( 'Tune these to your venue — they drive the numbers above.' ) }</Typography>
 					<Stack direction="row" spacing={ 1.5 } flexWrap="wrap" useFlexGap>
 						<TextField
-							label="Covers per server"
+							label={ __( 'Covers per server' ) }
 							type="number"
 							size="small"
 							value={ cfg.covers_per_server }
 							onChange={ ( e ) => saveCfg( { covers_per_server: Math.max( 1, parseInt( e.target.value, 10 ) || 1 ) } ) }
-							helperText="Fine dining ~14 · casual ~20 · fast ~35"
+							helperText={ __( 'Fine dining ~14 · casual ~20 · fast ~35' ) }
 							sx={ { width: 170 } }
 						/>
 						<TextField
-							label="Seat utilisation %"
+							label={ __( 'Seat utilisation %' ) }
 							type="number"
 							size="small"
 							value={ cfg.utilisation }
 							onChange={ ( e ) => saveCfg( { utilisation: Math.max( 10, Math.min( 100, parseInt( e.target.value, 10 ) || 10 ) ) } ) }
-							helperText="Realistic fill per turn (~65–85%)"
+							helperText={ __( 'Realistic fill per turn (~65–85%)' ) }
 							sx={ { width: 170 } }
 						/>
 						<TextField
-							label="Target labour %"
+							label={ __( 'Target labour %' ) }
 							type="number"
 							size="small"
 							value={ cfg.target_labour_pct }
 							onChange={ ( e ) => saveCfg( { target_labour_pct: Math.max( 1, Math.min( 90, parseInt( e.target.value, 10 ) || 1 ) ) } ) }
-							helperText="Of sales (casual ~25–30%)"
+							helperText={ __( 'Of sales (casual ~25–30%)' ) }
 							sx={ { width: 170 } }
 						/>
 						<TextField
-							label="Break after (hours)"
+							label={ __( 'Break after (hours)' ) }
 							type="number"
 							size="small"
 							value={ cfg.break_over_hours }
 							onChange={ ( e ) => saveCfg( { break_over_hours: Math.max( 0, Math.min( 24, parseInt( e.target.value, 10 ) || 0 ) ) } ) }
-							helperText="Shifts longer than this get a break"
+							helperText={ __( 'Shifts longer than this get a break' ) }
 							sx={ { width: 170 } }
 						/>
 						<TextField
-							label="Break length (mins)"
+							label={ __( 'Break length (mins)' ) }
 							type="number"
 							size="small"
 							value={ cfg.break_mins }
 							onChange={ ( e ) => saveCfg( { break_mins: Math.max( 0, Math.min( 120, parseInt( e.target.value, 10 ) || 0 ) ) } ) }
-							helperText="Unpaid, deducted from rota hours · 0 = off"
+							helperText={ __( 'Unpaid, deducted from rota hours · 0 = off' ) }
 							sx={ { width: 170 } }
 						/>
 					</Stack>

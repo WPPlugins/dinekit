@@ -7,6 +7,8 @@
 //
 // Card / Stripe paths must NEVER be queued — real money movement stays online.
 
+import { __ } from './i18n';
+
 const DB_NAME = 'dinekit-offline';
 const STORE = 'queue';
 const IDMAP = 'idmap';
@@ -20,7 +22,7 @@ function openDb() {
 	}
 	dbPromise = new Promise( ( resolve, reject ) => {
 		if ( typeof indexedDB === 'undefined' ) {
-			reject( new Error( 'IndexedDB unavailable' ) );
+			reject( new Error( __( 'IndexedDB unavailable' ) ) );
 			return;
 		}
 		const req = indexedDB.open( DB_NAME, VERSION );

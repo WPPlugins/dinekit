@@ -166,7 +166,7 @@ function render( $token, $group = '' ) {
 							<?php foreach ( $allergens as $term ) : ?>
 								<label class="dinekit-event__chip">
 									<input type="checkbox" name="allergens[]" value="<?php echo esc_attr( (string) $term->term_id ); ?>">
-									<span><?php echo esc_html( $term->name ); ?></span>
+									<span><?php echo esc_html( \DineKit\PostTypes\term_label( $term ) ); ?></span>
 								</label>
 							<?php endforeach; ?>
 						</div>
@@ -179,7 +179,7 @@ function render( $token, $group = '' ) {
 							<?php foreach ( $dietary as $term ) : ?>
 								<label class="dinekit-event__chip">
 									<input type="checkbox" name="dietary[]" value="<?php echo esc_attr( (string) $term->term_id ); ?>">
-									<span><?php echo esc_html( $term->name ); ?></span>
+									<span><?php echo esc_html( \DineKit\PostTypes\term_label( $term ) ); ?></span>
 								</label>
 							<?php endforeach; ?>
 						</div>

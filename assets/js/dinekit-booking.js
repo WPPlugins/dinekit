@@ -15,6 +15,15 @@
 	function money( cfg, pence ) {
 		return ( cfg.currency || '£' ) + ( pence / 100 ).toFixed( 2 );
 	}
+	// Fill a translated sentence's %s / %d / %1$s placeholders with values.
+	function fmt( s ) {
+		var args = arguments;
+		var next = 0;
+		return String( s ).replace( /%(?:(\d+)\$)?[sd]/g, function ( m, pos ) {
+			var v = args[ pos ? parseInt( pos, 10 ) : ++next ];
+			return v == null ? '' : String( v );
+		} );
+	}
 
 	// Replace the whole widget with a simple confirmation screen. Announced to
 	// screen readers (role=status) and focused so keyboard users land on it.
@@ -88,7 +97,7 @@
 					return;
 				}
 				if ( res.d.amount ) {
-					btn.textContent = ( t.payButton || 'Pay' ) + ' · ' + money( cfg, typeof res.d.displayAmount === 'number' ? res.d.displayAmount * 100 : res.d.amount );
+					btn.textContent = fmt( t.payAmount || 'Pay deposit · %s', money( cfg, typeof res.d.displayAmount === 'number' ? res.d.displayAmount * 100 : res.d.amount ) );
 				}
 				var elements = stripe.elements( { clientSecret: res.d.clientSecret } );
 				var paymentEl = elements.create( 'payment' );
@@ -228,7 +237,7 @@
 				b.type = 'button';
 				b.className = 'dinekit-booking__suggest';
 				b.textContent = shown;
-				b.setAttribute( 'aria-label', ( t.bookAt || 'Choose' ) + ' ' + shown );
+				b.setAttribute( 'aria-label', fmt( t.chooseTime || 'Choose %s', shown ) );
 				b.addEventListener( 'click', function () { timeEl.value = s; check(); } );
 				wrap.appendChild( b );
 			} );
@@ -250,10 +259,9 @@
 					.then( function ( r ) { return r.json(); } )
 					.then( function ( d ) {
 						if ( d.available ) {
-							var msg = ( cfg.autoConfirm ? t.available : t.availableReq );
-							if ( d.deposit ) {
-								msg += ' · ' + t.deposit;
-							}
+							var msg = cfg.autoConfirm
+								? ( d.deposit ? ( t.availDeposit || 'Available · deposit applies' ) : t.available )
+								: ( d.deposit ? ( t.reqDeposit || 'Available — request it below · deposit applies' ) : t.availableReq );
 							say( availEl, '✓ ' + msg, 'is-ok' );
 							submitEl.textContent = origSubmit;
 						} else if ( d.waitlist ) {

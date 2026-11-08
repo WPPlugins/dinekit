@@ -5,6 +5,7 @@ import HelpOutlineIcon from '@mui/icons-material/HelpOutline';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import { tokens } from '../theme';
+import { __ } from '../lib/i18n';
 
 // App sidebar — dark shell, grouped nav. Active item = soft indigo tint +
 // accent rail (not a heavy solid pill), Linear-style. Collapses to an icon rail
@@ -48,10 +49,11 @@ export default function Sidebar( { nav, view, onChange, collapsed, onToggleColla
 				{ ! collapsed && (
 					<Box>
 						<Typography sx={ { fontWeight: 700, fontSize: 16.5, letterSpacing: '-0.02em', color: '#fff', lineHeight: 1.15 } }>
+							{ /* wording-ignore-next-line */ }
 							DineKit
 						</Typography>
 						<Typography sx={ { fontSize: 10.5, color: '#6b6b76', letterSpacing: '0.02em' } }>
-							by Web Level Up
+							{ __( 'by Web Level Up' ) }
 						</Typography>
 					</Box>
 				) }
@@ -123,7 +125,7 @@ export default function Sidebar( { nav, view, onChange, collapsed, onToggleColla
 							{ ! collapsed && <span style={ { flex: 1 } }>{ item.label }</span> }
 							{ ! collapsed && item.soon && (
 								<Chip
-									label="Soon"
+									label={ __( 'Soon' ) }
 									size="small"
 									sx={ { height: 18, fontSize: 10, bgcolor: tokens.sidebarHover, color: '#6b6b76' } }
 								/>
@@ -159,7 +161,7 @@ export default function Sidebar( { nav, view, onChange, collapsed, onToggleColla
 							} }
 						>
 							<HelpOutlineIcon sx={ { fontSize: 15 } } />
-							Help &amp; support
+							{ __( 'Help & support' ) }
 						</Box>
 					) }
 					<Stack direction="row" alignItems="center" spacing={ 1 }>
@@ -168,7 +170,7 @@ export default function Sidebar( { nav, view, onChange, collapsed, onToggleColla
 								v{ version }
 							</Typography>
 						) }
-						<Tooltip title={ collapsed ? 'Expand menu' : 'Collapse menu (focus mode)' } placement="right">
+						<Tooltip title={ collapsed ? __( 'Expand menu' ) : __( 'Collapse menu (focus mode)' ) } placement="right">
 							<IconButton size="small" onClick={ onToggleCollapse } sx={ { color: '#6b6b76', '&:hover': { color: '#e4e4e7', bgcolor: tokens.sidebarHover } } }>
 								{ collapsed ? <ChevronRightIcon fontSize="small" /> : <ChevronLeftIcon fontSize="small" /> }
 							</IconButton>

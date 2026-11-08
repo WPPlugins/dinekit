@@ -19,6 +19,7 @@ import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import { tokens } from '../theme';
 import { copyToClipboard } from '../lib/copy-text';
 import { api } from '../api/client';
+import { __, sprintf, tx } from '../lib/i18n';
 import Card from './ui/Card';
 import PageHeader from './ui/PageHeader';
 
@@ -102,12 +103,12 @@ export default function BookingSettingsView( { onBack } ) {
 	return (
 		<Box>
 			<PageHeader
-				title="Booking settings"
-				subtitle="The rules behind your diary and the public booking widget."
+				title={ __( 'Booking settings' ) }
+				subtitle={ __( 'The rules behind your diary and the public booking widget.' ) }
 				actions={
 					/* Save feedback lives in the topbar pill only (no duplicates). */
 					<Button startIcon={ <ArrowBackIcon /> } onClick={ onBack } variant="outlined">
-						Back to diary
+						{ __( 'Back to diary' ) }
 					</Button>
 				}
 			/>
@@ -115,60 +116,56 @@ export default function BookingSettingsView( { onBack } ) {
 			<Stack spacing={ 2 }>
 				{ /* ---- Online bookings ---- */ }
 				<Card sx={ { p: 2.5 } }>
-					{ section( 'Online bookings', 'How requests from your website are taken.' ) }
+					{ section( __( 'Online bookings' ), __( 'How requests from your website are taken.' ) ) }
 					<Stack direction="row" spacing={ 3 } flexWrap="wrap" useFlexGap>
-						{ onOff( 'Accept online bookings', 'online_enabled' ) }
-						{ onOff( 'Auto-confirm', 'auto_confirm', 'On: booked instantly. Off: comes in as a request you confirm.' ) }
-						{ onOff( 'Waitlist when full', 'allow_waitlist', 'When a slot is full, diners can join the waitlist (penciled in) instead of being turned away.' ) }
+						{ onOff( __( 'Accept online bookings' ), 'online_enabled' ) }
+						{ onOff( __( 'Auto-confirm' ), 'auto_confirm', __( 'On: booked instantly. Off: comes in as a request you confirm.' ) ) }
+						{ onOff( __( 'Waitlist when full' ), 'allow_waitlist', __( 'When a slot is full, diners can join the waitlist (penciled in) instead of being turned away.' ) ) }
 					</Stack>
 				</Card>
 
 				{ /* ---- Rules ---- */ }
 				<Card sx={ { p: 2.5 } }>
-					{ section( 'Booking rules', 'Party sizes, lead times and how long a table is held. Service times come from Opening Hours.' ) }
+					{ section( __( 'Booking rules' ), __( 'Party sizes, lead times and how long a table is held. Service times come from Opening Hours.' ) ) }
 					<Stack direction="row" spacing={ 1.5 } flexWrap="wrap" useFlexGap>
-						{ num( 'Min party', 'min_party', 1, 50 ) }
-						{ num( 'Max party', 'max_party', 1, 100 ) }
-						{ num( 'Notice (hours)', 'min_notice', 0, 720 ) }
-						{ num( 'Book up to (days)', 'max_days_ahead', 1, 730 ) }
+						{ num( __( 'Min party' ), 'min_party', 1, 50 ) }
+						{ num( __( 'Max party' ), 'max_party', 1, 100 ) }
+						{ num( __( 'Notice (hours)' ), 'min_notice', 0, 720 ) }
+						{ num( __( 'Book up to (days)' ), 'max_days_ahead', 1, 730 ) }
 					</Stack>
 					<Stack direction="row" spacing={ 1.5 } flexWrap="wrap" useFlexGap sx={ { mt: 1.5 } }>
-						{ num( 'Slot gap (min)', 'slot_interval', 5, 240 ) }
-						{ num( 'Turn time (min)', 'turn_time', 15, 480, 'How long a table is held' ) }
-						{ num( 'Buffer (min)', 'buffer', 0, 120, 'Gap between sittings' ) }
-						{ num( '"Check table" alert (min)', 'check_mins', 0, 120, 'Flash a table nobody has visited in N min on the Take Order floor · 0 = off' ) }
+						{ num( __( 'Slot gap (min)' ), 'slot_interval', 5, 240 ) }
+						{ num( __( 'Turn time (min)' ), 'turn_time', 15, 480, __( 'How long a table is held' ) ) }
+						{ num( __( 'Buffer (min)' ), 'buffer', 0, 120, __( 'Gap between sittings' ) ) }
+						{ num( __( '"Check table" alert (min)' ), 'check_mins', 0, 120, __( 'Flash a table nobody has visited in N min on the Take Order floor · 0 = off' ) ) }
 					</Stack>
 					<Typography sx={ { fontSize: 12, color: tokens.muted2, mt: 1.5 } }>
-						Bookable times follow your <strong>Opening Hours</strong> — set separate lunch &amp; dinner
-						services, closed days and holidays there and the widget updates automatically. First/Last
-						booking above are only used as a fallback until you&rsquo;ve set your Opening Hours.
+						{ tx( __( 'Bookable times follow your %1$s — set separate lunch & dinner services, closed days and holidays there and the widget updates automatically. First/Last booking above are only used as a fallback until you’ve set your Opening Hours.' ), <strong>{ __( 'Opening Hours' ) }</strong> ) }
 					</Typography>
 				</Card>
 
 				{ /* ---- Capacity & deposits ---- */ }
 				<Card sx={ { p: 2.5 } }>
-					{ section( 'Capacity & deposits', 'Pace the kitchen and protect big tables against no-shows.' ) }
+					{ section( __( 'Capacity & deposits' ), __( 'Pace the kitchen and protect big tables against no-shows.' ) ) }
 					<Stack direction="row" spacing={ 1.5 } flexWrap="wrap" useFlexGap>
-						{ num( 'Covers / hour', 'covers_per_hour', 0, 1000, '0 = no limit' ) }
-						{ num( 'Covers per arrival slot', 'covers_per_slot', 0, 1000, 'Guests arriving together, all bookings · 0 = off', 190 ) }
-						{ cfg.covers_per_slot > 0 && num( 'Arrival slot (min)', 'cover_slot_mins', 5, 120, 'e.g. 15 = 19:00–19:14' ) }
-						{ num( 'Suggest within (min)', 'suggest_window', 0, 360, 'Offer nearby free slots when full (0 = off)' ) }
-						{ num( 'Deposit over (guests)', 'deposit_over', 0, 100, '0 = never' ) }
-						{ num( 'Deposit / guest', 'deposit_amount', 0, 100000 ) }
+						{ num( __( 'Covers / hour' ), 'covers_per_hour', 0, 1000, __( '0 = no limit' ) ) }
+						{ num( __( 'Covers per arrival slot' ), 'covers_per_slot', 0, 1000, __( 'Guests arriving together, all bookings · 0 = off' ), 190 ) }
+						{ cfg.covers_per_slot > 0 && num( __( 'Arrival slot (min)' ), 'cover_slot_mins', 5, 120, __( 'e.g. 15 = 19:00–19:14' ) ) }
+						{ num( __( 'Suggest within (min)' ), 'suggest_window', 0, 360, __( 'Offer nearby free slots when full (0 = off)' ) ) }
+						{ num( __( 'Deposit over (guests)' ), 'deposit_over', 0, 100, __( '0 = never' ) ) }
+						{ num( __( 'Deposit / guest' ), 'deposit_amount', 0, 100000 ) }
 					</Stack>
 					<Typography sx={ { fontSize: 12, color: tokens.muted2, mt: 1.5 } }>
-						Online bookings above either covers limit are offered another time or the waitlist. Deposit amounts
-						are collected automatically once Stripe is connected in Integrations — until then the
-						widget shows the deposit note and the booking is flagged.
+						{ __( 'Online bookings above either covers limit are offered another time or the waitlist. Deposit amounts are collected automatically once Stripe is connected in Integrations — until then the widget shows the deposit note and the booking is flagged.' ) }
 					</Typography>
 				</Card>
 
 				{ /* ---- Widget appearance ---- */ }
 				<Card sx={ { p: 2.5 } }>
-					{ section( 'Widget appearance', 'Make the booking form look like your restaurant, not like a plugin.' ) }
+					{ section( __( 'Widget appearance' ), __( 'Make the booking form look like your restaurant, not like a plugin.' ) ) }
 					<Stack direction={ { xs: 'column', md: 'row' } } spacing={ 3 }>
 						<Box sx={ { flex: 1, minWidth: 260 } }>
-							<Typography sx={ { fontSize: 12.5, fontWeight: 600, color: tokens.muted, mb: 1 } }>Accent colour</Typography>
+							<Typography sx={ { fontSize: 12.5, fontWeight: 600, color: tokens.muted, mb: 1 } }>{ __( 'Accent colour' ) }</Typography>
 							<Stack direction="row" spacing={ 1 } alignItems="center" flexWrap="wrap" useFlexGap>
 								{ SWATCHES.map( ( c ) => (
 									<Box
@@ -180,7 +177,7 @@ export default function BookingSettingsView( { onBack } ) {
 											borderRadius: '8px',
 											bgcolor: c,
 											cursor: 'pointer',
-											outline: cfg.widget_accent === c ? `2px solid ${ tokens.ink }` : `1px solid ${ tokens.border2 }`,
+											outline: cfg.widget_accent === c ? `2px solid ${ tokens.ink }` : `1px solid ${ tokens.border2 }`, // wording-ignore
 											outlineOffset: 2,
 										} }
 									/>
@@ -195,7 +192,7 @@ export default function BookingSettingsView( { onBack } ) {
 							</Stack>
 
 							<Typography sx={ { fontSize: 12.5, fontWeight: 600, color: tokens.muted, mt: 2.5, mb: 0.5 } }>
-								Corner radius — { cfg.widget_radius }px
+								{ sprintf( __( 'Corner radius — %spx' ), cfg.widget_radius ) }
 							</Typography>
 							<Slider
 								value={ cfg.widget_radius }
@@ -208,38 +205,38 @@ export default function BookingSettingsView( { onBack } ) {
 
 							<Stack direction="row" spacing={ 3 } sx={ { mt: 2 } } flexWrap="wrap" useFlexGap>
 								<Box>
-									<Typography sx={ { fontSize: 12.5, fontWeight: 600, color: tokens.muted, mb: 0.75 } }>Style</Typography>
+									<Typography sx={ { fontSize: 12.5, fontWeight: 600, color: tokens.muted, mb: 0.75 } }>{ __( 'Style' ) }</Typography>
 									<ToggleButtonGroup
 										exclusive
 										size="small"
 										value={ cfg.widget_style }
 										onChange={ ( e, v ) => v && patch( { widget_style: v } ) }
 									>
-										<ToggleButton value="light">Light</ToggleButton>
-										<ToggleButton value="dark">Dark</ToggleButton>
+										<ToggleButton value="light">{ __( 'Light' ) }</ToggleButton>
+										<ToggleButton value="dark">{ __( 'Dark' ) }</ToggleButton>
 									</ToggleButtonGroup>
 								</Box>
 								<Box>
-									<Typography sx={ { fontSize: 12.5, fontWeight: 600, color: tokens.muted, mb: 0.75 } }>Font</Typography>
+									<Typography sx={ { fontSize: 12.5, fontWeight: 600, color: tokens.muted, mb: 0.75 } }>{ __( 'Font' ) }</Typography>
 									<ToggleButtonGroup
 										exclusive
 										size="small"
 										value={ cfg.widget_font }
 										onChange={ ( e, v ) => v && patch( { widget_font: v } ) }
 									>
-										<ToggleButton value="system">Clean (system)</ToggleButton>
-										<ToggleButton value="inherit">Match my theme</ToggleButton>
+										<ToggleButton value="system">{ __( 'Clean (system)' ) }</ToggleButton>
+										<ToggleButton value="inherit">{ __( 'Match my theme' ) }</ToggleButton>
 									</ToggleButtonGroup>
 								</Box>
 							</Stack>
 
 							<TextField
-								label="Intro text (above the form)"
+								label={ __( 'Intro text (above the form)' ) }
 								size="small"
 								fullWidth
 								value={ cfg.intro }
 								onChange={ ( e ) => patch( { intro: e.target.value } ) }
-								placeholder="We hold tables for 15 minutes — call for parties over 8."
+								placeholder={ __( 'We hold tables for 15 minutes — call for parties over 8.' ) }
 								sx={ { mt: 2.5, maxWidth: 420 } }
 							/>
 						</Box>
@@ -249,10 +246,10 @@ export default function BookingSettingsView( { onBack } ) {
 
 					<Stack direction="row" alignItems="center" spacing={ 1.5 } flexWrap="wrap" useFlexGap sx={ { mt: 2.5 } }>
 						<Typography sx={ { fontSize: 13, color: tokens.muted } }>
-							Add the form to any page with the <strong>DineKit Booking Form</strong> block, or this shortcode:
+							{ tx( __( 'Add the form to any page with the %1$s block, or this shortcode:' ), <strong>{ __( 'DineKit Booking Form' ) }</strong> ) }
 						</Typography>
 						<Chip
-							label="[dinekit_booking]"
+							label="[dinekit_booking]" // wording-ignore
 							onClick={ copyShortcode }
 							onDelete={ copyShortcode }
 							deleteIcon={ <ContentCopyIcon /> }
@@ -263,14 +260,14 @@ export default function BookingSettingsView( { onBack } ) {
 
 				{ /* ---- Notifications ---- */ }
 				<Card sx={ { p: 2.5 } }>
-					{ section( 'Notifications', 'Who hears about new bookings.' ) }
+					{ section( __( 'Notifications' ), __( 'Who hears about new bookings.' ) ) }
 					<Stack direction="row" spacing={ 2 } alignItems="center" flexWrap="wrap" useFlexGap>
-						{ onOff( 'Email notifications', 'emails_enabled' ) }
+						{ onOff( __( 'Email notifications' ), 'emails_enabled' ) }
 						<TextField
-							label="Notify email (staff)"
+							label={ __( 'Notify email (staff)' ) }
 							type="email"
 							size="small"
-							placeholder="Defaults to site admin"
+							placeholder={ __( 'Defaults to site admin' ) }
 							value={ cfg.notify_email }
 							onChange={ ( e ) => patch( { notify_email: e.target.value } ) }
 							sx={ { width: 260 } }
@@ -283,7 +280,7 @@ export default function BookingSettingsView( { onBack } ) {
 				open={ copied }
 				autoHideDuration={ 1800 }
 				onClose={ () => setCopied( false ) }
-				message="Shortcode copied"
+				message={ __( 'Shortcode copied' ) }
 				anchorOrigin={ { vertical: 'bottom', horizontal: 'center' } }
 			/>
 		</Box>
@@ -326,22 +323,22 @@ function WidgetPreview( { cfg } ) {
 				borderRadius: `${ radius }px`,
 				p: 2,
 				boxShadow: tokens.shadowSm,
-				fontFamily: cfg.widget_font === 'system' ? '-apple-system, "Segoe UI", Roboto, sans-serif' : 'inherit',
+				fontFamily: cfg.widget_font === 'system' ? '-apple-system, "Segoe UI", Roboto, sans-serif' : 'inherit', // wording-ignore
 			} }
 		>
-			<Typography sx={ { fontWeight: 800, fontSize: 16, color: c.ink, letterSpacing: '-0.02em' } }>Book a table</Typography>
+			<Typography sx={ { fontWeight: 800, fontSize: 16, color: c.ink, letterSpacing: '-0.02em' } }>{ __( 'Book a table' ) }</Typography>
 			<Typography sx={ { fontSize: 11.5, color: c.muted, mb: 1.5 } }>
-				{ cfg.intro || 'Live preview — this is how diners see it.' }
+				{ cfg.intro || __( 'Live preview — this is how diners see it.' ) }
 			</Typography>
 			<Stack direction="row" spacing={ 1 } sx={ { mb: 1 } }>
-				{ field( 'Date', 'Fri 10 Jul' ) }
-				{ field( 'Time', '19:30' ) }
-				{ field( 'Guests', '2 guests' ) }
+				{ field( __( 'Date' ), 'Fri 10 Jul' ) }
+				{ field( __( 'Time' ), '19:30' ) }
+				{ field( __( 'Guests' ), __( '2 guests' ) ) }
 			</Stack>
-			<Typography sx={ { fontSize: 11.5, fontWeight: 700, color: c.green, mb: 1 } }>✓ Available</Typography>
+			<Typography sx={ { fontSize: 11.5, fontWeight: 700, color: c.green, mb: 1 } }>{ __( '✓ Available' ) }</Typography>
 			<Stack direction="row" spacing={ 1 } sx={ { mb: 1.5 } }>
-				{ field( 'Name', 'Alex Diner' ) }
-				{ field( 'Email', 'alex@…' ) }
+				{ field( __( 'Name' ), 'Alex Diner' ) }
+				{ field( __( 'Email' ), 'alex@…' ) }
 			</Stack>
 			<Box
 				sx={ {
@@ -354,7 +351,7 @@ function WidgetPreview( { cfg } ) {
 					borderRadius: `${ inner }px`,
 				} }
 			>
-				Book now
+				{ __( 'Book now' ) }
 			</Box>
 		</Box>
 	);

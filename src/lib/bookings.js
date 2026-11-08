@@ -1,4 +1,5 @@
 import { tokens } from '../theme';
+import { __ } from './i18n';
 
 // Booking statuses — mirror of includes/bookings/register.php statuses().
 // order = the natural lifecycle order (used for the status dropdown).
@@ -6,13 +7,13 @@ import { tokens } from '../theme';
 // Take Order floor all read from here so every screen tells the same story
 // (amber = needs action, indigo = confirmed, green = in the building).
 export const STATUSES = [
-	{ key: 'pending', label: 'Pending', fg: tokens.amber, bg: tokens.amberSoft },
-	{ key: 'provisional', label: 'Penciled in', fg: tokens.violet, bg: tokens.violetSoft },
-	{ key: 'confirmed', label: 'Confirmed', fg: tokens.accent, bg: tokens.accentSoft },
-	{ key: 'seated', label: 'Seated', fg: tokens.green, bg: tokens.greenSoft },
-	{ key: 'completed', label: 'Completed', fg: tokens.muted, bg: tokens.soft },
-	{ key: 'cancelled', label: 'Cancelled', fg: tokens.red, bg: tokens.redSoft },
-	{ key: 'no_show', label: 'No-show', fg: tokens.red, bg: tokens.redSoft },
+	{ key: 'pending', label: __( 'Pending' ), fg: tokens.amber, bg: tokens.amberSoft },
+	{ key: 'provisional', label: __( 'Penciled in' ), fg: tokens.violet, bg: tokens.violetSoft },
+	{ key: 'confirmed', label: __( 'Confirmed' ), fg: tokens.accent, bg: tokens.accentSoft },
+	{ key: 'seated', label: __( 'Seated' ), fg: tokens.green, bg: tokens.greenSoft },
+	{ key: 'completed', label: __( 'Completed' ), fg: tokens.muted, bg: tokens.soft },
+	{ key: 'cancelled', label: __( 'Cancelled' ), fg: tokens.red, bg: tokens.redSoft },
+	{ key: 'no_show', label: __( 'No-show' ), fg: tokens.red, bg: tokens.redSoft },
 ];
 
 export const statusMeta = ( key ) =>

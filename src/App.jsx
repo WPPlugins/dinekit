@@ -22,6 +22,7 @@ import InsightsIcon from '@mui/icons-material/Insights';
 import { tokens } from './theme';
 import { useDineKit } from './data/useDineKit';
 import { useRoute } from './lib/useRoute';
+import { __, sprintf } from './lib/i18n';
 import Sidebar from './components/Sidebar';
 import Topbar from './components/Topbar';
 import MenuBuilder from './components/MenuBuilder';
@@ -39,6 +40,8 @@ import StaffView from './components/StaffView';
 import OrdersView from './components/OrdersView';
 import POSView from './components/POSView';
 import EmailsView from './components/EmailsView';
+import WordingView from './components/WordingView';
+import TranslateIcon from '@mui/icons-material/Translate';
 import MailOutlineIcon from '@mui/icons-material/MailOutline';
 import DashboardView from './components/DashboardView';
 import ReportsView from './components/ReportsView';
@@ -54,33 +57,34 @@ import CloudOffIcon from '@mui/icons-material/CloudOff';
 
 // Grouped so the sidebar reads like a product, not a feature dump.
 const NAV = [
-	{ key: 'home', label: 'Home', icon: <SpaceDashboardIcon fontSize="small" /> },
-	{ key: 'reports', label: 'Reports', icon: <InsightsIcon fontSize="small" /> },
-	{ group: 'Front of house' },
-	{ key: 'bookings', label: 'Bookings', icon: <EventNoteIcon fontSize="small" /> },
-	{ key: 'floor', label: 'Floor Plan', icon: <GridViewIcon fontSize="small" /> },
-	{ key: 'orders', label: 'Orders', icon: <ReceiptLongIcon fontSize="small" /> },
-	{ key: 'kds', label: 'Kitchen Display', icon: <RestaurantIcon fontSize="small" /> },
-	{ key: 'pos', label: 'Take Order', icon: <PointOfSaleIcon fontSize="small" /> },
-	{ key: 'events', label: 'Events', icon: <CelebrationIcon fontSize="small" /> },
-	{ key: 'guests', label: 'Guests', icon: <PeopleAltIcon fontSize="small" /> },
-	{ key: 'reviews', label: 'Reviews', icon: <StarBorderIcon fontSize="small" /> },
-	{ key: 'staff', label: 'Staff', icon: <BadgeIcon fontSize="small" /> },
-	{ group: 'Menu' },
-	{ key: 'builder', label: 'Menu Builder', icon: <RestaurantMenuIcon fontSize="small" /> },
-	{ key: 'design', label: 'Design & Preview', icon: <PaletteIcon fontSize="small" /> },
-	{ key: 'qr', label: 'QR Code', icon: <QrCode2Icon fontSize="small" /> },
-	{ group: 'Setup' },
+	{ key: 'home', label: __( 'Home' ), icon: <SpaceDashboardIcon fontSize="small" /> },
+	{ key: 'reports', label: __( 'Reports' ), icon: <InsightsIcon fontSize="small" /> },
+	{ group: __( 'Front of house' ) },
+	{ key: 'bookings', label: __( 'Bookings' ), icon: <EventNoteIcon fontSize="small" /> },
+	{ key: 'floor', label: __( 'Floor Plan' ), icon: <GridViewIcon fontSize="small" /> },
+	{ key: 'orders', label: __( 'Orders' ), icon: <ReceiptLongIcon fontSize="small" /> },
+	{ key: 'kds', label: __( 'Kitchen Display' ), icon: <RestaurantIcon fontSize="small" /> },
+	{ key: 'pos', label: __( 'Take Order' ), icon: <PointOfSaleIcon fontSize="small" /> },
+	{ key: 'events', label: __( 'Events' ), icon: <CelebrationIcon fontSize="small" /> },
+	{ key: 'guests', label: __( 'Guests' ), icon: <PeopleAltIcon fontSize="small" /> },
+	{ key: 'reviews', label: __( 'Reviews' ), icon: <StarBorderIcon fontSize="small" /> },
+	{ key: 'staff', label: __( 'Staff' ), icon: <BadgeIcon fontSize="small" /> },
+	{ group: __( 'Menu' ) },
+	{ key: 'builder', label: __( 'Menu Builder' ), icon: <RestaurantMenuIcon fontSize="small" /> },
+	{ key: 'design', label: __( 'Design & Preview' ), icon: <PaletteIcon fontSize="small" /> },
+	{ key: 'qr', label: __( 'QR Code' ), icon: <QrCode2Icon fontSize="small" /> },
+	{ group: __( 'Setup' ) },
 	// Hours live under Setup, not Menu: they describe the venue (bookings,
 	// ordering cutoffs, the open/closed banner) — a reviewer read "Opening
 	// Hours inside Menu" as a filing mistake, and he had a point.
-	{ key: 'hours', label: 'Opening Hours', icon: <ScheduleIcon fontSize="small" /> },
-	{ key: 'integrations', label: 'Integrations', icon: <ExtensionIcon fontSize="small" /> },
-	{ key: 'emails', label: 'Emails', icon: <MailOutlineIcon fontSize="small" /> },
-	{ key: 'access', label: 'Access Control', icon: <LockIcon fontSize="small" /> },
-	{ key: 'activity', label: 'Activity', icon: <HistoryIcon fontSize="small" /> },
-	{ key: 'settings', label: 'Settings', icon: <SettingsIcon fontSize="small" /> },
-	{ key: 'support', label: 'Support', icon: <SupportAgentIcon fontSize="small" /> },
+	{ key: 'hours', label: __( 'Opening Hours' ), icon: <ScheduleIcon fontSize="small" /> },
+	{ key: 'integrations', label: __( 'Integrations' ), icon: <ExtensionIcon fontSize="small" /> },
+	{ key: 'emails', label: __( 'Emails' ), icon: <MailOutlineIcon fontSize="small" /> },
+	{ key: 'wording', label: __( 'Wording' ), icon: <TranslateIcon fontSize="small" /> },
+	{ key: 'access', label: __( 'Access Control' ), icon: <LockIcon fontSize="small" /> },
+	{ key: 'activity', label: __( 'Activity' ), icon: <HistoryIcon fontSize="small" /> },
+	{ key: 'settings', label: __( 'Settings' ), icon: <SettingsIcon fontSize="small" /> },
+	{ key: 'support', label: __( 'Support' ), icon: <SupportAgentIcon fontSize="small" /> },
 ];
 
 // Feature gating by business type.
@@ -93,7 +97,7 @@ const NAV_PERM = {
 	bookings: 'bookings', floor: 'bookings', guests: 'bookings',
 	orders: 'orders', kds: 'orders', pos: 'orders', events: 'events', reviews: 'settings', staff: 'staff',
 	builder: 'menu', design: 'menu', qr: 'menu', hours: 'menu',
-	integrations: 'settings', emails: 'settings', access: 'owner', activity: 'staff', settings: 'settings',
+	integrations: 'settings', emails: 'settings', wording: 'settings', access: 'owner', activity: 'staff', settings: 'settings',
 	support: 'access',
 };
 
@@ -201,7 +205,7 @@ export default function App() {
 	const activeView = nav.some( ( n ) => n.key === view ) ? view : 'home';
 	// Installed/standalone app has no wp-admin bar, so fill the full viewport.
 	const standalone = !! ( window.DINEKIT && window.DINEKIT.standalone );
-	const shellHeight = standalone ? '100vh' : 'calc(100vh - 32px)';
+	const shellHeight = standalone ? '100vh' : 'calc(100vh - 32px)'; // wording-ignore
 
 	return (
 		<Box sx={ { display: 'flex', minHeight: shellHeight, bgcolor: tokens.bg } }>
@@ -239,8 +243,8 @@ export default function App() {
 								setQuickAdd( null );
 								setQuickMsg(
 									b && b.assignedNote
-										? `Booked · ${ b.table || '' } — ${ b.assignedNote }`
-										: `Booked${ b && b.table ? ` · ${ b.table }` : '' }${ b && b.time ? ` · ${ b.time }` : '' }`
+										? sprintf( __( 'Booked · %1$s — %2$s' ), b.table || '', b.assignedNote )
+										: [ __( 'Booked' ), b && b.table, b && b.time ].filter( Boolean ).join( ' · ' )
 								);
 							} }
 							onCancel={ () => setQuickAdd( null ) }
@@ -305,6 +309,7 @@ export default function App() {
 							{ activeView === 'staff' && <StaffView /> }
 							{ activeView === 'integrations' && <IntegrationsView /> }
 							{ activeView === 'emails' && <EmailsView /> }
+							{ activeView === 'wording' && <WordingView /> }
 							{ activeView === 'access' && <AccessView /> }
 							{ activeView === 'activity' && <AuditView /> }
 							{ activeView === 'settings' && <SettingsView /> }
@@ -331,7 +336,6 @@ function OfflineBanner() {
 		return null;
 	}
 	const syncing = online && queued > 0;
-	const held = queued === 1 ? '1 change is' : `${ queued } changes are`;
 	return (
 		<Box
 			role="status"
@@ -349,9 +353,12 @@ function OfflineBanner() {
 			} }
 		>
 			<CloudOffIcon sx={ { fontSize: 18 } } />
-			{ syncing
-				? `Back online — syncing ${ held } still saving. Keep this tab open.`
-				: `You’re offline — DineKit will reconnect automatically${ queued > 0 ? `, and ${ held } saved on this device` : '' }. Take card payments only once you’re back online.` }
+			{ syncing && ( 1 === queued
+				? __( 'Back online — syncing. 1 change is still saving. Keep this tab open.' )
+				: sprintf( __( 'Back online — syncing. %d changes are still saving. Keep this tab open.' ), queued ) ) }
+			{ ! syncing && 0 === queued && __( 'You’re offline — DineKit will reconnect automatically. Take card payments only once you’re back online.' ) }
+			{ ! syncing && 1 === queued && __( 'You’re offline — DineKit will reconnect automatically, and 1 change is saved on this device. Take card payments only once you’re back online.' ) }
+			{ ! syncing && queued > 1 && sprintf( __( 'You’re offline — DineKit will reconnect automatically, and %d changes are saved on this device. Take card payments only once you’re back online.' ), queued ) }
 		</Box>
 	);
 }

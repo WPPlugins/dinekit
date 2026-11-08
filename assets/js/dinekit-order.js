@@ -16,6 +16,15 @@
 		}
 		return e;
 	}
+	// Fill a translated sentence's %s / %d / %1$s placeholders with values.
+	function fmt( s ) {
+		var args = arguments;
+		var next = 0;
+		return String( s ).replace( /%(?:(\d+)\$)?[sd]/g, function ( m, pos ) {
+			var v = args[ pos ? parseInt( pos, 10 ) : ++next ];
+			return v == null ? '' : String( v );
+		} );
+	}
 	function priceNum( p ) {
 		var n = parseFloat( String( p == null ? '' : p ).replace( /[^0-9.\-]/g, '' ) );
 		return isNaN( n ) ? 0 : n;
@@ -104,7 +113,7 @@
 				( line.removed[ gi ] || [] ).forEach( function ( oi ) {
 					var g = item.modifiers[ gi ];
 					if ( g && g.options[ oi ] ) {
-						parts.push( 'no ' + g.options[ oi ].label );
+						parts.push( fmt( t.withoutLower || 'no %s', g.options[ oi ].label ) );
 					}
 				} );
 			} );
@@ -128,7 +137,7 @@
 			// Announce cart changes to assistive tech (not on plain view switches).
 			if ( count !== prevCount ) {
 				announce( count > 0
-					? count + ' ' + ( count === 1 ? ( t.item || 'item' ) : ( t.items || 'items' ) ) + ' · ' + ( t.total || 'Total' ) + ' ' + money( subtotal() )
+					? fmt( count === 1 ? ( t.cartOne || '%1$d item · Total %2$s' ) : ( t.cartMany || '%1$d items · Total %2$s' ), count, money( subtotal() ) )
 					: ( t.empty || 'Your basket is empty.' ) );
 			}
 			// The "Order online" heading is redundant once we're on the receipt.
@@ -167,7 +176,7 @@
 			if ( min > 0 && subtotal() < min ) {
 				bar.disabled = true;
 				bar.classList.add( 'is-min' );
-				label.textContent = ( t.minOrder || 'Minimum order' ) + ' ' + money( min );
+				label.textContent = fmt( t.minOrderAmt || 'Minimum order %s', money( min ) );
 			}
 			if ( justAdded && ! bar.disabled ) {
 				bar.classList.add( 'is-bump' );
@@ -180,7 +189,7 @@
 			var grid = el( 'div', 'dinekit-order__grid' );
 			var menuCol = el( 'div', 'dinekit-order__menu' );
 			if ( cfg.tableMode ) {
-				menuCol.appendChild( el( 'div', 'dinekit-order__table-banner', ( t.tableBanner || 'Ordering at' ) + ' ' + cfg.tableName ) );
+				menuCol.appendChild( el( 'div', 'dinekit-order__table-banner', fmt( t.orderingAt || 'Ordering at %s', cfg.tableName ) ) );
 			}
 			cfg.menu.forEach( function ( sec ) {
 				if ( ! sec.items.length ) {
@@ -207,12 +216,16 @@
 					if ( item.desc ) {
 						info.appendChild( el( 'div', 'dinekit-order__item-desc', item.desc ) );
 					}
+					var tags = allergenInfo( item );
+					if ( tags ) {
+						info.appendChild( tags );
+					}
 					if ( off ) {
 						// Kept visible (popular dishes stay on the menu) but not orderable.
 						info.appendChild( el( 'div', 'dinekit-order__item-off', t.unavailable || 'Currently unavailable' ) );
 					} else {
 						var price = item.prices.length > 1
-							? 'from ' + money( priceNum( item.prices[ 0 ].amount ) )
+							? fmt( t.fromPrice || 'from %s', money( priceNum( item.prices[ 0 ].amount ) ) )
 							: money( priceNum( item.prices[ 0 ].amount ) );
 						info.appendChild( el( 'div', 'dinekit-order__item-price', price ) );
 					}
@@ -220,7 +233,7 @@
 					if ( ! off ) {
 						var add = el( 'button', 'dinekit-order__add', t.add || 'Add' );
 						add.type = 'button';
-						add.setAttribute( 'aria-label', ( t.add || 'Add' ) + ' ' + item.title );
+						add.setAttribute( 'aria-label', fmt( t.addDish || 'Add %s', item.title ) );
 						add.addEventListener( 'click', function () { onAdd( item ); } );
 						card.appendChild( add );
 					}
@@ -284,7 +297,7 @@
 			co.type = 'button';
 			if ( min > 0 && subtotal() < min ) {
 				co.disabled = true;
-				co.textContent = ( t.minOrder || 'Minimum order' ) + ' ' + money( min );
+				co.textContent = fmt( t.minOrderAmt || 'Minimum order %s', money( min ) );
 			}
 			co.addEventListener( 'click', function () { state.view = 'checkout'; render(); } );
 			cart.appendChild( co );
@@ -343,6 +356,10 @@
 			if ( item.desc ) {
 				modal.appendChild( el( 'p', 'dinekit-order__modal-desc', item.desc ) );
 			}
+			var mtags = allergenInfo( item );
+			if ( mtags ) {
+				modal.appendChild( mtags );
+			}
 
 			if ( item.prices.length > 1 ) {
 				var pg = el( 'div', 'dinekit-order__group' );
@@ -359,7 +376,7 @@
 					}
 					inp.addEventListener( 'change', function () { sel.priceIndex = pi; upd(); } );
 					lab.appendChild( inp );
-					lab.appendChild( el( 'span', null, ( p.label || 'Price' ) + ' — ' + money( priceNum( p.amount ) ) ) );
+					lab.appendChild( el( 'span', null, ( p.label || t.price || 'Price' ) + ' — ' + money( priceNum( p.amount ) ) ) );
 					pg.appendChild( lab );
 				} );
 				modal.appendChild( pg );
@@ -367,7 +384,7 @@
 
 			( item.modifiers || [] ).forEach( function ( g, gi ) {
 				var grp = el( 'div', 'dinekit-order__group' );
-				var lbl = g.name + ( g.type === 'choose' && g.min < 1 ? ' (' + ( t.optional || 'optional' ) + ')' : '' );
+				var lbl = g.type === 'choose' && g.min < 1 ? fmt( t.optionalGroup || '%s (optional)', g.name ) : g.name;
 				grp.setAttribute( 'role', 'group' );
 				grp.setAttribute( 'aria-label', lbl );
 				grp.appendChild( el( 'div', 'dinekit-order__group-label', lbl ) );
@@ -385,7 +402,7 @@
 							}
 						} );
 						lab.appendChild( inp );
-						lab.appendChild( el( 'span', null, 'No ' + o.label ) );
+						lab.appendChild( el( 'span', null, fmt( t.without || 'No %s', o.label ) ) );
 					} else {
 						var single = ( g.max === 1 );
 						inp.type = single ? 'radio' : 'checkbox';
@@ -486,7 +503,7 @@
 			}
 			function upd() {
 				foot.querySelector( '.dinekit-order__qty span' ).textContent = String( sel.qty );
-				addBtn.textContent = ( t.addToOrder || 'Add to order' ) + ' · ' + money( unit() * sel.qty );
+				addBtn.textContent = fmt( t.addToOrderAmt || 'Add to order · %s', money( unit() * sel.qty ) );
 			}
 			upd();
 		}
@@ -510,11 +527,37 @@
 				else if ( c === 'h' ) { out += ( h12 < 10 ? '0' : '' ) + h12; }
 				else if ( c === 'H' ) { out += hm.slice( 0, 2 ); }
 				else if ( c === 'i' ) { out += m; }
-				else if ( c === 'a' ) { out += h < 12 ? 'am' : 'pm'; }
-				else if ( c === 'A' ) { out += h < 12 ? 'AM' : 'PM'; }
+				else if ( c === 'a' ) { out += h < 12 ? ( t.am || 'am' ) : ( t.pm || 'pm' ); }
+				else if ( c === 'A' ) { out += h < 12 ? ( t.amUpper || 'AM' ) : ( t.pmUpper || 'PM' ); }
 				else { out += c; }
 			}
 			return out;
+		}
+
+		// Allergens, "may contain" and dietary tags for a dish, worded as on the
+		// menu, so a diner can check before paying. Nothing shown = none declared.
+		function allergenInfo( item ) {
+			var all = item.allergens || [];
+			var tr = item.traces || [];
+			var diet = item.dietary || [];
+			if ( ! all.length && ! tr.length && ! diet.length ) {
+				return null;
+			}
+			var box = el( 'div', 'dinekit-order__allergens' );
+			if ( diet.length ) {
+				var dl = el( 'div', 'dinekit-order__diet' );
+				diet.forEach( function ( d ) {
+					dl.appendChild( el( 'span', 'dinekit-order__diet-tag', d ) );
+				} );
+				box.appendChild( dl );
+			}
+			if ( all.length ) {
+				box.appendChild( el( 'div', 'dinekit-order__contains', fmt( t.contains || 'Contains: %s', all.join( ', ' ) ) ) );
+			}
+			if ( tr.length ) {
+				box.appendChild( el( 'div', 'dinekit-order__traces', fmt( t.mayContain || 'May contain: %s', tr.join( ', ' ) ) ) );
+			}
+			return box;
 		}
 
 		function buildSlots() {
@@ -594,7 +637,7 @@
 						var o = sel.options[ i ];
 						if ( full[ o.value ] ) {
 							o.disabled = true;
-							o.textContent = o.textContent + ' — ' + ( t.slotFull || 'fully booked' );
+							o.textContent = fmt( t.slotFullAt || '%s — fully booked', o.textContent );
 							if ( o.selected ) {
 								selectedWentFull = true;
 							}
@@ -722,10 +765,10 @@
 				var min = cfg.minOrder || 0;
 				if ( min > 0 && st < min ) {
 					submit.disabled = true;
-					submit.textContent = ( t.minOrder || 'Minimum order' ) + ' ' + money( min );
+					submit.textContent = fmt( t.minOrderAmt || 'Minimum order %s', money( min ) );
 				} else {
 					submit.disabled = false;
-					submit.textContent = placeLabel + ' · ' + money( orderTotal );
+					submit.textContent = fmt( placeLabel, money( orderTotal ) );
 				}
 			}
 
@@ -798,12 +841,23 @@
 				// Bumped on every refill so a slow answer for a day the diner has
 				// already switched away from can't overwrite the current list.
 				var fillSeq = 0;
+				// Set while today can't be ordered for (closed, and the restaurant
+				// doesn't take orders for later today). A future day clears it.
+				var closedToday = '';
+				var whenNote = el( 'p', 'dinekit-order__when-note' );
+				var setClosed = function ( msg ) {
+					closedToday = msg || '';
+					whenNote.textContent = msg || '';
+					whenNote.style.display = msg ? '' : 'none';
+				};
+				setClosed( '' );
 				// Today: ASAP straight away, then the times the server says it will
 				// accept (now + prep, inside today's opening hours). Only if that
 				// call fails do we fall back to counting forward locally; the server
 				// still refuses an invalid time at checkout either way.
 				function fillTimesToday() {
 					var seq = ++fillSeq;
+					setClosed( '' );
 					whenSel.innerHTML = '';
 					var o0 = document.createElement( 'option' );
 					o0.value = 'asap';
@@ -828,6 +882,28 @@
 					fetch( cfg.restUrl + 'checkout-slots', { credentials: 'same-origin' } )
 						.then( function ( r ) { return r.ok ? r.json() : null; } )
 						.then( function ( d ) {
+							if ( seq !== fillSeq ) {
+								return;
+							}
+							if ( d && false === d.accepting ) {
+								// Closed: no "As soon as possible". Either later
+								// times today (the restaurant's choice) or nothing.
+								whenSel.innerHTML = '';
+								if ( d.laterToday && d.slots && d.slots.length ) {
+									whenNote.textContent = d.message || '';
+									whenNote.style.display = d.message ? '' : 'none';
+									addTimes( d.slots );
+									return;
+								}
+								var oc = document.createElement( 'option' );
+								oc.value = '';
+								oc.textContent = t.closedNow || 'Closed now';
+								oc.disabled = true;
+								oc.selected = true;
+								whenSel.appendChild( oc );
+								setClosed( d.message || t.closedNow || 'Closed now' );
+								return;
+							}
 							addTimes( d && d.slots ? d.slots : buildSlots() );
 						} )
 						.catch( function () {
@@ -838,6 +914,7 @@
 				// capacity) and offer only real trading times — no ASAP.
 				function fillTimesForDay( iso ) {
 					var seq = ++fillSeq;
+					setClosed( '' );
 					whenSel.innerHTML = '';
 					fetch( cfg.restUrl + 'checkout-slots?date=' + encodeURIComponent( iso ), { credentials: 'same-origin' } )
 						.then( function ( r ) { return r.ok ? r.json() : null; } )
@@ -875,6 +952,7 @@
 					} );
 				}
 				whenL.appendChild( whenSel );
+				whenL.appendChild( whenNote );
 				form.appendChild( whenL );
 			}
 
@@ -888,8 +966,8 @@
 			hp.appendChild( hpi );
 			form.appendChild( hp );
 
-			var placeLabel = tableTab ? ( t.sendToKitchen || 'Send to kitchen' ) : ( t.placeOrder || 'Place order' );
-			var submit = el( 'button', 'dinekit-order__place', placeLabel + ' · ' + money( orderTotal ) );
+			var placeLabel = tableTab ? ( t.kitchenAmt || 'Send to kitchen · %s' ) : ( t.placeOrderAmt || 'Place order · %s' );
+			var submit = el( 'button', 'dinekit-order__place', fmt( placeLabel, money( orderTotal ) ) );
 			submit.type = 'submit';
 			form.appendChild( submit );
 			var result = el( 'p', 'dinekit-order__result' );
@@ -934,6 +1012,11 @@
 					return;
 				}
 
+				if ( closedToday && ! ( form.whenDate && form.whenDate.value ) ) {
+					result.textContent = closedToday;
+					result.classList.add( 'is-no' );
+					return;
+				}
 				var name = form.name.value.trim();
 				var email = form.email.value.trim();
 				var phone = form.phone.value.trim();
@@ -1059,7 +1142,7 @@
 						return;
 					}
 					if ( res.d.amount ) {
-						btn.textContent = ( t.payNow || 'Pay now' ) + ' · ' + money( typeof res.d.displayAmount === 'number' ? res.d.displayAmount : res.d.amount / 100 );
+						btn.textContent = fmt( t.payNowAmount || 'Pay now · %s', money( typeof res.d.displayAmount === 'number' ? res.d.displayAmount : res.d.amount / 100 ) );
 					}
 					var elements = stripe.elements( { clientSecret: res.d.clientSecret } );
 					var paymentEl = elements.create( 'payment' );
@@ -1159,7 +1242,7 @@
 			var heldUnpaid = ! state.paid && state.done && state.done.held;
 			var title = state.held ? ( t.held || t.placed ) : state.paid ? ( t.paid || t.placed || 'Payment received' ) : heldUnpaid ? ( t.received || 'Order received!' ) : ( t.placed || 'Order placed!' );
 			box.appendChild( el( 'div', 'dinekit-order__done-title', title ) );
-			box.appendChild( el( 'div', 'dinekit-order__done-num', ( t.orderNumber || 'Your order number is' ) + ' #' + ( state.done && state.done.number ) ) );
+			box.appendChild( el( 'div', 'dinekit-order__done-num', fmt( t.orderNumberIs || 'Your order number is #%s', state.done && state.done.number ) ) );
 			box.appendChild( el( 'p', null, ( state.held || heldUnpaid ) ? ( t.receivedMsg || '' ) : ( t.collectMsg || '' ) ) );
 			app.appendChild( box );
 		}

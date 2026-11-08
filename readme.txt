@@ -4,7 +4,7 @@ Tags: restaurant menu, online ordering, restaurant reservations, qr menu, allerg
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.2.25
+Stable tag: 1.2.26
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -122,6 +122,11 @@ DineKit's optional **text message (SMS)** feature uses **Twilio**, with your own
 * Terms: https://www.twilio.com/en-us/legal/tos
 * Privacy: https://www.twilio.com/en-us/legal/privacy
 
+DineKit's optional **AI translation** feature (DineKit → Wording → Translate with AI) uses **Anthropic's Claude API**, with your own Anthropic API key. Anthropic is contacted only after you save a key and press "Translate new text" or "Redo all AI translations": DineKit then sends DineKit's own interface text (the English phrases listed on the Wording screen) and the language you chose to Anthropic's API (https://api.anthropic.com) and saves the translations it returns as your wording. No menu content, guest, booking or order data, and no other site data, is ever sent. Your API key is stored encrypted on your own site and is never shown again after saving. If you do not save a key, Anthropic is never contacted. Anthropic is a third-party service; by using it you agree to Anthropic's terms and privacy policy:
+
+* Terms: https://www.anthropic.com/legal/commercial-terms
+* Privacy: https://www.anthropic.com/legal/privacy
+
 DineKit's optional **direct support** feature (DineKit → Support) sends your support request to Web Level Up, the makers of DineKit, at https://weblevelup.co.uk. If you have never used Support, this service is never contacted:
 
 * When you send a request or reply, DineKit transmits the name, email address, subject and message you typed, plus your site address (used to link replies back to your dashboard and keep your ticket history together).
@@ -157,6 +162,9 @@ To build the admin app from source: `npm install` then `npm run build` (Vite).
 14. The till knows the guest — open a table and see who's sitting there: VIP flag, allergies, the booking's note and their standing service note, right above the order pad.
 
 == Changelog ==
+
+= 1.2.26 =
+* New: addressed customer requests.
 
 = 1.2.25 =
 * New: addressed customer requests.

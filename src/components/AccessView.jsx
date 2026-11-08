@@ -6,6 +6,7 @@ import { api } from '../api/client';
 import Page from './ui/Page';
 import PageHeader from './ui/PageHeader';
 import Card from './ui/Card';
+import { __, tx } from '../lib/i18n';
 
 // Role → permission matrix. The site owner (WP admin) always has everything, so
 // their row is shown locked-on for clarity and can't be edited here.
@@ -19,7 +20,7 @@ export default function AccessView() {
 	if ( ! data ) {
 		return (
 			<Page>
-				<PageHeader title="Access Control" />
+				<PageHeader title={ __( 'Access Control' ) } />
 				<Box sx={ { display: 'flex', justifyContent: 'center', mt: 8 } }><CircularProgress /></Box>
 			</Page>
 		);
@@ -42,14 +43,14 @@ export default function AccessView() {
 	return (
 		<Page>
 			<PageHeader
-				title="Access Control"
-				subtitle="Choose what each staff role can do. The owner (site admin) always has full access."
+				title={ __( 'Access Control' ) }
+				subtitle={ __( 'Choose what each staff role can do. The owner (site admin) always has full access.' ) }
 			/>
 			<Card sx={ { p: 0, overflowX: 'auto' } }>
 				<Box component="table" sx={ { width: '100%', borderCollapse: 'collapse', minWidth: 720 } }>
 					<Box component="thead">
 						<Box component="tr">
-							<Box component="th" sx={ { ...th, textAlign: 'left' } }>Role</Box>
+							<Box component="th" sx={ { ...th, textAlign: 'left' } }>{ __( 'Role' ) }</Box>
 							{ permKeys.map( ( pk ) => (
 								<Box component="th" key={ pk } sx={ { ...th, textAlign: 'center' } }>{ data.permissions[ pk ] }</Box>
 							) ) }
@@ -59,7 +60,7 @@ export default function AccessView() {
 						<Box component="tr" sx={ { bgcolor: tokens.accentSoft } }>
 							<Box component="td" sx={ { ...td, textAlign: 'left' } }>
 								<Box sx={ { display: 'flex', alignItems: 'center', gap: 0.75, fontWeight: 700, fontSize: 14 } }>
-									<LockIcon sx={ { fontSize: 16, color: tokens.accent } } /> Owner (site admin)
+									<LockIcon sx={ { fontSize: 16, color: tokens.accent } } /> { __( 'Owner (site admin)' ) }
 								</Box>
 							</Box>
 							{ permKeys.map( ( pk ) => (
@@ -85,7 +86,7 @@ export default function AccessView() {
 				</Box>
 			</Card>
 			<Typography sx={ { fontSize: 13, color: tokens.muted, mt: 2, maxWidth: 720 } }>
-				Refunding or voiding paid orders and deposits is controlled by <strong>Issue refunds / void paid</strong> — keep it to trusted roles. These permissions take effect for a staff member once you give them a login from the Staff screen. Changes save automatically.
+				{ tx( __( 'Refunding or voiding paid orders and deposits is controlled by %1$s — keep it to trusted roles. These permissions take effect for a staff member once you give them a login from the Staff screen. Changes save automatically.' ), <strong>{ __( 'Issue refunds / void paid' ) }</strong> ) }
 			</Typography>
 		</Page>
 	);

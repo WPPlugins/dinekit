@@ -16,13 +16,14 @@ import EmptyState from './ui/EmptyState';
 import StatTile from './ui/StatTile';
 import Card from './ui/Card';
 import { TilesSkeleton, ChartSkeleton } from './ui/Skeletons';
+import { __, sprintf, _n, tx } from '../lib/i18n';
 
 const RANGES = [
-	{ key: '7', label: '7 days', days: 6 },
-	{ key: '30', label: '30 days', days: 29 },
-	{ key: '90', label: '90 days', days: 89 },
+	{ key: '7', label: __( '7 days' ), days: 6 },
+	{ key: '30', label: __( '30 days' ), days: 29 },
+	{ key: '90', label: __( '90 days' ), days: 89 },
 ];
-const WEEKDAYS = [ 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat' ];
+const WEEKDAYS = [ __( 'Sun' ), __( 'Mon' ), __( 'Tue' ), __( 'Wed' ), __( 'Thu' ), __( 'Fri' ), __( 'Sat' ) ];
 
 // % change vs the previous period (null → no badge).
 function pct( cur, prev ) {
@@ -70,10 +71,13 @@ export default function ReportsView( { businessType } ) {
 	};
 
 	const exportCsv = () => {
-		const head = 'date,bookings,covers,orders,revenue';
-		const rows = d.perDay.map( ( r ) => [ r.date, r.bookings, r.covers, r.orders, r.revenue ].join( ',' ) );
+		// Every cell quoted, so a reworded header with a comma can't shift columns.
+		const cell = ( v ) => '"' + String( v == null ? '' : v ).replace( /"/g, '""' ) + '"';
+		const line = ( cells ) => cells.map( cell ).join( ',' );
+		const head = line( [ __( 'date' ), __( 'bookings' ), __( 'covers' ), __( 'orders' ), __( 'revenue' ) ] );
+		const rows = d.perDay.map( ( r ) => line( [ r.date, r.bookings, r.covers, r.orders, r.revenue ] ) );
 		const dishes = d.topDishes.length
-			? [ '', 'top dishes', 'dish,qty,revenue', ...d.topDishes.map( ( t ) => `"${ t.title.replace( /"/g, '""' ) }",${ t.qty },${ t.revenue }` ) ]
+			? [ '', line( [ __( 'top dishes' ) ] ), line( [ __( 'dish' ), __( 'qty' ), __( 'revenue' ) ] ), ...d.topDishes.map( ( t ) => line( [ t.title, t.qty, t.revenue ] ) ) ]
 			: [];
 		const csv = [ head, ...rows, ...dishes ].join( '\n' );
 		const a = document.createElement( 'a' );
@@ -88,8 +92,8 @@ export default function ReportsView( { businessType } ) {
 	return (
 		<Page>
 			<PageHeader
-				title="Reports"
-				subtitle="How your restaurant is performing — covers, revenue and what's selling."
+				title={ __( 'Reports' ) }
+				subtitle={ __( "How your restaurant is performing — covers, revenue and what's selling." ) }
 				actions={
 					<Stack direction="row" spacing={ 1.5 } alignItems="center">
 						<ToggleButtonGroup
@@ -112,7 +116,7 @@ export default function ReportsView( { businessType } ) {
 							disabled={ loading || ! d }
 							sx={ { minHeight: 34 } }
 						>
-							Export
+							{ __( 'Export' ) }
 						</Button>
 					</Stack>
 				}
@@ -127,28 +131,28 @@ export default function ReportsView( { businessType } ) {
 				<>
 					{ /* KPI row — deltas vs the preceding period */ }
 					<Stack direction="row" spacing={ 2 } flexWrap="wrap" useFlexGap sx={ { mb: 3 } }>
-						{ isDinein && <StatTile label="Covers" value={ d.covers } sub={ `${ d.coversPerDay }/day avg` } icon={ <GroupsIcon /> } tint={ { fg: tokens.accent, bg: tokens.accentSoft } } delta={ prev && pct( d.covers, prev.covers ) } /> }
-						{ isDinein && <StatTile label="Bookings" value={ d.bookings } sub={ `party of ${ d.avgParty } avg` } icon={ <EventSeatIcon /> } tint={ { fg: tokens.sky, bg: tokens.skySoft } } delta={ prev && pct( d.bookings, prev.bookings ) } /> }
-						{ isDinein && <StatTile label="No-show rate" value={ `${ d.noShowRate }%` } sub={ `${ d.noShow } no-shows · ${ d.cancelled } cancelled` } icon={ <PersonOffIcon /> } tint={ d.noShowRate >= 10 ? { fg: tokens.red, bg: tokens.redSoft } : { fg: tokens.muted, bg: tokens.soft } } /> }
-						{ isTakeaway && <StatTile label="Revenue" value={ money( d.revenue ) } sub={ `${ d.orders } orders` } icon={ <PaymentsIcon /> } tint={ { fg: tokens.green, bg: tokens.greenSoft } } delta={ prev && pct( d.revenue, prev.revenue ) } /> }
-						{ isTakeaway && <StatTile label="Avg order" value={ money( d.avgOrder ) } icon={ <ReceiptLongIcon /> } tint={ { fg: tokens.violet, bg: tokens.violetSoft } } /> }
+						{ isDinein && <StatTile label={ __( 'Covers' ) } value={ d.covers } sub={ sprintf( __( '%s/day avg' ), d.coversPerDay ) } icon={ <GroupsIcon /> } tint={ { fg: tokens.accent, bg: tokens.accentSoft } } delta={ prev && pct( d.covers, prev.covers ) } /> }
+						{ isDinein && <StatTile label={ __( 'Bookings' ) } value={ d.bookings } sub={ sprintf( __( 'party of %s avg' ), d.avgParty ) } icon={ <EventSeatIcon /> } tint={ { fg: tokens.sky, bg: tokens.skySoft } } delta={ prev && pct( d.bookings, prev.bookings ) } /> }
+						{ isDinein && <StatTile label={ __( 'No-show rate' ) } value={ `${ d.noShowRate }%` } sub={ sprintf( _n( '%s no-show', '%s no-shows', d.noShow ), d.noShow ) + ' · ' + sprintf( _n( '%s cancelled', '%s cancelled', d.cancelled ), d.cancelled ) } icon={ <PersonOffIcon /> } tint={ d.noShowRate >= 10 ? { fg: tokens.red, bg: tokens.redSoft } : { fg: tokens.muted, bg: tokens.soft } } /> }
+						{ isTakeaway && <StatTile label={ __( 'Revenue' ) } value={ money( d.revenue ) } sub={ sprintf( _n( '%s order', '%s orders', d.orders ), d.orders ) } icon={ <PaymentsIcon /> } tint={ { fg: tokens.green, bg: tokens.greenSoft } } delta={ prev && pct( d.revenue, prev.revenue ) } /> }
+						{ isTakeaway && <StatTile label={ __( 'Avg order' ) } value={ money( d.avgOrder ) } icon={ <ReceiptLongIcon /> } tint={ { fg: tokens.violet, bg: tokens.violetSoft } } /> }
 					</Stack>
 
 					{ /* Trend chart */ }
 					<Card sx={ { mb: 3 } }>
 						<Stack direction="row" alignItems="center" justifyContent="space-between" sx={ { mb: 2 } }>
 							<Box>
-								<Typography sx={ { fontWeight: 650, fontSize: 15 } }>Daily trend</Typography>
+								<Typography sx={ { fontWeight: 650, fontSize: 15 } }>{ __( 'Daily trend' ) }</Typography>
 								{ prev && (
 									<Typography sx={ { fontSize: 12.5, color: tokens.muted } }>
-										vs { prettyDate( addDays( d.from, -( d.perDay.length ) ) ) } – { prettyDate( addDays( d.from, -1 ) ) }
+										{ sprintf( __( 'vs %1$s – %2$s' ), prettyDate( addDays( d.from, -( d.perDay.length ) ) ), prettyDate( addDays( d.from, -1 ) ) ) }
 									</Typography>
 								) }
 							</Box>
 							{ isDinein && isTakeaway && (
 								<ToggleButtonGroup size="small" exclusive value={ metric } onChange={ ( e, v ) => v && setMetric( v ) }>
-									<ToggleButton value="covers" sx={ { px: 1.5 } }>Covers</ToggleButton>
-									<ToggleButton value="revenue" sx={ { px: 1.5 } }>Revenue</ToggleButton>
+									<ToggleButton value="covers" sx={ { px: 1.5 } }>{ __( 'Covers' ) }</ToggleButton>
+									<ToggleButton value="revenue" sx={ { px: 1.5 } }>{ __( 'Revenue' ) }</ToggleButton>
 								</ToggleButtonGroup>
 							) }
 						</Stack>
@@ -158,12 +162,13 @@ export default function ReportsView( { businessType } ) {
 					<Stack direction={ { xs: 'column', lg: 'row' } } spacing={ 3 } alignItems="flex-start">
 						{ /* Top dishes */ }
 						{ isTakeaway && (
-							<Panel title="Top dishes" sx={ { flex: 1, width: '100%' } }>
+							<Panel title={ __( 'Top dishes' ) } sx={ { flex: 1, width: '100%' } }>
 								{ d.topDishes.length === 0 ? (
-									<Muted>No orders in this period yet.</Muted>
+									<Muted>{ __( 'No orders in this period yet.' ) }</Muted>
 								) : (
 									<Stack spacing={ 0 }>
 										{ d.topDishes.map( ( dish, i ) => (
+											// wording-ignore-next-line
 											<Stack key={ i } direction="row" alignItems="center" spacing={ 1.5 } sx={ { py: 1, borderBottom: i < d.topDishes.length - 1 ? `1px solid ${ tokens.soft }` : 'none' } }>
 												<Typography sx={ { width: 20, color: i < 3 ? tokens.accent : tokens.muted2, fontWeight: i < 3 ? 650 : 400, fontVariantNumeric: 'tabular-nums', fontSize: 13 } }>{ i + 1 }</Typography>
 												<Typography sx={ { flex: 1, fontSize: 14, fontWeight: 500 } } noWrap>{ dish.title }</Typography>
@@ -178,11 +183,11 @@ export default function ReportsView( { businessType } ) {
 
 						{ /* Busiest days */ }
 						{ isDinein && (
-							<Panel title="Busiest days" sx={ { flex: 1, width: '100%' } }>
+							<Panel title={ __( 'Busiest days' ) } sx={ { flex: 1, width: '100%' } }>
 								<WeekdayBars byWeekday={ d.byWeekday } />
 								{ d.busiestHour !== null && (
 									<Typography sx={ { fontSize: 13, color: tokens.muted, mt: 2 } }>
-										Peak arrival time: <strong style={ { color: tokens.ink2 } }>{ String( d.busiestHour ).padStart( 2, '0' ) }:00</strong>
+										{ tx( __( 'Peak arrival time: %s' ), <strong style={ { color: tokens.ink2 } }>{ String( d.busiestHour ).padStart( 2, '0' ) }:00</strong> ) }
 									</Typography>
 								) }
 							</Panel>
@@ -190,12 +195,12 @@ export default function ReportsView( { businessType } ) {
 
 						{ /* Booking sources */ }
 						{ isDinein && d.sources.length > 0 && (
-							<Panel title="Booking sources" sx={ { width: { xs: '100%', lg: 'clamp(240px, 22%, 320px)' }, flexShrink: 0 } }>
+							<Panel title={ __( 'Booking sources' ) } sx={ { width: { xs: '100%', lg: 'clamp(240px, 22%, 320px)' }, flexShrink: 0 } }>
 								<Stack spacing={ 1 }>
 									{ d.sources.map( ( s, i ) => (
 										<Stack key={ i } direction="row" alignItems="center" spacing={ 1 }>
 											<Box sx={ { width: 8, height: 8, borderRadius: '50%', bgcolor: [ tokens.accent, tokens.violet, tokens.sky, tokens.amber ][ i % 4 ] } } />
-											<Typography sx={ { flex: 1, fontSize: 14, textTransform: 'capitalize' } }>{ s.source === 'admin' ? 'Added by staff' : s.source }</Typography>
+											<Typography sx={ { flex: 1, fontSize: 14, textTransform: 'capitalize' } }>{ s.source === 'admin' ? __( 'Added by staff' ) : s.source }</Typography>
 											<Typography sx={ { fontSize: 14, fontWeight: 600, fontVariantNumeric: 'tabular-nums' } }>{ s.count }</Typography>
 										</Stack>
 									) ) }
@@ -222,8 +227,8 @@ function AreaChart( { perDay, metric, money } ) {
 		return (
 			<EmptyState
 				icon={ <ShowChartIcon /> }
-				title="Nothing to chart yet"
-				description="Once you take bookings or orders, your daily trend appears here."
+				title={ __( 'Nothing to chart yet' ) }
+				description={ __( 'Once you take bookings or orders, your daily trend appears here.' ) }
 			/>
 		);
 	}
@@ -255,7 +260,7 @@ function AreaChart( { perDay, metric, money } ) {
 				{ pts.map( ( p, i ) => (
 					<g key={ i }>
 						<circle cx={ p.x } cy={ p.y } r="9" fill="transparent">
-							<title>{ `${ prettyDate( p.date ) }: ${ metric === 'revenue' ? money( p.v ) : p.v + ' covers' }` }</title>
+							<title>{ `${ prettyDate( p.date ) }: ${ metric === 'revenue' ? money( p.v ) : sprintf( _n( '%s cover', '%s covers', p.v ), p.v ) }` }</title>
 						</circle>
 						{ p.v > 0 && p.v === max && (
 							<circle cx={ p.x } cy={ p.y } r="3.2" fill={ tokens.accent } stroke="#fff" strokeWidth="1.5" />
@@ -294,7 +299,7 @@ function WeekdayBars( { byWeekday } ) {
 									height: '100%',
 									borderRadius: 999,
 									background: isMax
-										? `linear-gradient(90deg, #6366f1, ${ tokens.accent })`
+										? `linear-gradient(90deg, #6366f1, ${ tokens.accent })` // wording-ignore
 										: `${ tokens.accent }55`,
 									transition: 'width .3s ease',
 								} }

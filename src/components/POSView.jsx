@@ -26,6 +26,8 @@ import { printDoc, esc } from '../lib/print';
 import Page from './ui/Page';
 import PageHeader from './ui/PageHeader';
 import Card from './ui/Card';
+import { __, sprintf } from '../lib/i18n';
+import { tenderLabel, tenderWord, readerStatusLabel } from '../lib/orderLabels';
 
 // A dine-in tab stays open (and payable) in Take Order for ANY status except the
 // terminal ones — so a status change made on the Orders board or another tablet
@@ -75,11 +77,11 @@ const durMins = ( m ) => {
 		return '';
 	}
 	if ( m < 60 ) {
-		return `${ m }m`;
+		return sprintf( __( '%dm' ), m );
 	}
 	const h = Math.floor( m / 60 );
 	const mm = m % 60;
-	return mm ? `${ h }h ${ String( mm ).padStart( 2, '0' ) }m` : `${ h }h`;
+	return mm ? sprintf( __( '%1$dh %2$sm' ), h, String( mm ).padStart( 2, '0' ) ) : sprintf( __( '%dh' ), h );
 };
 
 // "26 Jul, 18:04" for the table's order history.
@@ -155,15 +157,15 @@ const tabTiming = ( order ) => {
 function tabStage( tab ) {
 	const items = tab.items || [];
 	if ( ! items.length ) {
-		return 'Seated';
+		return __( 'Seated' );
 	}
 	if ( items.some( ( li ) => li.fired && ( li.kstage === 'new' || li.kstage === 'preparing' ) ) ) {
-		return 'Cooking';
+		return __( 'Cooking' );
 	}
 	if ( items.some( ( li ) => ! li.fired ) ) {
-		return 'Ordered';
+		return __( 'Ordered' );
 	}
-	return 'Served';
+	return __( 'Served' );
 }
 
 // Minutes since the floor last touched this table: a check, the latest round
@@ -195,8 +197,8 @@ const minsUntil = ( hm ) => {
 function PadNotes( { booking, intel } ) {
 	const [ open, setOpen ] = useState( true );
 	const notes = [
-		booking && booking.notes ? { label: 'Booking note', text: booking.notes } : null,
-		intel && intel.notes ? { label: 'Guest note', text: intel.notes } : null,
+		booking && booking.notes ? { label: __( 'Booking note' ), text: booking.notes } : null,
+		intel && intel.notes ? { label: __( 'Guest note' ), text: intel.notes } : null,
 	].filter( Boolean );
 	if ( ! notes.length ) {
 		return null;
@@ -204,7 +206,7 @@ function PadNotes( { booking, intel } ) {
 	if ( ! open ) {
 		return (
 			<Chip
-				label={ `📝 Notes · ${ notes.length }` }
+				label={ sprintf( __( '📝 Notes · %d' ), notes.length ) }
 				onClick={ () => setOpen( true ) }
 				size="small"
 				sx={ { mt: 0.75, height: 22, fontSize: 11.5, fontWeight: 700, cursor: 'pointer', bgcolor: tokens.amberSoft, color: tokens.amber, border: `1px solid ${ tokens.amber }` } }
@@ -226,7 +228,7 @@ function PadNotes( { booking, intel } ) {
 					component="button"
 					type="button"
 					onClick={ () => setOpen( false ) }
-					title="Fold the notes away for this table"
+					title={ __( 'Fold the notes away for this table' ) }
 					sx={ { border: 'none', background: 'none', cursor: 'pointer', color: tokens.amber, fontSize: 14, fontWeight: 700, p: 0, lineHeight: 1 } }
 				>
 					✕
@@ -249,29 +251,29 @@ function ClearSheet( { table, money, onClean, onHistory, onClose } ) {
 		return () => { live = false; };
 	}, [ table.id ] );
 	const count = last ? ( last.items || [] ).reduce( ( n, l ) => n + ( Number( l.qty ) || 1 ), 0 ) : 0;
-	const paidVia = last ? [ ...new Set( ( last.tenders || [] ).map( ( t ) => t.type ) ) ].join( ', ' ) : '';
+	const paidVia = last ? [ ...new Set( ( last.tenders || [] ).map( ( t ) => t.type ) ) ].map( tenderWord ).join( ', ' ) : '';
 	const settledAt = last && ( last.tenders || [] ).length ? ( last.tenders[ last.tenders.length - 1 ].t || last.placed ) : ( last ? last.placed : '' );
 	return (
 		<Modal open onClose={ onClose } sx={ { maxWidth: 440 } }>
 			<Box sx={ { p: 2.5 } }>
-				<Typography variant="h6" sx={ { fontSize: 17 } }>{ table.name } needs clearing</Typography>
+				<Typography variant="h6" sx={ { fontSize: 17 } }>{ sprintf( __( '%s needs clearing' ), table.name ) }</Typography>
 				<Typography sx={ { fontSize: 12.5, color: tokens.muted, mb: 1.5 } }>
-					The bill is settled — wipe the table down, then free it for the next party.
+					{ __( 'The bill is settled — wipe the table down, then free it for the next party.' ) }
 				</Typography>
 				{ last === null && <Stack alignItems="center" sx={ { py: 1.5 } }><CircularProgress size={ 18 } /></Stack> }
 				{ !! last && (
 					<Box sx={ { mb: 2, px: 1.5, py: 1.25, borderRadius: '10px', bgcolor: tokens.soft } }>
 						<Typography sx={ { fontSize: 13.5, fontWeight: 700, color: tokens.ink } }>
-							Last tab · #{ last.number } · { money( Number( last.grandTotal ) ) }
+							{ sprintf( __( 'Last tab · #%1$s · %2$s' ), last.number, money( Number( last.grandTotal ) ) ) }
 						</Typography>
 						<Typography sx={ { fontSize: 12, color: tokens.muted } }>
-							{ count } item{ count === 1 ? '' : 's' }{ paidVia ? ` · paid by ${ paidVia }` : '' }{ settledAt ? ` · ${ fmtDateTime( settledAt ) }` : '' }
+							{ 1 === count ? sprintf( __( '%d item' ), count ) : sprintf( __( '%d items' ), count ) }{ paidVia ? sprintf( __( ' · paid by %s' ), paidVia ) : '' }{ settledAt ? ` · ${ fmtDateTime( settledAt ) }` : '' }
 						</Typography>
 					</Box>
 				) }
 				<Stack spacing={ 1 }>
-					<Button variant="contained" fullWidth onClick={ onClean }>Table’s clean — ready for the next party</Button>
-					<Button variant="outlined" fullWidth onClick={ onHistory }>View / amend the last tab</Button>
+					<Button variant="contained" fullWidth onClick={ onClean }>{ __( 'Table’s clean — ready for the next party' ) }</Button>
+					<Button variant="outlined" fullWidth onClick={ onHistory }>{ __( 'View / amend the last tab' ) }</Button>
 				</Stack>
 			</Box>
 		</Modal>
@@ -289,7 +291,7 @@ function FloorPicker( { floor, zones, zone, setZone, tabFor, tabsFor, seatedBook
 		const off = 'maintenance' === t.status;
 		const needsBussing = ! tab && ! off && t.cleaning;
 		if ( off ) {
-			return { bg: tokens.soft, border: tokens.border2, fg: tokens.muted2, sub: 'Maint.', dashed: true, disabled: true, dim: true, title: `${ t.name } · out of service` };
+			return { bg: tokens.soft, border: tokens.border2, fg: tokens.muted2, sub: __( 'Maint.' ), dashed: true, disabled: true, dim: true, title: sprintf( __( '%s · out of service' ), t.name ) };
 		}
 		if ( tab ) {
 			const mins = minsSince( tab.placed ) || 0;
@@ -297,31 +299,33 @@ function FloorPicker( { floor, zones, zone, setZone, tabFor, tabsFor, seatedBook
 			const stage = tabStage( tab );
 			const overdue = checkMins > 0 && minsSinceTouched( tab ) >= checkMins;
 			if ( overdue ) {
-				return { bg: tokens.redSoft, border: tokens.red, fg: tokens.red, sub: `CHECK · ${ mins }m`, raised: true, pulse: true, title: `${ t.name } · nobody has checked this table in ${ minsSinceTouched( tab ) } min — tap to open, then "Checked ✓"` };
+				return { bg: tokens.redSoft, border: tokens.red, fg: tokens.red, sub: sprintf( __( 'CHECK · %dm' ), mins ), raised: true, pulse: true, title: sprintf( __( '%1$s · nobody has checked this table in %2$d min — tap to open, then "Checked ✓"' ), t.name, minsSinceTouched( tab ) ) };
 			}
 			const bills = ( tabsFor && tabsFor( t.id ).length ) || 1;
-			return { bg: tone.bg, border: tone.br, fg: tone.fg, sub: bills > 1 ? `${ bills } bills · ${ mins }m` : `${ stage } · ${ mins }m`, raised: true, title: bills > 1 ? `${ t.name } has ${ bills } open bills` : `${ t.name } · ${ stage.toLowerCase() } · open ${ money( tab.total ) }` };
+			return { bg: tone.bg, border: tone.br, fg: tone.fg, sub: bills > 1 ? sprintf( __( '%1$d bills · %2$dm' ), bills, mins ) : sprintf( __( '%1$s · %2$dm' ), stage, mins ), raised: true, title: bills > 1 ? sprintf( __( '%1$s has %2$d open bills' ), t.name, bills ) : sprintf( __( '%1$s · %2$s · open %3$s' ), t.name, stage.toLowerCase(), money( tab.total ) ) };
 		}
 		if ( needsBussing ) {
-			return { bg: tokens.skySoft, border: tokens.sky, fg: tokens.sky, sub: 'Clear ✓', dashed: true, title: `${ t.name } · needs clearing — tap to free it or check the last tab` };
+			return { bg: tokens.skySoft, border: tokens.sky, fg: tokens.sky, sub: __( 'Clear ✓' ), dashed: true, title: sprintf( __( '%s · needs clearing — tap to free it or check the last tab' ), t.name ) };
 		}
 		// The diary speaks here too: a party seated from Bookings lights the
 		// table even before an order is started, and a reservation due within
 		// one turn warns the floor off seating a walk-in on it.
 		const sb = seatedBooking( t.id );
 		if ( sb ) {
-			return { bg: tokens.greenSoft, border: tokens.green, fg: tokens.green, sub: 'Seated · no order', raised: true, title: `${ t.name } · ${ sb.name || 'Guest' } (party of ${ sb.party }) seated from the diary — tap to take their order` };
+			return { bg: tokens.greenSoft, border: tokens.green, fg: tokens.green, sub: __( 'Seated · no order' ), raised: true, title: sprintf( __( '%1$s · %2$s (party of %3$s) seated from the diary — tap to take their order' ), t.name, sb.name || __( 'Guest' ), sb.party ) };
 		}
 		const nb = nextBooking( t.id );
 		if ( nb ) {
 			const mins = minsUntil( nb.time );
 			if ( mins <= turnMin ) {
 				const late = mins < 0;
-				return { bg: tokens.amberSoft, border: tokens.amber, fg: tokens.amber, dashed: true, sub: late ? `Due · ${ nb.time }` : `${ nb.time } · ${ nb.party }p`, title: `${ t.name } · reserved — ${ nb.name || 'Guest' }, party of ${ nb.party } at ${ nb.time }${ late ? ` (running ${ -mins }m late)` : ` (in ${ mins }m). Not enough time for a full sitting.` }` };
+				return { bg: tokens.amberSoft, border: tokens.amber, fg: tokens.amber, dashed: true, sub: late ? sprintf( __( 'Due · %s' ), nb.time ) : sprintf( __( '%1$s · %2$sp' ), nb.time, nb.party ), title: late
+					? sprintf( __( '%1$s · reserved — %2$s, party of %3$s at %4$s (running %5$dm late)' ), t.name, nb.name || __( 'Guest' ), nb.party, nb.time, -mins )
+					: sprintf( __( '%1$s · reserved — %2$s, party of %3$s at %4$s (in %5$dm). Not enough time for a full sitting.' ), t.name, nb.name || __( 'Guest' ), nb.party, nb.time, mins ) };
 			}
-			return { bg: tokens.surface, border: tokens.border2, fg: tokens.ink, sub: `${ t.seats } · til ${ nb.time }`, title: `${ t.name } · ${ t.seats } seats · free until ${ nb.time } (${ nb.name || 'Guest' } · party of ${ nb.party })` };
+			return { bg: tokens.surface, border: tokens.border2, fg: tokens.ink, sub: sprintf( __( '%1$s · til %2$s' ), t.seats, nb.time ), title: sprintf( __( '%1$s · %2$s seats · free until %3$s (%4$s · party of %5$s)' ), t.name, t.seats, nb.time, nb.name || __( 'Guest' ), nb.party ) };
 		}
-		return { bg: tokens.surface, border: tokens.border2, fg: tokens.ink, sub: `${ t.seats }`, title: `${ t.name } · ${ t.seats } seats · free` };
+		return { bg: tokens.surface, border: tokens.border2, fg: tokens.ink, sub: `${ t.seats }`, title: sprintf( __( '%1$s · %2$s seats · free' ), t.name, t.seats ) };
 	};
 	const onTile = ( t ) => {
 		if ( 'maintenance' === t.status ) {
@@ -362,9 +366,9 @@ function FloorPicker( { floor, zones, zone, setZone, tabFor, tabsFor, seatedBook
 				</Stack>
 			) }
 			<Stack direction="row" spacing={ 2 } alignItems="center" sx={ { mb: 1, flexWrap: 'wrap' } }>
-				<Typography sx={ { fontSize: 12.5, color: tokens.muted } }>{ seated } of { zoneTables.length } seated{ dirty ? ` · ${ dirty } to clear` : '' }</Typography>
+				<Typography sx={ { fontSize: 12.5, color: tokens.muted } }>{ sprintf( __( '%1$d of %2$d seated' ), seated, zoneTables.length ) }{ dirty ? sprintf( __( ' · %d to clear' ), dirty ) : '' }</Typography>
 				<Stack direction="row" spacing={ 1.5 } alignItems="center" sx={ { flexWrap: 'wrap' } }>
-					{ [ [ 'Free', tokens.muted2 ], [ 'Seated', tokens.green ], [ 'Turning soon', tokens.amber ], [ 'Reserved soon', tokens.amber, true ], [ 'Over turn', tokens.red ], [ 'Needs bussing', tokens.sky ], ...( checkMins > 0 ? [ [ 'Needs a check', tokens.red ] ] : [] ) ].map( ( [ lab, c, ring ] ) => (
+					{ [ [ __( 'Free' ), tokens.muted2 ], [ __( 'Seated' ), tokens.green ], [ __( 'Turning soon' ), tokens.amber ], [ __( 'Reserved soon' ), tokens.amber, true ], [ __( 'Over turn' ), tokens.red ], [ __( 'Needs bussing' ), tokens.sky ], ...( checkMins > 0 ? [ [ __( 'Needs a check' ), tokens.red ] ] : [] ) ].map( ( [ lab, c, ring ] ) => (
 						<Stack key={ lab } direction="row" spacing={ 0.5 } alignItems="center">
 							<Box sx={ ring
 								? { width: 10, height: 10, borderRadius: '50%', border: `2px dashed ${ c }`, background: 'transparent' }
@@ -375,7 +379,7 @@ function FloorPicker( { floor, zones, zone, setZone, tabFor, tabsFor, seatedBook
 				</Stack>
 			</Stack>
 			{ zoneTables.length === 0 ? (
-				<Card sx={ { p: 3 } }><Typography sx={ { color: tokens.muted } }>No tables in this area.</Typography></Card>
+				<Card sx={ { p: 3 } }><Typography sx={ { color: tokens.muted } }>{ __( 'No tables in this area.' ) }</Typography></Card>
 			) : (
 				<FloorCanvas tables={ zoneTables } render={ renderTile } onTile={ onTile } />
 			) }
@@ -664,7 +668,7 @@ export default function POSView() {
 			setClearSheet( ( c ) => ( c && list.some( ( o ) => o.tableId === c.id ) ? null : c ) );
 		} catch ( e ) {}
 	};
-	const openTakeaway = () => { setActive( { tableId: 0, tableName: 'Takeaway', order: null, takeaway: true } ); setCourse( '' ); };
+	const openTakeaway = () => { setActive( { tableId: 0, tableName: __( 'Takeaway' ), order: null, takeaway: true } ); setCourse( '' ); };
 	const back = () => setActive( null );
 
 	// Accidental table open: scrap the tab (nothing fired/paid), release the
@@ -682,7 +686,7 @@ export default function POSView() {
 			loadDayBookings(); // the released booking must stop lighting the tile now
 			setActive( null );
 		} catch ( e ) {
-			setOfflineNote( e.message || 'Could not cancel the tab.' );
+			setOfflineNote( e.message || __( 'Could not cancel the tab.' ) );
 		} finally {
 			setBusy( false );
 			setCancelTabOpen( false );
@@ -723,7 +727,7 @@ export default function POSView() {
 		// mean it silently materialised on the bill after reconnect.
 		const mirrored = ! online ? mirrorLine( menuIndex, payload ) : null;
 		if ( ! online && ! mirrored ) {
-			setOfflineNote( 'That item can’t be added while offline — its price isn’t on this device.' );
+			setOfflineNote( __( 'That item can’t be added while offline — its price isn’t on this device.' ) );
 			return;
 		}
 		setBusy( true );
@@ -757,7 +761,7 @@ export default function POSView() {
 			// that first discovers we're down.
 			const priced = mirrored || mirrorLine( menuIndex, payload );
 			if ( ! priced ) {
-				setOfflineNote( 'That item can’t be added while offline — its price isn’t on this device.' );
+				setOfflineNote( __( 'That item can’t be added while offline — its price isn’t on this device.' ) );
 			} else if ( active.order ) {
 				syncOrder( fold.addLines( active.order, [ priced ] ) );
 			} else {
@@ -811,7 +815,7 @@ export default function POSView() {
 			setMoveOpen( false );
 		} catch ( e ) {
 			if ( ! isQueued( e ) ) {
-				setMoveMsg( e.message || 'Could not move the bill.' );
+				setMoveMsg( e.message || __( 'Could not move the bill.' ) );
 				refreshTabs(); // Another tablet may have just taken that table.
 				return;
 			}
@@ -831,9 +835,9 @@ export default function POSView() {
 			return;
 		}
 		if ( ! online ) {
-			setMoveMsg( `${ t.name } already has an open bill. Bills can only be combined when you are back online.` );
+			setMoveMsg( sprintf( __( '%s already has an open bill. Bills can only be combined when you are back online.' ), t.name ) );
 		} else if ( ( active.order.tenders || [] ).length || Number( active.order.discount ) > 0 || active.order.pi || ! [ '', 'unpaid', 'on_collection' ].includes( active.order.payment || '' ) ) {
-			setMoveMsg( `${ t.name } already has an open bill, and this bill has a payment or discount on it. Settle this bill first, or choose a free table.` );
+			setMoveMsg( sprintf( __( '%s already has an open bill, and this bill has a payment or discount on it. Settle this bill first, or choose a free table.' ), t.name ) );
 		} else {
 			setMergeAsk( { table: t, tab: other } );
 		}
@@ -851,7 +855,7 @@ export default function POSView() {
 			loadDayBookings();
 			setMoveOpen( false );
 		} catch ( e ) {
-			setMoveMsg( e.message || 'Could not add this bill.' );
+			setMoveMsg( e.message || __( 'Could not add this bill.' ) );
 			refreshTabs();
 		} finally { setBusy( false ); }
 	};
@@ -879,7 +883,7 @@ export default function POSView() {
 			syncOrder( fold.fire( active.order, note ) );
 			setJustFired( true );
 			window.setTimeout( () => setJustFired( false ), 2500 );
-			setOfflineNote( 'Fired on this device — the kitchen screen will get it when the connection is back. Tell the pass.' );
+			setOfflineNote( __( 'Fired on this device — the kitchen screen will get it when the connection is back. Tell the pass.' ) );
 		} finally {
 			setBusy( false );
 		}
@@ -905,7 +909,7 @@ export default function POSView() {
 	if ( loading ) {
 		return (
 			<Page>
-				<PageHeader title="Take Order" subtitle="Take a table's order and fire it to the kitchen." />
+				<PageHeader title={ __( 'Take Order' ) } subtitle={ __( 'Take a table\'s order and fire it to the kitchen.' ) } />
 				<Stack alignItems="center" sx={ { py: 8 } }><CircularProgress /></Stack>
 			</Page>
 		);
@@ -914,7 +918,7 @@ export default function POSView() {
 	// ---- Table picker (always the base view; the order pad pops over it) ----
 	const zones = ( floor.areas || [] ).map( ( a ) => ( { id: a.id, name: a.name } ) );
 	if ( ( floor.tables || [] ).some( ( t ) => ! ( t.areaId || 0 ) ) ) {
-		zones.push( { id: 0, name: 'Tables' } );
+		zones.push( { id: 0, name: __( 'Tables' ) } );
 	}
 	const lines = ( active && active.order && active.order.items ) || [];
 	const total = active && active.order ? active.order.total : 0;
@@ -924,13 +928,13 @@ export default function POSView() {
 		<>
 			<Page>
 				<PageHeader
-					title="Take Order"
-					subtitle="Pick a table to start or continue a tab, or take a counter order."
+					title={ __( 'Take Order' ) }
+					subtitle={ __( 'Pick a table to start or continue a tab, or take a counter order.' ) }
 					actions={
 						<>
-							<Button variant="outlined" startIcon={ <QrCode2Icon /> } onClick={ () => setTableQr( true ) }>Table QRs</Button>
-							<Button variant="outlined" startIcon={ <PointOfSaleIcon /> } onClick={ () => setCashUp( true ) }>Cash-up</Button>
-							<Button variant="contained" startIcon={ <TakeoutDiningIcon /> } onClick={ openTakeaway }>Quick takeaway</Button>
+							<Button variant="outlined" startIcon={ <QrCode2Icon /> } onClick={ () => setTableQr( true ) }>{ __( 'Table QRs' ) }</Button>
+							<Button variant="outlined" startIcon={ <PointOfSaleIcon /> } onClick={ () => setCashUp( true ) }>{ __( 'Cash-up' ) }</Button>
+							<Button variant="contained" startIcon={ <TakeoutDiningIcon /> } onClick={ openTakeaway }>{ __( 'Quick takeaway' ) }</Button>
 						</>
 					}
 				/>
@@ -939,16 +943,16 @@ export default function POSView() {
 				{ /* Only there while takeaway or collection orders are waiting to be paid. */ }
 				{ counterOrders.length > 0 && (
 					<Box sx={ { mb: 2 } }>
-						<Typography sx={ { fontSize: 11, fontWeight: 650, letterSpacing: '0.08em', textTransform: 'uppercase', color: tokens.muted, mb: 1, px: 0.5 } }>Counter orders to pay</Typography>
+						<Typography sx={ { fontSize: 11, fontWeight: 650, letterSpacing: '0.08em', textTransform: 'uppercase', color: tokens.muted, mb: 1, px: 0.5 } }>{ __( 'Counter orders to pay' ) }</Typography>
 						<Box sx={ { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: 1 } }>
 							{ counterOrders.map( ( o ) => (
 								<Card key={ o.id } hover onClick={ () => openCounterOrder( o ) } sx={ { p: 1.25, cursor: 'pointer' } }>
 									<Stack direction="row" justifyContent="space-between" spacing={ 1 }>
-										<Typography sx={ { fontWeight: 700, fontSize: 13.5, color: tokens.ink } }>#{ o.number } · { o.name || 'Walk-in' }</Typography>
+										<Typography sx={ { fontWeight: 700, fontSize: 13.5, color: tokens.ink } }>#{ o.number } · { o.name || __( 'Walk-in' ) }</Typography>
 										<Typography sx={ { fontWeight: 700, fontSize: 13.5, color: tokens.accentDark, fontVariantNumeric: 'tabular-nums' } }>{ money( o.balance ) }</Typography>
 									</Stack>
 									<Typography sx={ { fontSize: 12, color: tokens.muted } }>
-										{ 'open' === o.status ? 'Not sent to kitchen yet' : 'Take payment' }
+										{ 'open' === o.status ? __( 'Not sent to kitchen yet' ) : __( 'Take payment' ) }
 									</Typography>
 								</Card>
 							) ) }
@@ -958,12 +962,12 @@ export default function POSView() {
 				{ tabChooser && (
 					<Modal open onClose={ () => setTabChooser( null ) }>
 						<Box sx={ { p: 3, width: 'min(420px, 94vw)' } }>
-							<Typography variant="h6" sx={ { mb: 0.5 } }>{ tabChooser.table.name } has { tabChooser.tabs.length } open bills</Typography>
-							<Typography sx={ { fontSize: 13, color: tokens.muted, mb: 2 } }>Choose the bill to open.</Typography>
+							<Typography variant="h6" sx={ { mb: 0.5 } }>{ sprintf( __( '%1$s has %2$d open bills' ), tabChooser.table.name, tabChooser.tabs.length ) }</Typography>
+							<Typography sx={ { fontSize: 13, color: tokens.muted, mb: 2 } }>{ __( 'Choose the bill to open.' ) }</Typography>
 							<Stack spacing={ 1 }>
 								{ tabChooser.tabs.map( ( o ) => (
 									<Button key={ o.id } variant="outlined" onClick={ () => openTabFromChooser( o ) } sx={ { justifyContent: 'space-between' } }>
-										<span>Order #{ o.number } · { ( o.items || [] ).length } item{ ( o.items || [] ).length === 1 ? '' : 's' }</span>
+										<span>{ 1 === ( o.items || [] ).length ? sprintf( __( 'Order #%1$s · %2$d item' ), o.number, 1 ) : sprintf( __( 'Order #%1$s · %2$d items' ), o.number, ( o.items || [] ).length ) }</span>
 										<span>{ money( o.balance ) }</span>
 									</Button>
 								) ) }
@@ -975,7 +979,7 @@ export default function POSView() {
 					<BillSheet
 						order={ payOrder }
 						money={ money }
-						tableName={ `Order #${ payOrder.number }` }
+						tableName={ sprintf( __( 'Order #%s' ), payOrder.number ) }
 						onUpdate={ ( o ) => { setPayOrder( o ); syncCounterOrder( o ); } }
 						onClose={ () => setPayOrder( null ) }
 						onSettled={ () => setPayOrder( null ) }
@@ -985,13 +989,13 @@ export default function POSView() {
 				) }
 				{ ( floor.tables || [] ).length > 0 && (
 					<ToggleButtonGroup size="small" exclusive value={ posView } onChange={ ( e, v ) => v && setPosView( v ) } sx={ { mb: 2 } }>
-						<ToggleButton value="floor"><GridViewIcon sx={ { fontSize: 16, mr: 0.5 } } />Floor</ToggleButton>
-						<ToggleButton value="list"><ViewListIcon sx={ { fontSize: 16, mr: 0.5 } } />List</ToggleButton>
+						<ToggleButton value="floor"><GridViewIcon sx={ { fontSize: 16, mr: 0.5 } } />{ __( 'Floor' ) }</ToggleButton>
+						<ToggleButton value="list"><ViewListIcon sx={ { fontSize: 16, mr: 0.5 } } />{ __( 'List' ) }</ToggleButton>
 					</ToggleButtonGroup>
 				) }
 				{ ( floor.tables || [] ).length === 0 ? (
 					<Card sx={ { p: 3 } }>
-						<Typography sx={ { color: tokens.muted } }>No tables yet — add tables in Floor Plan first, or take a counter order with “Quick takeaway”.</Typography>
+						<Typography sx={ { color: tokens.muted } }>{ __( 'No tables yet — add tables in Floor Plan first, or take a counter order with “Quick takeaway”.' ) }</Typography>
 					</Card>
 				) : posView === 'floor' ? (
 					<FloorPicker
@@ -1037,18 +1041,18 @@ export default function POSView() {
 											</Stack>
 											{ tab ? (
 												<Typography sx={ { fontSize: 12.5, color: tokens.accentDark, fontWeight: 600 } }>
-													{ tabsFor( t.id ).length > 1 ? `${ tabsFor( t.id ).length } open bills` : `Open · ${ money( tab.total ) } · ${ ( tab.items || [] ).length } item${ ( tab.items || [] ).length === 1 ? '' : 's' }` }
+													{ tabsFor( t.id ).length > 1 ? sprintf( __( '%d open bills' ), tabsFor( t.id ).length ) : ( 1 === ( tab.items || [] ).length ? sprintf( __( 'Open · %1$s · %2$d item' ), money( tab.total ), ( tab.items || [] ).length ) : sprintf( __( 'Open · %1$s · %2$d items' ), money( tab.total ), ( tab.items || [] ).length ) ) }
 												</Typography>
 											) : sb ? (
 												<Typography sx={ { fontSize: 12.5, color: tokens.green, fontWeight: 600 } }>
-													Seated · { sb.name || 'Guest' } · { sb.party }p — no order yet
+													{ sprintf( __( 'Seated · %1$s · %2$sp — no order yet' ), sb.name || __( 'Guest' ), sb.party ) }
 												</Typography>
 											) : nb ? (
 												<Typography sx={ { fontSize: 12.5, color: soon ? tokens.amber : tokens.muted, fontWeight: soon ? 600 : 400 } }>
-													{ soon ? `Reserved ${ nb.time } · ${ nb.party }p` : `${ t.seats } seats · free until ${ nb.time }` }
+													{ soon ? sprintf( __( 'Reserved %1$s · %2$sp' ), nb.time, nb.party ) : sprintf( __( '%1$s seats · free until %2$s' ), t.seats, nb.time ) }
 												</Typography>
 											) : (
-												<Typography sx={ { fontSize: 12.5, color: off ? tokens.amber : tokens.muted } }>{ off ? 'Maintenance' : `${ t.seats } seats · free` }</Typography>
+												<Typography sx={ { fontSize: 12.5, color: off ? tokens.amber : tokens.muted } }>{ off ? __( 'Maintenance' ) : sprintf( __( '%s seats · free' ), t.seats ) }</Typography>
 											) }
 										</Card>
 									);
@@ -1090,20 +1094,20 @@ export default function POSView() {
 								<Chip size="small" label={ `⏱ ${ durMins( minsSince( active.order.placed ) ) }` } sx={ { fontWeight: 700, fontVariantNumeric: 'tabular-nums', bgcolor: tokens.accentSoft, color: tokens.accentDark } } />
 							) }
 							{ isUnsynced( active.order ) && (
-								<Chip size="small" icon={ <CloudOffIcon sx={ { fontSize: 14 } } /> } label="Not synced yet" sx={ { fontWeight: 700, bgcolor: tokens.amberSoft, color: tokens.amber } } />
+								<Chip size="small" icon={ <CloudOffIcon sx={ { fontSize: 14 } } /> } label={ __( 'Not synced yet' ) } sx={ { fontWeight: 700, bgcolor: tokens.amberSoft, color: tokens.amber } } />
 							) }
 						</Stack>
 					<Typography sx={ { fontSize: 13, color: tokens.muted } }>
-						{ active.order ? `${ active.takeaway ? 'Counter order' : 'Open tab' } · ${ money( total ) }` : ( active.takeaway ? 'New counter order' : 'New tab — add the first item' ) }
+						{ active.order ? ( active.takeaway ? sprintf( __( 'Counter order · %s' ), money( total ) ) : sprintf( __( 'Open tab · %s' ), money( total ) ) ) : ( active.takeaway ? __( 'New counter order' ) : __( 'New tab — add the first item' ) ) }
 						{ active.order && ! active.takeaway && (
 							<Box
 								component="button"
 								type="button"
-								title="Record that someone checked on this table — clears the floor's 'needs a check' flash"
+								title={ __( 'Record that someone checked on this table — clears the floor\'s \'needs a check\' flash' ) }
 								onClick={ async () => { syncOrder( await api.updateOrder( active.order.id, { action: 'check' } ) ); } }
 								sx={ { ml: 1, px: 1, py: 0.2, borderRadius: 999, fontSize: 11.5, fontWeight: 700, cursor: 'pointer', border: `1px solid ${ tokens.border2 }`, bgcolor: tokens.surface, color: tokens.ink2, fontFamily: 'inherit', '&:hover': { borderColor: tokens.green, color: tokens.green } } }
 							>
-								Checked ✓
+								{ __( 'Checked ✓' ) }
 							</Box>
 						) }
 					</Typography>
@@ -1112,13 +1116,13 @@ export default function POSView() {
 					{ padGuest && padGuest.booking && (
 						<Stack direction="row" spacing={ 0.75 } alignItems="center" flexWrap="wrap" useFlexGap sx={ { mt: 0.5 } }>
 							<Chip
-								label={ `👤 ${ padGuest.booking.name || 'Guest' } · ${ padGuest.booking.party }p · booked ${ padGuest.booking.time }` }
+								label={ sprintf( __( '👤 %1$s · %2$sp · booked %3$s' ), padGuest.booking.name || __( 'Guest' ), padGuest.booking.party, padGuest.booking.time ) }
 								size="small"
 								sx={ { height: 22, fontSize: 11.5, fontWeight: 700, bgcolor: tokens.accentSoft, color: tokens.accentDark } }
 							/>
 							{ padGuest.intel && (
 								<Chip
-									label={ padGuest.intel.vip ? '⭐ VIP' : '☆ Mark VIP' }
+									label={ padGuest.intel.vip ? __( '⭐ VIP' ) : __( '☆ Mark VIP' ) }
 									onClick={ toggleVipAtTill }
 									size="small"
 									sx={ { height: 22, fontSize: 11.5, fontWeight: 700, cursor: 'pointer', bgcolor: padGuest.intel.vip ? tokens.amberSoft : tokens.surface, color: padGuest.intel.vip ? tokens.amber : tokens.muted, border: `1px solid ${ padGuest.intel.vip ? tokens.amber : tokens.border2 }` } }
@@ -1128,7 +1132,7 @@ export default function POSView() {
 								<Chip label={ `⚠ ${ padGuest.intel.allergens }` } size="small" sx={ { height: 22, fontSize: 11.5, fontWeight: 700, bgcolor: tokens.redSoft, color: tokens.red } } />
 							) }
 							{ padGuest.intel && padGuest.intel.visits > 1 && (
-								<Chip label={ `${ padGuest.intel.visits } visits` } size="small" sx={ { height: 20, fontSize: 11, bgcolor: tokens.soft, color: tokens.ink2, fontWeight: 600 } } />
+								<Chip label={ sprintf( __( '%d visits' ), padGuest.intel.visits ) } size="small" sx={ { height: 20, fontSize: 11, bgcolor: tokens.soft, color: tokens.ink2, fontWeight: 600 } } />
 							) }
 						</Stack>
 					) }
@@ -1141,9 +1145,9 @@ export default function POSView() {
 						return (
 							<Typography sx={ { fontSize: 11.5, color: tokens.muted2, mt: 0.25, fontVariantNumeric: 'tabular-nums' } }>
 								{ [
-									tm.opened ? `Opened ${ hhmm( tm.opened ) } · ${ durMins( minsSince( tm.opened ) ) } ago` : '',
-									tm.rounds.length ? `${ tm.rounds.length } round${ tm.rounds.length === 1 ? '' : 's' } (last ${ hhmm( tm.rounds[ tm.rounds.length - 1 ] ) })` : '',
-									tm.servedAt ? `Served · took ${ tm.serveMins } min` : ( tm.rounds.length ? `Cooking ${ durMins( minsSince( tm.rounds[ tm.rounds.length - 1 ] ) ) }` : '' ),
+									tm.opened ? sprintf( __( 'Opened %1$s · %2$s ago' ), hhmm( tm.opened ), durMins( minsSince( tm.opened ) ) ) : '',
+									tm.rounds.length ? ( 1 === tm.rounds.length ? sprintf( __( '%1$d round (last %2$s)' ), tm.rounds.length, hhmm( tm.rounds[ tm.rounds.length - 1 ] ) ) : sprintf( __( '%1$d rounds (last %2$s)' ), tm.rounds.length, hhmm( tm.rounds[ tm.rounds.length - 1 ] ) ) ) : '',
+									tm.servedAt ? sprintf( __( 'Served · took %s min' ), tm.serveMins ) : ( tm.rounds.length ? sprintf( __( 'Cooking %s' ), durMins( minsSince( tm.rounds[ tm.rounds.length - 1 ] ) ) ) : '' ),
 									'',
 								].filter( Boolean ).join( '  ·  ' ) }
 							</Typography>
@@ -1151,15 +1155,15 @@ export default function POSView() {
 					} )() }
 				</Box>
 				{ active.tableId ? (
-						<IconButton onClick={ () => setHistOpen( true ) } title="Previous orders for this table" sx={ { border: `1px solid ${ tokens.border }`, borderRadius: 2 } }><HistoryIcon /></IconButton>
+						<IconButton onClick={ () => setHistOpen( true ) } title={ __( 'Previous orders for this table' ) } sx={ { border: `1px solid ${ tokens.border }`, borderRadius: 2 } }><HistoryIcon /></IconButton>
 					) : null }
 					{ active.order && ! active.takeaway && (
-					<Button variant="outlined" startIcon={ <TableRestaurantIcon /> } onClick={ () => setMoveOpen( true ) }>Move</Button>
+					<Button variant="outlined" startIcon={ <TableRestaurantIcon /> } onClick={ () => setMoveOpen( true ) }>{ __( 'Move' ) }</Button>
 				) }
 					{ /* Escape hatch for an accidental open: nothing fired, nothing
 					     paid → the tab can be scrapped and the table freed. */ }
 					{ active.order && ( active.takeaway ? 'open' === active.order.status : isOpenTab( active.order ) ) && ! ( active.order.tenders || [] ).length && ( active.order.items || [] ).every( ( li ) => ! li.fired ) && (
-						<Button variant="outlined" color="error" onClick={ () => setCancelTabOpen( true ) }>{ active.takeaway ? 'Cancel order' : 'Cancel tab' }</Button>
+						<Button variant="outlined" color="error" onClick={ () => setCancelTabOpen( true ) }>{ active.takeaway ? __( 'Cancel order' ) : __( 'Cancel tab' ) }</Button>
 					) }
 			</Stack>
 
@@ -1183,11 +1187,11 @@ export default function POSView() {
 				<Box sx={ { flex: 1, minWidth: 0, width: '100%' } }>
 					{ sections.length > 1 && (
 						<ToggleButtonGroup size="small" exclusive value={ course } onChange={ ( e, v ) => setCourse( v == null ? '' : v ) } sx={ { mb: 2, flexWrap: 'wrap' } }>
-							<ToggleButton value="">All</ToggleButton>
+							<ToggleButton value="">{ __( 'All' ) }</ToggleButton>
 							{ sections.map( ( s ) => <ToggleButton key={ s.id } value={ s.name }>{ s.name }</ToggleButton> ) }
 						</ToggleButtonGroup>
 					) }
-					{ sections.length === 0 && <Typography sx={ { color: tokens.muted } }>No menu items yet — add some in Menu Builder.</Typography> }
+					{ sections.length === 0 && <Typography sx={ { color: tokens.muted } }>{ __( 'No menu items yet — add some in Menu Builder.' ) }</Typography> }
 					{ ( course ? sections.filter( ( s ) => s.name === course ) : sections ).map( ( sec ) => (
 						<Box key={ sec.id } sx={ { mb: 2.5 } }>
 							<Typography sx={ { fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: tokens.muted, mb: 1 } }>{ sec.name }</Typography>
@@ -1198,15 +1202,15 @@ export default function POSView() {
 										<Card key={ item.id } hover={ ! off } onClick={ off ? undefined : () => chooseItem( item ) } sx={ { p: 1.25, cursor: off ? 'default' : 'pointer', position: 'relative', opacity: off ? 0.55 : 1 } }>
 											<Typography sx={ { fontWeight: 600, fontSize: 13.5, color: tokens.ink, lineHeight: 1.25, pr: 5 } }>{ item.title }</Typography>
 											<Typography sx={ { fontSize: 12.5, color: off ? tokens.red : tokens.accentDark, fontWeight: 700, mt: 0.5, fontVariantNumeric: 'tabular-nums' } }>
-												{ off ? '86’d — out of stock' : ( ( item.prices || [] ).length > 1 ? `from ${ money( item.prices[ 0 ].amount ) }` : money( ( item.prices[ 0 ] || {} ).amount ) ) }
-												{ ! off && ( item.modifiers || [] ).length > 0 ? ' · options' : '' }
+												{ off ? __( '86’d — out of stock' ) : ( ( item.prices || [] ).length > 1 ? sprintf( __( 'from %s' ), money( item.prices[ 0 ].amount ) ) : money( ( item.prices[ 0 ] || {} ).amount ) ) }
+												{ ! off && ( item.modifiers || [] ).length > 0 ? __( ' · options' ) : '' }
 											</Typography>
 											{ /* This sits inside a card whose whole surface adds the dish, so a
 											     fat-fingered miss used to ORDER food instead of 86'ing it. It was a
 											     ~20×16px target; give it a real one and a visible edge. */ }
 											<Box
 												component="button"
-												aria-label={ off ? `Restock ${ item.title }` : `86 ${ item.title } — mark out of stock` }
+												aria-label={ off ? sprintf( __( 'Restock %s' ), item.title ) : sprintf( __( '86 %s — mark out of stock' ), item.title ) }
 												onClick={ ( e ) => { e.stopPropagation(); eightySix( item ); } }
 												sx={ {
 													position: 'absolute',
@@ -1229,7 +1233,7 @@ export default function POSView() {
 													touchAction: 'manipulation',
 												} }
 											>
-												{ off ? 'Restock' : '86' }
+												{ off ? __( 'Restock' ) : __( '86' ) }
 											</Box>
 										</Card>
 									);
@@ -1247,11 +1251,11 @@ export default function POSView() {
 				<Box sx={ { width: { xs: '100%', md: 360 }, flexShrink: 0, order: { xs: -1, md: 0 }, position: { md: 'sticky' }, top: { md: 16 } } }>
 					<Card sx={ { p: 0, overflow: 'hidden' } }>
 						<Box sx={ { p: 1.75, borderBottom: `1px solid ${ tokens.border }` } }>
-							<Typography sx={ { fontWeight: 700, fontSize: 15 } }>The tab</Typography>
+							<Typography sx={ { fontWeight: 700, fontSize: 15 } }>{ __( 'The tab' ) }</Typography>
 						</Box>
 						<Box sx={ { maxHeight: { xs: 240, md: 420 }, overflowY: 'auto' } }>
 							{ lines.length === 0 ? (
-								<Typography sx={ { p: 2, fontSize: 13, color: tokens.muted } }>Tap items to add them to this tab.</Typography>
+								<Typography sx={ { p: 2, fontSize: 13, color: tokens.muted } }>{ __( 'Tap items to add them to this tab.' ) }</Typography>
 							) : lines.map( ( l, i ) => (
 								<Stack key={ i } direction="row" alignItems="flex-start" spacing={ 1 } sx={ { px: 1.75, py: 1, borderBottom: `1px solid ${ tokens.soft }` } }>
 									<Typography sx={ { fontWeight: 700, fontSize: 13, width: 22, color: tokens.muted, fontVariantNumeric: 'tabular-nums' } }>{ l.qty }×</Typography>
@@ -1263,9 +1267,9 @@ export default function POSView() {
 										{ ( l.removed || [] ).length > 0 && <Typography sx={ { fontSize: 11.5, color: tokens.red } }>− { l.removed.join( ', ' ) }</Typography> }
 										<Stack direction="row" spacing={ 0.75 } sx={ { mt: 0.25 } }>
 											{ l.course ? <Chip label={ l.course } size="small" sx={ { height: 17, fontSize: 10.5, bgcolor: tokens.soft, color: tokens.muted } } /> : null }
-											<Chip label={ l.fired ? 'Fired' : 'New' } size="small" sx={ { height: 17, fontSize: 10.5, bgcolor: l.fired ? tokens.greenSoft : tokens.amberSoft, color: l.fired ? tokens.green : tokens.amber, fontWeight: 700 } } />
+											<Chip label={ l.fired ? __( 'Fired' ) : __( 'New' ) } size="small" sx={ { height: 17, fontSize: 10.5, bgcolor: l.fired ? tokens.greenSoft : tokens.amberSoft, color: l.fired ? tokens.green : tokens.amber, fontWeight: 700 } } />
 											{ l.unsynced ? (
-												<Chip label="On this device" size="small" sx={ { height: 17, fontSize: 10.5, bgcolor: 'transparent', color: tokens.amber, fontWeight: 700, border: `1px solid ${ tokens.amber }` } } />
+												<Chip label={ __( 'On this device' ) } size="small" sx={ { height: 17, fontSize: 10.5, bgcolor: 'transparent', color: tokens.amber, fontWeight: 700, border: `1px solid ${ tokens.amber }` } } />
 											) : null }
 										</Stack>
 									</Box>
@@ -1278,7 +1282,7 @@ export default function POSView() {
 						</Box>
 						<Box sx={ { p: 1.75, borderTop: `1px solid ${ tokens.border }` } }>
 							<Stack direction="row" justifyContent="space-between" sx={ { mb: 1.5 } }>
-								<Typography sx={ { fontWeight: 700, fontSize: 15 } }>Total</Typography>
+								<Typography sx={ { fontWeight: 700, fontSize: 15 } }>{ __( 'Total' ) }</Typography>
 								<Typography sx={ { fontWeight: 700, fontSize: 15, fontVariantNumeric: 'tabular-nums' } }>{ money( total ) }</Typography>
 							</Stack>
 							<Button
@@ -1289,7 +1293,7 @@ export default function POSView() {
 								onClick={ () => { setFireNote( '' ); setFireOpen( true ); } }
 								sx={ justFired ? { bgcolor: tokens.green, '&:hover': { bgcolor: tokens.green } } : undefined }
 							>
-								{ justFired ? 'Sent to kitchen ✓' : ( unfired > 0 ? `Fire ${ unfired } to kitchen` : 'Nothing to fire' ) }
+								{ justFired ? __( 'Sent to kitchen ✓' ) : ( unfired > 0 ? sprintf( __( 'Fire %d to kitchen' ), unfired ) : __( 'Nothing to fire' ) ) }
 							</Button>
 							<Button
 								variant="outlined"
@@ -1299,7 +1303,7 @@ export default function POSView() {
 								onClick={ () => setBill( true ) }
 								sx={ { mt: 1 } }
 							>
-								Bill &amp; pay
+								{ __( 'Bill & pay' ) }
 							</Button>
 						</Box>
 					</Card>
@@ -1325,9 +1329,9 @@ export default function POSView() {
 				return (
 					<Modal open onClose={ () => setFireOpen( false ) }>
 						<Box sx={ { p: 2.5, width: 'min(460px, 94vw)' } }>
-							<Typography variant="h6" sx={ { fontSize: 17 } }>Send to the { mixed ? 'kitchen & bar' : ( toFire.every( isBar ) ? 'bar' : 'kitchen' ) }</Typography>
+							<Typography variant="h6" sx={ { fontSize: 17 } }>{ mixed ? __( 'Send to the kitchen & bar' ) : ( toFire.every( isBar ) ? __( 'Send to the bar' ) : __( 'Send to the kitchen' ) ) }</Typography>
 							<Typography sx={ { fontSize: 12.5, color: tokens.muted, mb: 1.5 } }>
-								{ active.tableName } · { toFire.length } item{ toFire.length === 1 ? '' : 's' } this round · { money( roundTotal ) }
+								{ 1 === toFire.length ? sprintf( __( '%1$s · %2$d item this round · %3$s' ), active.tableName, toFire.length, money( roundTotal ) ) : sprintf( __( '%1$s · %2$d items this round · %3$s' ), active.tableName, toFire.length, money( roundTotal ) ) }
 							</Typography>
 							<Stack spacing={ 0.5 } sx={ { mb: 2, maxHeight: '38vh', overflowY: 'auto' } }>
 								{ toFire.map( ( li, i ) => (
@@ -1337,30 +1341,30 @@ export default function POSView() {
 											<Typography sx={ { fontSize: 13, fontWeight: 600, color: tokens.ink } } noWrap>{ li.title }{ li.priceLabel ? ` (${ li.priceLabel })` : '' }</Typography>
 											{ !! ( ( li.chosen && li.chosen.length ) || ( li.removed && li.removed.length ) ) && (
 												<Typography sx={ { fontSize: 11.5, color: tokens.muted } } noWrap>
-													{ [ ...( li.chosen || [] ).map( ( c ) => c.label ), ...( li.removed || [] ).map( ( r ) => 'no ' + ( r.label || r ) ) ].join( ', ' ) }
+													{ [ ...( li.chosen || [] ).map( ( c ) => c.label ), ...( li.removed || [] ).map( ( r ) => sprintf( __( 'no %s' ), r.label || r ) ) ].join( ', ' ) }
 												</Typography>
 											) }
 										</Box>
 										{ mixed && (
-											<Chip label={ isBar( li ) ? 'Bar' : 'Kitchen' } size="small" sx={ { height: 18, fontSize: 10.5, fontWeight: 700, bgcolor: isBar( li ) ? tokens.violetSoft : tokens.amberSoft, color: isBar( li ) ? tokens.violet : tokens.amber } } />
+											<Chip label={ isBar( li ) ? __( 'Bar' ) : __( 'Kitchen' ) } size="small" sx={ { height: 18, fontSize: 10.5, fontWeight: 700, bgcolor: isBar( li ) ? tokens.violetSoft : tokens.amberSoft, color: isBar( li ) ? tokens.violet : tokens.amber } } />
 										) }
 									</Stack>
 								) ) }
 							</Stack>
 							<TextField
-								label="Note for this ticket (optional)"
-								placeholder="e.g. Allergy at seat 2 — nothing with nuts"
+								label={ __( 'Note for this ticket (optional)' ) }
+								placeholder={ __( 'e.g. Allergy at seat 2 — nothing with nuts' ) }
 								value={ fireNote }
 								onChange={ ( e ) => setFireNote( e.target.value ) }
 								fullWidth
 							/>
 							<Typography sx={ { fontSize: 11.5, color: tokens.muted, mt: 0.5 } }>
-								Prints on the ticket and shows on the kitchen screen with this round.
+								{ __( 'Prints on the ticket and shows on the kitchen screen with this round.' ) }
 							</Typography>
 							<Stack direction="row" justifyContent="flex-end" spacing={ 1 } sx={ { mt: 2 } }>
-								<Button onClick={ () => setFireOpen( false ) } sx={ { color: tokens.muted } }>Cancel</Button>
+								<Button onClick={ () => setFireOpen( false ) } sx={ { color: tokens.muted } }>{ __( 'Cancel' ) }</Button>
 								<Button variant="contained" startIcon={ <LocalFireDepartmentIcon /> } disabled={ busy } onClick={ () => fire( fireNote.trim() ) }>
-									Fire { toFire.length } item{ toFire.length === 1 ? '' : 's' }
+									{ 1 === toFire.length ? sprintf( __( 'Fire %d item' ), toFire.length ) : sprintf( __( 'Fire %d items' ), toFire.length ) }
 								</Button>
 							</Stack>
 						</Box>
@@ -1370,9 +1374,9 @@ export default function POSView() {
 
 			<ConfirmDialog
 				open={ cancelTabOpen }
-				title={ active.takeaway ? 'Cancel this order?' : 'Cancel this tab?' }
-				message={ active.takeaway ? 'Nothing has been sent to the kitchen or paid, so this order is simply scrapped.' : `Nothing has been fired or paid — the tab is scrapped, ${ active.tableName } frees up, and any booking it seated is released.` }
-				confirmLabel={ active.takeaway ? 'Cancel order' : 'Cancel tab' }
+				title={ active.takeaway ? __( 'Cancel this order?' ) : __( 'Cancel this tab?' ) }
+				message={ active.takeaway ? __( 'Nothing has been sent to the kitchen or paid, so this order is simply scrapped.' ) : sprintf( __( 'Nothing has been fired or paid — the tab is scrapped, %s frees up, and any booking it seated is released.' ), active.tableName ) }
+				confirmLabel={ active.takeaway ? __( 'Cancel order' ) : __( 'Cancel tab' ) }
 				onConfirm={ cancelTab }
 				onCancel={ () => setCancelTabOpen( false ) }
 			/>
@@ -1380,13 +1384,13 @@ export default function POSView() {
 			{ moveOpen && (
 				<Modal open onClose={ () => setMoveOpen( false ) }>
 					<Box sx={ { p: 3, maxHeight: '80vh', overflowY: 'auto' } }>
-						<Typography variant="h6" sx={ { mb: 2 } }>Move { active.tableName } to…</Typography>
+						<Typography variant="h6" sx={ { mb: 2 } }>{ sprintf( __( 'Move %s to…' ), active.tableName ) }</Typography>
 						{ moveMsg && (
 							<Typography sx={ { fontSize: 13, fontWeight: 600, color: tokens.amber, bgcolor: tokens.amberSoft, borderRadius: 2, px: 1.5, py: 1, mb: 2 } }>{ moveMsg }</Typography>
 						) }
 						<Box sx={ { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 1 } }>
 							{ ( floor.tables || [] ).filter( ( t ) => t.id !== active.tableId && 'maintenance' !== t.status ).map( ( t ) => (
-								<Button key={ t.id } variant="outlined" disabled={ busy } onClick={ () => chooseMoveTarget( t ) }>{ t.name }{ tabFor( t.id ) ? ' · open bill' : '' }</Button>
+								<Button key={ t.id } variant="outlined" disabled={ busy } onClick={ () => chooseMoveTarget( t ) }>{ tabFor( t.id ) ? sprintf( __( '%s · open bill' ), t.name ) : t.name }</Button>
 							) ) }
 						</Box>
 					</Box>
@@ -1395,9 +1399,9 @@ export default function POSView() {
 
 			<ConfirmDialog
 				open={ !! mergeAsk }
-				title={ mergeAsk ? `${ mergeAsk.table.name } already has an open bill (${ money( mergeAsk.tab.total ) })` : '' }
-				message={ mergeAsk ? `Add this bill (${ money( active.order ? active.order.total : 0 ) }) to it? Everything goes on one bill for ${ mergeAsk.table.name }, and the kitchen is not affected. To pay separately afterwards, use split by item in Bill & pay.` : '' }
-				confirmLabel="Add to that bill"
+				title={ mergeAsk ? sprintf( __( '%1$s already has an open bill (%2$s)' ), mergeAsk.table.name, money( mergeAsk.tab.total ) ) : '' }
+				message={ mergeAsk ? sprintf( __( 'Add this bill (%1$s) to it? Everything goes on one bill for %2$s, and the kitchen is not affected. To pay separately afterwards, use split by item in Bill & pay.' ), money( active.order ? active.order.total : 0 ), mergeAsk.table.name ) : '' }
+				confirmLabel={ __( 'Add to that bill' ) }
 				onConfirm={ mergeIntoTab }
 				onCancel={ () => setMergeAsk( null ) }
 			/>
@@ -1449,7 +1453,7 @@ function TableHistorySheet( { tableId, tableName, money, onClose, onChanged } ) 
 			await refresh();
 			onChanged && onChanged();
 		} catch ( e ) {
-			setAmendErr( e.message || 'Could not amend that order.' );
+			setAmendErr( e.message || __( 'Could not amend that order.' ) );
 		}
 	};
 	// "Pressed voucher, meant cash": swap the payment's method in place —
@@ -1461,7 +1465,7 @@ function TableHistorySheet( { tableId, tableName, money, onClose, onChanged } ) 
 			await api.updateOrder( o.id, { action: 'retype_tender', tenderIndex: ti, tenderType: t.type, amount: t.amount, newType } );
 			await refresh();
 		} catch ( e ) {
-			setAmendErr( e.message || 'Could not change the payment method.' );
+			setAmendErr( e.message || __( 'Could not change the payment method.' ) );
 		}
 	};
 	return (
@@ -1469,21 +1473,21 @@ function TableHistorySheet( { tableId, tableName, money, onClose, onChanged } ) 
 			<Box sx={ { p: 3, maxHeight: '82vh', overflowY: 'auto' } }>
 				<Stack direction="row" justifyContent="space-between" alignItems="flex-start" sx={ { mb: 2 } }>
 					<Box>
-						<Typography variant="h6">Today’s settled tabs</Typography>
-						<Typography sx={ { fontSize: 13, color: tokens.muted } }>{ tableName } · most recent first — older days live on the Orders screen</Typography>
+						<Typography variant="h6">{ __( 'Today’s settled tabs' ) }</Typography>
+						<Typography sx={ { fontSize: 13, color: tokens.muted } }>{ sprintf( __( '%s · most recent first — older days live on the Orders screen' ), tableName ) }</Typography>
 					</Box>
 					<IconButton size="small" onClick={ onClose }><CloseIcon fontSize="small" /></IconButton>
 				</Stack>
 				{ orders === null ? (
 					<Stack alignItems="center" sx={ { py: 5 } }><CircularProgress /></Stack>
 				) : orders.length === 0 ? (
-					<Typography sx={ { color: tokens.muted, py: 2 } }>No settled tabs on this table today. Older days are on the Orders screen.</Typography>
+					<Typography sx={ { color: tokens.muted, py: 2 } }>{ __( 'No settled tabs on this table today. Older days are on the Orders screen.' ) }</Typography>
 				) : (
 					<Stack spacing={ 1.25 }>
 						{ orders.map( ( o ) => {
 							const items = o.items || [];
 							const count = items.reduce( ( n, l ) => n + ( Number( l.qty ) || 1 ), 0 );
-							const tenders = ( o.tenders || [] ).map( ( t ) => t.type ).filter( Boolean );
+							const tenders = ( o.tenders || [] ).map( ( t ) => t.type ).filter( Boolean ).map( tenderWord );
 							const open = openId === o.id;
 							return (
 								<Card key={ o.id } sx={ { p: 0, overflow: 'hidden' } }>
@@ -1491,7 +1495,7 @@ function TableHistorySheet( { tableId, tableName, money, onClose, onChanged } ) 
 										<Box sx={ { flex: 1, minWidth: 0 } }>
 											<Typography sx={ { fontWeight: 700, fontSize: 14 } }>{ fmtDateTime( o.placed ) }</Typography>
 											<Typography sx={ { fontSize: 12, color: tokens.muted } }>
-												#{ o.number } · { count } item{ count === 1 ? '' : 's' }{ tenders.length ? ` · ${ tenders.join( ', ' ) }` : '' }
+												{ 1 === count ? sprintf( __( '#%1$s · %2$d item' ), o.number, count ) : sprintf( __( '#%1$s · %2$d items' ), o.number, count ) }{ tenders.length ? ` · ${ tenders.join( ', ' ) }` : '' }
 											</Typography>
 										</Box>
 										<Typography sx={ { fontWeight: 700, fontVariantNumeric: 'tabular-nums' } }>{ money( Number( o.grandTotal ) ) }</Typography>
@@ -1508,7 +1512,7 @@ function TableHistorySheet( { tableId, tableName, money, onClose, onChanged } ) 
 											) ) }
 											{ ( Number( o.service ) > 0 || Number( o.tip ) > 0 ) && (
 												<Typography sx={ { fontSize: 12, color: tokens.muted, mt: 1 } }>
-													{ [ Number( o.service ) > 0 ? `Service ${ money( Number( o.service ) ) }` : '', Number( o.tip ) > 0 ? `Tip ${ money( Number( o.tip ) ) }` : '' ].filter( Boolean ).join( ' · ' ) }
+													{ [ Number( o.service ) > 0 ? sprintf( __( 'Service %s' ), money( Number( o.service ) ) ) : '', Number( o.tip ) > 0 ? sprintf( __( 'Tip %s' ), money( Number( o.tip ) ) ) : '' ].filter( Boolean ).join( ' · ' ) }
 												</Typography>
 											) }
 											{ /* The money trail + the manager's fix-up tools: a
@@ -1516,26 +1520,26 @@ function TableHistorySheet( { tableId, tableName, money, onClose, onChanged } ) 
 											     no longer covered), or the whole tab reopens. */ }
 											{ ( o.tenders || [] ).length > 0 && (
 												<Box sx={ { mt: 1.25, pt: 1, borderTop: `1px dashed ${ tokens.border }` } }>
-													<Typography sx={ { fontSize: 11, fontWeight: 700, letterSpacing: '0.05em', textTransform: 'uppercase', color: tokens.muted } }>Payments</Typography>
+													<Typography sx={ { fontSize: 11, fontWeight: 700, letterSpacing: '0.05em', textTransform: 'uppercase', color: tokens.muted } }>{ __( 'Payments' ) }</Typography>
 													{ o.tenders.map( ( t, ti ) => (
 														<Box key={ ti } sx={ { mt: 0.5 } }>
 															<Stack direction="row" alignItems="center" spacing={ 1 }>
 																<Typography sx={ { fontSize: 13, color: tokens.ink2 } }>
-																	{ t.type } · { money( Number( t.amount ) ) }{ t.t ? ` · ${ fmtDateTime( t.t ) }` : '' }
+																	{ tenderLabel( t.type ) } · { money( Number( t.amount ) ) }{ t.t ? ` · ${ fmtDateTime( t.t ) }` : '' }
 																</Typography>
 																<Box sx={ { flex: 1 } } />
 																{ canAmend && (
-																	<Button size="small" onClick={ () => setRetypeFor( retypeFor === `${ o.id }:${ ti }` ? '' : `${ o.id }:${ ti }` ) }>Change</Button>
+																	<Button size="small" onClick={ () => setRetypeFor( retypeFor === `${ o.id }:${ ti }` ? '' : `${ o.id }:${ ti }` ) }>{ __( 'Change' ) }</Button>
 																) }
 																{ canAmend && (
-																	<Button size="small" color="error" onClick={ () => setConfirmAmend( { o, ti, t } ) }>Remove</Button>
+																	<Button size="small" color="error" onClick={ () => setConfirmAmend( { o, ti, t } ) }>{ __( 'Remove' ) }</Button>
 																) }
 															</Stack>
 															{ retypeFor === `${ o.id }:${ ti }` && (
 																<Stack direction="row" spacing={ 0.75 } alignItems="center" flexWrap="wrap" useFlexGap sx={ { mt: 0.5 } }>
-																	<Typography sx={ { fontSize: 12, color: tokens.muted } }>Was actually…</Typography>
+																	<Typography sx={ { fontSize: 12, color: tokens.muted } }>{ __( 'Was actually…' ) }</Typography>
 																	{ [ 'cash', 'card', 'voucher', 'comp', 'account' ].filter( ( ty ) => ty !== t.type ).map( ( ty ) => (
-																		<Chip key={ ty } label={ ty } size="small" onClick={ () => retype( o, ti, t, ty ) } sx={ { cursor: 'pointer', fontWeight: 600, bgcolor: tokens.soft, color: tokens.ink2, '&:hover': { bgcolor: tokens.accentSoft, color: tokens.accentDark } } } />
+																		<Chip key={ ty } label={ tenderLabel( ty ) } size="small" onClick={ () => retype( o, ti, t, ty ) } sx={ { cursor: 'pointer', fontWeight: 600, bgcolor: tokens.soft, color: tokens.ink2, '&:hover': { bgcolor: tokens.accentSoft, color: tokens.accentDark } } } />
 																	) ) }
 																</Stack>
 															) }
@@ -1545,7 +1549,7 @@ function TableHistorySheet( { tableId, tableName, money, onClose, onChanged } ) 
 											) }
 											{ canAmend && (
 												<Stack direction="row" justifyContent="flex-end" sx={ { mt: 1.25 } }>
-													<Button size="small" variant="outlined" onClick={ () => setConfirmAmend( { o, reopen: true } ) }>Reopen this tab</Button>
+													<Button size="small" variant="outlined" onClick={ () => setConfirmAmend( { o, reopen: true } ) }>{ __( 'Reopen this tab' ) }</Button>
 												</Stack>
 											) }
 										</Box>
@@ -1561,13 +1565,13 @@ function TableHistorySheet( { tableId, tableName, money, onClose, onChanged } ) 
 			</Box>
 			<ConfirmDialog
 				open={ !! confirmAmend }
-				title={ confirmAmend && confirmAmend.reopen ? 'Reopen this tab?' : 'Remove this payment?' }
+				title={ confirmAmend && confirmAmend.reopen ? __( 'Reopen this tab?' ) : __( 'Remove this payment?' ) }
 				message={ confirmAmend
 					? ( confirmAmend.reopen
-						? `Order #${ confirmAmend.o.number } goes back onto ${ tableName } as an open tab — settle it again when it's right.`
-						: `The ${ confirmAmend.t.type } payment of ${ money( Number( confirmAmend.t.amount ) ) } comes off order #${ confirmAmend.o.number }. If the bill is no longer covered, the tab reopens on ${ tableName } so it can be settled correctly.` )
+						? sprintf( __( 'Order #%1$s goes back onto %2$s as an open tab — settle it again when it\'s right.' ), confirmAmend.o.number, tableName )
+						: sprintf( __( 'The %1$s payment of %2$s comes off order #%3$s. If the bill is no longer covered, the tab reopens on %4$s so it can be settled correctly.' ), tenderWord( confirmAmend.t.type ), money( Number( confirmAmend.t.amount ) ), confirmAmend.o.number, tableName ) )
 					: '' }
-				confirmLabel={ confirmAmend && confirmAmend.reopen ? 'Reopen tab' : 'Remove payment' }
+				confirmLabel={ confirmAmend && confirmAmend.reopen ? __( 'Reopen tab' ) : __( 'Remove payment' ) }
 				onConfirm={ () => { const c = confirmAmend; setConfirmAmend( null ); doAmend( c ); } }
 				onCancel={ () => setConfirmAmend( null ) }
 			/>
@@ -1619,12 +1623,12 @@ function ModifierSheet( { item, money, onAdd, onClose } ) {
 
 				{ variants.length > 1 && (
 					<Box sx={ { mb: 2 } }>
-						<Typography sx={ { fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: tokens.muted, mb: 1 } }>Size</Typography>
+						<Typography sx={ { fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: tokens.muted, mb: 1 } }>{ __( 'Size' ) }</Typography>
 						<Stack direction="row" spacing={ 1 } flexWrap="wrap" useFlexGap>
 							{ variants.map( ( p, i ) => (
 								<Chip
 									key={ i }
-									label={ `${ p.label || 'Standard' } · ${ money( p.amount ) }` }
+									label={ `${ p.label || __( 'Standard' ) } · ${ money( p.amount ) }` }
 									onClick={ () => setPriceIndex( i ) }
 									sx={ { fontWeight: 700, bgcolor: priceIndex === i ? tokens.accentSoft : tokens.soft, color: priceIndex === i ? tokens.accentDark : tokens.ink2, cursor: 'pointer' } }
 								/>
@@ -1647,7 +1651,7 @@ function ModifierSheet( { item, money, onAdd, onClose } ) {
 									return (
 										<Chip
 											key={ oi }
-											label={ `${ isRemove ? 'No ' : '' }${ opt.label }${ ! isRemove && Number( opt.price ) ? ` +${ money( opt.price ) }` : '' }` }
+											label={ isRemove ? sprintf( __( 'No %s' ), opt.label ) : `${ opt.label }${ Number( opt.price ) ? ` +${ money( opt.price ) }` : '' }` }
 											onClick={ () => toggle( map, setMap, gi, oi, single ) }
 											sx={ { fontWeight: 600, bgcolor: on ? ( isRemove ? tokens.redSoft : tokens.accentSoft ) : tokens.soft, color: on ? ( isRemove ? tokens.red : tokens.accentDark ) : tokens.ink2, cursor: 'pointer' } }
 										/>
@@ -1664,7 +1668,7 @@ function ModifierSheet( { item, money, onAdd, onClose } ) {
 						<Typography sx={ { fontWeight: 700, width: 24, textAlign: 'center', fontVariantNumeric: 'tabular-nums' } }>{ qty }</Typography>
 						<IconButton size="small" onClick={ () => setQty( ( q ) => Math.min( 20, q + 1 ) ) } sx={ { border: `1px solid ${ tokens.border }` } }><AddIcon fontSize="small" /></IconButton>
 					</Stack>
-					<Button variant="contained" onClick={ add }>Add · { money( preview ) }</Button>
+					<Button variant="contained" onClick={ add }>{ sprintf( __( 'Add · %s' ), money( preview ) ) }</Button>
 				</Stack>
 			</Box>
 		</Modal>
@@ -1739,7 +1743,7 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 		// replay can never take the money twice. Everything else needs a live
 		// authorisation, so it must fail loudly rather than be deferred.
 		if ( ! online && 'cash' !== type ) {
-			setReaderMsg( 'Offline — only cash can be taken until the connection is back.' );
+			setReaderMsg( __( 'Offline — only cash can be taken until the connection is back.' ) );
 			return;
 		}
 		setBusy( true );
@@ -1753,7 +1757,7 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 					throw e;
 				}
 				updated = fold.tender( order, type, amount, ref );
-				setReaderMsg( 'Cash recorded on this device — it will post to the books when you reconnect.' );
+				setReaderMsg( __( 'Cash recorded on this device — it will post to the books when you reconnect.' ) );
 			}
 			onUpdate( updated );
 			if ( isSettled( updated ) ) {
@@ -1776,7 +1780,7 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 			// A non-cash tender that hits a dead line lands here (it is never
 			// queued). The heartbeat may not have flipped the banner yet, so say
 			// plainly what happened instead of failing silently.
-			setReaderMsg( `${ type === 'cash' ? 'Payment' : 'Card payment' } didn’t go through — ${ e.message }` );
+			setReaderMsg( type === 'cash' ? sprintf( __( 'Payment didn’t go through — %s' ), e.message ) : sprintf( __( 'Card payment didn’t go through — %s' ), e.message ) );
 		} finally { setBusy( false ); }
 	};
 	// Empty cash box = exact amount; a smaller amount = a partial payment.
@@ -1786,7 +1790,7 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 	// the webhook records the card tender.
 	const payReader = async () => {
 		setBusy( true );
-		setReaderMsg( 'Follow the prompt on the reader…' );
+		setReaderMsg( __( 'Follow the prompt on the reader…' ) );
 		try {
 			await api.terminalCharge( order.id, charge );
 			let tries = 0;
@@ -1813,7 +1817,7 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 			}, 3000 );
 			readerPoll.current = iv;
 		} catch ( e ) {
-			setReaderMsg( ( e && e.message ) || 'Could not start the reader.' );
+			setReaderMsg( ( e && e.message ) || __( 'Could not start the reader.' ) );
 		} finally { setBusy( false ); }
 	};
 
@@ -1885,17 +1889,17 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 			`<tr><td>${ l.qty }× ${ esc( l.title ) }${ l.priceLabel ? ' (' + esc( l.priceLabel ) + ')' : '' }</td><td class="r">${ money( l.lineTotal ) }</td></tr>`
 		).join( '' );
 		const extra = [];
-		if ( Number( o.service ) ) extra.push( `<tr><td>Service</td><td class="r">${ money( o.service ) }</td></tr>` );
-		if ( Number( o.tip ) ) extra.push( `<tr><td>Tip</td><td class="r">${ money( o.tip ) }</td></tr>` );
-		if ( Number( o.discount ) ) extra.push( `<tr><td>Discount</td><td class="r">−${ money( o.discount ) }</td></tr>` );
-		const tenders = ( o.tenders || [] ).map( ( t ) => `<tr><td>${ esc( t.type ) }</td><td class="r">${ money( t.amount ) }</td></tr>` ).join( '' );
+		if ( Number( o.service ) ) extra.push( `<tr><td>${ esc( __( 'Service' ) ) }</td><td class="r">${ money( o.service ) }</td></tr>` );
+		if ( Number( o.tip ) ) extra.push( `<tr><td>${ esc( __( 'Tip' ) ) }</td><td class="r">${ money( o.tip ) }</td></tr>` );
+		if ( Number( o.discount ) ) extra.push( `<tr><td>${ esc( __( 'Discount' ) ) }</td><td class="r">−${ money( o.discount ) }</td></tr>` );
+		const tenders = ( o.tenders || [] ).map( ( t ) => `<tr><td>${ esc( tenderLabel( t.type ) ) }</td><td class="r">${ money( t.amount ) }</td></tr>` ).join( '' );
 		printDoc(
-			'Receipt #' + o.number,
+			sprintf( __( 'Receipt #%s' ), o.number ),
 			'<style>body{font-family:monospace;font-size:12px;max-width:300px;margin:0 auto}h2{text-align:center;margin:4px 0}table{width:100%;border-collapse:collapse}td{padding:1px 0}.r{text-align:right}hr{border:none;border-top:1px dashed #000;margin:6px 0}.tot{font-weight:700;font-size:14px}</style>' +
-			`<h2>Receipt</h2><div style="text-align:center">Order #${ o.number }${ o.table ? ' · ' + esc( o.table ) : '' }</div><hr>` +
-			`<table>${ rows }</table><hr><table>${ extra.join( '' ) }<tr class="tot"><td>Total</td><td class="r">${ money( o.grandTotal ) }</td></tr></table>` +
-			( tenders ? `<hr><table>${ tenders }${ changeGiven ? `<tr><td>Change</td><td class="r">${ money( changeGiven ) }</td></tr>` : '' }</table>` : '' ) +
-			'<hr><div style="text-align:center">Thank you!</div>'
+			`<h2>${ esc( __( 'Receipt' ) ) }</h2><div style="text-align:center">${ esc( sprintf( __( 'Order #%s' ), o.number ) ) }${ o.table ? ' · ' + esc( o.table ) : '' }</div><hr>` +
+			`<table>${ rows }</table><hr><table>${ extra.join( '' ) }<tr class="tot"><td>${ esc( __( 'Total' ) ) }</td><td class="r">${ money( o.grandTotal ) }</td></tr></table>` +
+			( tenders ? `<hr><table>${ tenders }${ changeGiven ? `<tr><td>${ esc( __( 'Change' ) ) }</td><td class="r">${ money( changeGiven ) }</td></tr>` : '' }</table>` : '' ) + // wording-ignore
+			`<hr><div style="text-align:center">${ esc( __( 'Thank you!' ) ) }</div>`
 		);
 	};
 
@@ -1904,28 +1908,28 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 			<Box sx={ { p: 3, maxHeight: '85vh', overflowY: 'auto' } }>
 				<Stack direction="row" alignItems="flex-start" justifyContent="space-between" sx={ { mb: 2 } }>
 					<Box>
-						<Typography variant="h6">Bill — { tableName }</Typography>
-						<Typography sx={ { fontSize: 13, color: tokens.muted } }>Order #{ order.number }</Typography>
+						<Typography variant="h6">{ sprintf( __( 'Bill — %s' ), tableName ) }</Typography>
+						<Typography sx={ { fontSize: 13, color: tokens.muted } }>{ sprintf( __( 'Order #%s' ), order.number ) }</Typography>
 					</Box>
 					<IconButton size="small" onClick={ onClose }><CloseIcon fontSize="small" /></IconButton>
 				</Stack>
 
 				{ /* Totals */ }
 				<Box sx={ { border: `1px solid ${ tokens.border }`, borderRadius: '10px', p: 1.5, mb: 2 } }>
-					<Row label="Items" value={ money( food ) } />
-					{ Number( order.service ) > 0 && <Row label={ `Service (${ servicePct }%)` } value={ money( order.service ) } /> }
-					{ Number( order.tip ) > 0 && <Row label="Tip" value={ money( order.tip ) } /> }
+					<Row label={ __( 'Items' ) } value={ money( food ) } />
+					{ Number( order.service ) > 0 && <Row label={ sprintf( __( 'Service (%s%%)' ), servicePct ) } value={ money( order.service ) } /> }
+					{ Number( order.tip ) > 0 && <Row label={ __( 'Tip' ) } value={ money( order.tip ) } /> }
 					<Box sx={ { borderTop: `1px solid ${ tokens.soft }`, mt: 0.75, pt: 0.75 } }>
-						<Row label="Total" value={ money( grand ) } bold />
-						{ Number( order.paid ) > 0 && <Row label="Paid" value={ money( order.paid ) } /> }
-						<Row label="Balance" value={ money( balance ) } bold accent />
+						<Row label={ __( 'Total' ) } value={ money( grand ) } bold />
+						{ Number( order.paid ) > 0 && <Row label={ __( 'Paid' ) } value={ money( order.paid ) } /> }
+						<Row label={ __( 'Balance' ) } value={ money( balance ) } bold accent />
 					</Box>
 				</Box>
 
 				{ /* Charges */ }
 				<Stack direction="row" spacing={ 1 } sx={ { mb: 2 } } flexWrap="wrap" useFlexGap>
 					<Chip
-						label={ svcApplied ? `Service ${ servicePct }% ✓` : `Add service ${ servicePct }%` }
+						label={ svcApplied ? sprintf( __( 'Service %s%% ✓' ), servicePct ) : sprintf( __( 'Add service %s%%' ), servicePct ) }
 						onClick={ busy ? undefined : toggleService }
 						sx={ { fontWeight: 600, cursor: 'pointer', bgcolor: svcApplied ? tokens.accentSoft : tokens.soft, color: svcApplied ? tokens.accentDark : tokens.ink2 } }
 					/>
@@ -1935,17 +1939,17 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 							type="number"
 							inputMode="decimal"
 							step="any"
-							aria-label="Service charge percent"
+							aria-label={ __( 'Service charge percent' ) }
 							defaultValue={ servicePct }
 							key={ servicePct }
 							onBlur={ ( e ) => changeServicePct( e.target.value ) }
 							onKeyDown={ ( e ) => { if ( 'Enter' === e.key ) { changeServicePct( e.target.value ); } } }
 							sx={ { width: 64, py: 0.5, px: 0, border: 'none', fontFamily: 'inherit', fontSize: 13.5, textAlign: 'right', outline: 'none', bgcolor: 'transparent' } }
 						/>
-						<Typography sx={ { fontSize: 13, color: tokens.muted } }>% svc</Typography>
+						<Typography sx={ { fontSize: 13, color: tokens.muted } }>{ __( '% svc' ) }</Typography>
 					</Stack>
 					{ [ 5, 10, 12.5 ].map( ( pct ) => (
-						<Chip key={ pct } label={ `Tip ${ pct }%` } onClick={ busy ? undefined : () => {
+						<Chip key={ pct } label={ sprintf( __( 'Tip %s%%' ), pct ) } onClick={ busy ? undefined : () => {
 							// When splitting, tip is a % of THIS payer's share and adds to
 							// the running tip — so each person tips their own split, even
 							// with a service charge on. Otherwise it's a % of the whole bill.
@@ -1959,7 +1963,7 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 						component="input"
 						type="number"
 						inputMode="decimal"
-						placeholder="Custom tip"
+						placeholder={ __( 'Custom tip' ) }
 						value={ tipInput }
 						onChange={ ( e ) => setTipInput( e.target.value ) }
 						onBlur={ () => setCharges( { tip: round2( Number( tipInput ) || 0 ) } ) }
@@ -1967,53 +1971,53 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 						sx={ { width: 100, px: 1, py: 0.5, border: `1px solid ${ tokens.border2 }`, borderRadius: '9px', fontFamily: 'inherit', fontSize: 13.5, boxShadow: 'none', outline: 'none' } }
 					/>
 					{ Number( order.tip ) > 0 && (
-						<Chip label="Clear tip" onClick={ busy ? undefined : () => { setTipInput( '' ); setCharges( { tip: 0 } ); } } sx={ { cursor: 'pointer', bgcolor: tokens.soft, color: tokens.muted } } />
+						<Chip label={ __( 'Clear tip' ) } onClick={ busy ? undefined : () => { setTipInput( '' ); setCharges( { tip: 0 } ); } } sx={ { cursor: 'pointer', bgcolor: tokens.soft, color: tokens.muted } } />
 					) }
 				</Stack>
 
 				{ /* Loyalty member */ }
-				<Typography sx={ { fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: tokens.muted, mb: 1 } }>Loyalty</Typography>
+				<Typography sx={ { fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: tokens.muted, mb: 1 } }>{ __( 'Loyalty' ) }</Typography>
 				{ order.memberId ? (
 					<Stack direction="row" alignItems="center" spacing={ 1 } sx={ { mb: 2 } } flexWrap="wrap" useFlexGap>
-						<Chip label={ `${ order.memberName } · ${ order.memberPoints } pts` } sx={ { fontWeight: 600, bgcolor: tokens.accentSoft, color: tokens.accentDark } } />
+						<Chip label={ sprintf( __( '%1$s · %2$s pts' ), order.memberName, order.memberPoints ) } sx={ { fontWeight: 600, bgcolor: tokens.accentSoft, color: tokens.accentDark } } />
 						{ order.memberPoints > 0 && balance > 0 && Number( order.redeem ) === 0 && (
 							<Button variant="outlined" disabled={ busy } onClick={ redeem }>
-								Redeem { Math.min( order.memberPoints, Math.floor( balance / 0.05 ) ) } pts (−{ money( Math.min( order.memberPoints, Math.floor( balance / 0.05 ) ) * 0.05 ) })
+								{ sprintf( __( 'Redeem %1$s pts (−%2$s)' ), Math.min( order.memberPoints, Math.floor( balance / 0.05 ) ), money( Math.min( order.memberPoints, Math.floor( balance / 0.05 ) ) * 0.05 ) ) }
 							</Button>
 						) }
-						{ Number( order.redeem ) > 0 && <Typography sx={ { fontSize: 12.5, color: tokens.green } }>{ order.redeem } pts redeemed</Typography> }
+						{ Number( order.redeem ) > 0 && <Typography sx={ { fontSize: 12.5, color: tokens.green } }>{ sprintf( __( '%s pts redeemed' ), order.redeem ) }</Typography> }
 					</Stack>
 				) : (
 					<Box sx={ { mb: 2 } }>
 						<Stack direction="row" spacing={ 1 } flexWrap="wrap" useFlexGap>
-							<Box component="input" type="text" placeholder="Member name or phone…" value={ memberQ } onChange={ ( e ) => setMemberQ( e.target.value ) }
+							<Box component="input" type="text" placeholder={ __( 'Member name or phone…' ) } value={ memberQ } onChange={ ( e ) => setMemberQ( e.target.value ) }
 								sx={ { flex: 1, minWidth: 160, px: 1.25, py: 0.75, border: `1px solid ${ tokens.border2 }`, borderRadius: '9px', fontFamily: 'inherit', fontSize: 13.5, boxShadow: 'none', outline: 'none' } } />
-							<Button variant="outlined" disabled={ busy || ! memberQ } onClick={ findMembers }>Find</Button>
+							<Button variant="outlined" disabled={ busy || ! memberQ } onClick={ findMembers }>{ __( 'Find' ) }</Button>
 						</Stack>
 						{ memberResults && (
 							<Stack spacing={ 0.5 } sx={ { mt: 1 } }>
 								{ memberResults.map( ( m ) => (
-									<Button key={ m.id } variant="text" onClick={ () => attachMember( m ) } sx={ { justifyContent: 'flex-start' } }>{ m.name } { m.phone ? `· ${ m.phone }` : '' } · { m.points } pts</Button>
+									<Button key={ m.id } variant="text" onClick={ () => attachMember( m ) } sx={ { justifyContent: 'flex-start' } }>{ m.name } { m.phone ? `· ${ m.phone }` : '' } { sprintf( __( '· %s pts' ), m.points ) }</Button>
 								) ) }
-								<Button variant="text" disabled={ busy || ! memberQ } onClick={ newMember } sx={ { justifyContent: 'flex-start', color: tokens.accentDark } }>+ New member “{ memberQ }”</Button>
+								<Button variant="text" disabled={ busy || ! memberQ } onClick={ newMember } sx={ { justifyContent: 'flex-start', color: tokens.accentDark } }>{ sprintf( __( '+ New member “%s”' ), memberQ ) }</Button>
 							</Stack>
 						) }
 					</Box>
 				) }
 
 				{ /* Payment */ }
-				<Typography sx={ { fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: tokens.muted, mb: 1 } }>Take payment</Typography>
+				<Typography sx={ { fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: tokens.muted, mb: 1 } }>{ __( 'Take payment' ) }</Typography>
 				<Stack direction="row" spacing={ 1 } sx={ { mb: 1.5 } }>
-					<Chip label="Even split" onClick={ () => { setMode( 'even' ); setSel( [] ); } } sx={ { cursor: 'pointer', fontWeight: 600, bgcolor: 'even' === mode ? tokens.accentSoft : tokens.soft, color: 'even' === mode ? tokens.accentDark : tokens.ink2 } } />
-					<Chip label="By item" onClick={ () => setMode( 'item' ) } sx={ { cursor: 'pointer', fontWeight: 600, bgcolor: 'item' === mode ? tokens.accentSoft : tokens.soft, color: 'item' === mode ? tokens.accentDark : tokens.ink2 } } />
+					<Chip label={ __( 'Even split' ) } onClick={ () => { setMode( 'even' ); setSel( [] ); } } sx={ { cursor: 'pointer', fontWeight: 600, bgcolor: 'even' === mode ? tokens.accentSoft : tokens.soft, color: 'even' === mode ? tokens.accentDark : tokens.ink2 } } />
+					<Chip label={ __( 'By item' ) } onClick={ () => setMode( 'item' ) } sx={ { cursor: 'pointer', fontWeight: 600, bgcolor: 'item' === mode ? tokens.accentSoft : tokens.soft, color: 'item' === mode ? tokens.accentDark : tokens.ink2 } } />
 				</Stack>
 				{ 'even' === mode ? (
 					<Stack direction="row" alignItems="center" spacing={ 1 } sx={ { mb: 1.5 } } flexWrap="wrap" useFlexGap>
-						<Typography sx={ { fontSize: 13, color: tokens.muted } }>Split evenly</Typography>
+						<Typography sx={ { fontSize: 13, color: tokens.muted } }>{ __( 'Split evenly' ) }</Typography>
 						<IconButton size="small" disabled={ shares <= 1 } onClick={ () => setShares( ( s ) => Math.max( 1, s - 1 ) ) } sx={ { border: `1px solid ${ tokens.border }` } }><RemoveIcon fontSize="small" /></IconButton>
 						<Typography sx={ { fontWeight: 700, width: 20, textAlign: 'center' } }>{ shares }</Typography>
 						<IconButton size="small" onClick={ () => setShares( ( s ) => Math.min( 12, s + 1 ) ) } sx={ { border: `1px solid ${ tokens.border }` } }><AddIcon fontSize="small" /></IconButton>
-						<Typography sx={ { fontSize: 13, color: tokens.muted } }>{ shares > 1 ? `${ sharesPaid }/${ shares } paid · ${ money( charge ) }/share` : 'whole bill' }</Typography>
+						<Typography sx={ { fontSize: 13, color: tokens.muted } }>{ shares > 1 ? sprintf( __( '%1$d/%2$d paid · %3$s/share' ), sharesPaid, shares, money( charge ) ) : __( 'whole bill' ) }</Typography>
 					</Stack>
 				) : (
 					<Box sx={ { mb: 1.5, border: `1px solid ${ tokens.border }`, borderRadius: '10px', overflow: 'hidden' } }>
@@ -2030,50 +2034,50 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 									sx={ { px: 1.25, py: 0.75, borderBottom: `1px solid ${ tokens.soft }`, cursor: done ? 'default' : 'pointer', bgcolor: on ? tokens.accentSoft : 'transparent', opacity: done ? 0.5 : 1 } }
 								>
 									<Typography sx={ { fontSize: 13, color: tokens.ink, textDecoration: done ? 'line-through' : 'none' } }>{ l.qty }× { l.title }</Typography>
-									<Typography sx={ { fontSize: 13, fontWeight: 600, fontVariantNumeric: 'tabular-nums' } }>{ done ? 'paid' : money( l.lineTotal ) }</Typography>
+									<Typography sx={ { fontSize: 13, fontWeight: 600, fontVariantNumeric: 'tabular-nums' } }>{ done ? __( 'paid' ) : money( l.lineTotal ) }</Typography>
 								</Stack>
 							);
 						} ) }
 						<Box sx={ { px: 1.25, py: 0.75, bgcolor: tokens.soft } }>
-							<Typography sx={ { fontSize: 12.5, color: tokens.muted } }>{ sel.length ? `Selected: ${ money( selSubtotal ) }` : 'Tap items to pay for them — or leave none to pay the remainder.' }</Typography>
+							<Typography sx={ { fontSize: 12.5, color: tokens.muted } }>{ sel.length ? sprintf( __( 'Selected: %s' ), money( selSubtotal ) ) : __( 'Tap items to pay for them — or leave none to pay the remainder.' ) }</Typography>
 						</Box>
 					</Box>
 				) }
 				<Stack direction="row" spacing={ 1 } alignItems="center" sx={ { mb: 1.5 } } flexWrap="wrap" useFlexGap>
-					<Box component="input" type="number" inputMode="decimal" placeholder={ charge < balance ? `Cash for ${ money( charge ) }` : 'Cash received' } value={ cash } onChange={ ( e ) => setCash( e.target.value ) }
+					<Box component="input" type="number" inputMode="decimal" placeholder={ charge < balance ? sprintf( __( 'Cash for %s' ), money( charge ) ) : __( 'Cash received' ) } value={ cash } onChange={ ( e ) => setCash( e.target.value ) }
 						sx={ { width: 160, px: 1.25, py: 1, border: `1px solid ${ tokens.border2 }`, borderRadius: '9px', fontFamily: 'inherit', fontSize: 14, boxShadow: 'none', outline: 'none' } } />
-					<Button variant="contained" disabled={ busy || balance <= 0 } onClick={ takeCash }>Take cash</Button>
-					{ change > 0 && <Typography sx={ { fontWeight: 700, color: tokens.green } }>Change { money( change ) }</Typography> }
+					<Button variant="contained" disabled={ busy || balance <= 0 } onClick={ takeCash }>{ __( 'Take cash' ) }</Button>
+					{ change > 0 && <Typography sx={ { fontWeight: 700, color: tokens.green } }>{ sprintf( __( 'Change %s' ), money( change ) ) }</Typography> }
 				</Stack>
 				{ /* Every non-cash tender needs a live authorisation, so they're all
 				     off while we're down — deliberately disabled rather than queued. */ }
 				<Stack direction="row" spacing={ 1 } flexWrap="wrap" useFlexGap>
-					<Button variant="outlined" disabled={ busy || balance <= 0 || ! online } onClick={ () => tender( 'card', charge ) }>Card · { money( charge ) }</Button>
-					<Button variant="outlined" disabled={ busy || balance <= 0 || ! online } onClick={ () => tender( 'voucher', charge ) }>Voucher</Button>
-					<Button variant="outlined" disabled={ busy || balance <= 0 || ! caps.refunds || ! online } onClick={ () => tender( 'comp', balance ) }>Comp</Button>
-					<Button variant="outlined" startIcon={ <QrCode2Icon /> } disabled={ busy || balance <= 0 || ! online } onClick={ showQr }>Pay by QR</Button>
+					<Button variant="outlined" disabled={ busy || balance <= 0 || ! online } onClick={ () => tender( 'card', charge ) }>{ sprintf( __( 'Card · %s' ), money( charge ) ) }</Button>
+					<Button variant="outlined" disabled={ busy || balance <= 0 || ! online } onClick={ () => tender( 'voucher', charge ) }>{ __( 'Voucher' ) }</Button>
+					<Button variant="outlined" disabled={ busy || balance <= 0 || ! caps.refunds || ! online } onClick={ () => tender( 'comp', balance ) }>{ __( 'Comp' ) }</Button>
+					<Button variant="outlined" startIcon={ <QrCode2Icon /> } disabled={ busy || balance <= 0 || ! online } onClick={ showQr }>{ __( 'Pay by QR' ) }</Button>
 					{ term && term.paired && term.ready && (
-						<Button variant="outlined" startIcon={ <PointOfSaleIcon /> } disabled={ busy || balance <= 0 || ! online } onClick={ payReader }>Card reader · { money( charge ) }</Button>
+						<Button variant="outlined" startIcon={ <PointOfSaleIcon /> } disabled={ busy || balance <= 0 || ! online } onClick={ payReader }>{ sprintf( __( 'Card reader · %s' ), money( charge ) ) }</Button>
 					) }
 					<Box sx={ { flex: 1 } } />
-					<Button variant="text" onClick={ () => printReceipt( order, 0 ) }>Print receipt</Button>
+					<Button variant="text" onClick={ () => printReceipt( order, 0 ) }>{ __( 'Print receipt' ) }</Button>
 				</Stack>
 				{ readerMsg && <Typography sx={ { mt: 1, fontSize: 13, color: tokens.accentDark, fontWeight: 600 } }>{ readerMsg }</Typography> }
 				<Stack direction="row" spacing={ 1 } alignItems="center" sx={ { mt: 1 } } flexWrap="wrap" useFlexGap>
-					<Box component="input" type="email" placeholder="Email receipt to…" value={ emailTo } onChange={ ( e ) => setEmailTo( e.target.value ) }
+					<Box component="input" type="email" placeholder={ __( 'Email receipt to…' ) } value={ emailTo } onChange={ ( e ) => setEmailTo( e.target.value ) }
 						sx={ { width: 200, px: 1.25, py: 0.75, border: `1px solid ${ tokens.border2 }`, borderRadius: '9px', fontFamily: 'inherit', fontSize: 13.5, boxShadow: 'none', outline: 'none' } } />
-					<Button variant="text" disabled={ busy || ! emailTo } onClick={ emailReceipt }>{ emailed ? 'Sent ✓' : 'Email' }</Button>
+					<Button variant="text" disabled={ busy || ! emailTo } onClick={ emailReceipt }>{ emailed ? __( 'Sent ✓' ) : __( 'Email' ) }</Button>
 				</Stack>
 
 				{ qr && balance > 0 && (
 					<Box sx={ { mt: 2, p: 2, border: `1px solid ${ tokens.border }`, borderRadius: '12px', textAlign: 'center' } }>
 						<Typography sx={ { fontSize: 13, fontWeight: 600, color: tokens.ink, mb: 1 } }>
-							Ask the customer to scan to pay { money( balance ) }
+							{ sprintf( __( 'Ask the customer to scan to pay %s' ), money( balance ) ) }
 						</Typography>
 						<Box sx={ { width: 180, mx: 'auto', '& svg': { width: '100%', height: 'auto', display: 'block' } } } dangerouslySetInnerHTML={ { __html: qr } } />
 						<Stack direction="row" alignItems="center" justifyContent="center" spacing={ 1 } sx={ { mt: 1 } }>
 							<CircularProgress size={ 14 } />
-							<Typography sx={ { fontSize: 12, color: tokens.muted } }>Waiting for payment…</Typography>
+							<Typography sx={ { fontSize: 12, color: tokens.muted } }>{ __( 'Waiting for payment…' ) }</Typography>
 						</Stack>
 					</Box>
 				) }
@@ -2111,65 +2115,65 @@ function CashSheet( { money, onClose } ) {
 		<Modal open onClose={ onClose }>
 			<Box sx={ { p: 3, maxHeight: '85vh', overflowY: 'auto' } }>
 				<Stack direction="row" alignItems="flex-start" justifyContent="space-between" sx={ { mb: 2 } }>
-					<Typography variant="h6">Cash drawer</Typography>
+					<Typography variant="h6">{ __( 'Cash drawer' ) }</Typography>
 					<IconButton size="small" onClick={ onClose }><CloseIcon fontSize="small" /></IconButton>
 				</Stack>
 
 				{ z ? (
 					<Box>
-						<Typography sx={ { fontWeight: 700, mb: 1 } }>Drawer closed (Z)</Typography>
+						<Typography sx={ { fontWeight: 700, mb: 1 } }>{ __( 'Drawer closed (Z)' ) }</Typography>
 						<Box sx={ { border: `1px solid ${ tokens.border }`, borderRadius: '10px', p: 1.5 } }>
-							<Row label="Expected in drawer" value={ money( z.expected ) } />
-							<Row label="Counted" value={ money( z.counted ) } />
-							<Row label="Variance" value={ money( z.variance ) } bold accent />
+							<Row label={ __( 'Expected in drawer' ) } value={ money( z.expected ) } />
+							<Row label={ __( 'Counted' ) } value={ money( z.counted ) } />
+							<Row label={ __( 'Variance' ) } value={ money( z.variance ) } bold accent />
 						</Box>
-						<Button variant="contained" fullWidth sx={ { mt: 2 } } onClick={ onClose }>Done</Button>
+						<Button variant="contained" fullWidth sx={ { mt: 2 } } onClick={ onClose }>{ __( 'Done' ) }</Button>
 					</Box>
 				) : null === rep ? (
 					<Stack alignItems="center" sx={ { py: 4 } }><CircularProgress /></Stack>
 				) : ! rep.open ? (
 					<Box>
-						<Typography sx={ { fontSize: 13.5, color: tokens.muted, mb: 1.5 } }>No drawer session is open. Enter the opening float to start.</Typography>
+						<Typography sx={ { fontSize: 13.5, color: tokens.muted, mb: 1.5 } }>{ __( 'No drawer session is open. Enter the opening float to start.' ) }</Typography>
 						<Stack direction="row" spacing={ 1 }>
-							<Box component="input" type="number" inputMode="decimal" placeholder="Opening float" value={ floatIn } onChange={ ( e ) => setFloatIn( e.target.value ) }
+							<Box component="input" type="number" inputMode="decimal" placeholder={ __( 'Opening float' ) } value={ floatIn } onChange={ ( e ) => setFloatIn( e.target.value ) }
 								sx={ { flex: 1, px: 1.25, py: 1, border: `1px solid ${ tokens.border2 }`, borderRadius: '9px', fontFamily: 'inherit', fontSize: 14, boxShadow: 'none', outline: 'none' } } />
-							<Button variant="contained" disabled={ busy } onClick={ open }>Open drawer</Button>
+							<Button variant="contained" disabled={ busy } onClick={ open }>{ __( 'Open drawer' ) }</Button>
 						</Stack>
 					</Box>
 				) : (
 					<Box>
 						{ /* X report */ }
 						<Box sx={ { border: `1px solid ${ tokens.border }`, borderRadius: '10px', p: 1.5, mb: 2 } }>
-							<Row label="Opening float" value={ money( rep.float ) } />
-							<Row label="Cash sales" value={ money( rep.cashSales ) } />
-							<Row label="Paid in" value={ money( rep.payIns ) } />
-							<Row label="Paid out" value={ `−${ money( rep.payOuts ) }` } />
+							<Row label={ __( 'Opening float' ) } value={ money( rep.float ) } />
+							<Row label={ __( 'Cash sales' ) } value={ money( rep.cashSales ) } />
+							<Row label={ __( 'Paid in' ) } value={ money( rep.payIns ) } />
+							<Row label={ __( 'Paid out' ) } value={ `−${ money( rep.payOuts ) }` } />
 							<Box sx={ { borderTop: `1px solid ${ tokens.soft }`, mt: 0.75, pt: 0.75 } }>
-								<Row label="Expected in drawer" value={ money( rep.expected ) } bold accent />
+								<Row label={ __( 'Expected in drawer' ) } value={ money( rep.expected ) } bold accent />
 							</Box>
-							<Typography sx={ { fontSize: 12, color: tokens.muted, mt: 0.5 } }>Since { new Date( rep.since ).toLocaleString() } · { rep.noSales } no-sale{ rep.noSales === 1 ? '' : 's' }</Typography>
+							<Typography sx={ { fontSize: 12, color: tokens.muted, mt: 0.5 } }>{ 1 === rep.noSales ? sprintf( __( 'Since %1$s · %2$d no-sale' ), new Date( rep.since ).toLocaleString(), rep.noSales ) : sprintf( __( 'Since %1$s · %2$d no-sales' ), new Date( rep.since ).toLocaleString(), rep.noSales ) }</Typography>
 						</Box>
 
 						{ /* Movements */ }
-						<Typography sx={ { fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: tokens.muted, mb: 1 } }>Movement</Typography>
+						<Typography sx={ { fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: tokens.muted, mb: 1 } }>{ __( 'Movement' ) }</Typography>
 						<Stack direction="row" spacing={ 1 } sx={ { mb: 1 } } flexWrap="wrap" useFlexGap>
-							<Box component="input" type="number" inputMode="decimal" placeholder="Amount" value={ amt } onChange={ ( e ) => setAmt( e.target.value ) }
+							<Box component="input" type="number" inputMode="decimal" placeholder={ __( 'Amount' ) } value={ amt } onChange={ ( e ) => setAmt( e.target.value ) }
 								sx={ { width: 110, px: 1.25, py: 0.75, border: `1px solid ${ tokens.border2 }`, borderRadius: '9px', fontFamily: 'inherit', fontSize: 13.5, boxShadow: 'none', outline: 'none' } } />
-							<Box component="input" type="text" placeholder="Reason" value={ reason } onChange={ ( e ) => setReason( e.target.value ) }
+							<Box component="input" type="text" placeholder={ __( 'Reason' ) } value={ reason } onChange={ ( e ) => setReason( e.target.value ) }
 								sx={ { flex: 1, minWidth: 120, px: 1.25, py: 0.75, border: `1px solid ${ tokens.border2 }`, borderRadius: '9px', fontFamily: 'inherit', fontSize: 13.5, boxShadow: 'none', outline: 'none' } } />
 						</Stack>
 						<Stack direction="row" spacing={ 1 } sx={ { mb: 2 } } flexWrap="wrap" useFlexGap>
-							<Button variant="outlined" disabled={ busy || Number( amt ) <= 0 } onClick={ () => move( 'in' ) }>Pay in</Button>
-							<Button variant="outlined" disabled={ busy || Number( amt ) <= 0 } onClick={ () => move( 'out' ) }>Pay out</Button>
-							<Button variant="outlined" disabled={ busy } onClick={ () => move( 'nosale' ) }>No-sale</Button>
+							<Button variant="outlined" disabled={ busy || Number( amt ) <= 0 } onClick={ () => move( 'in' ) }>{ __( 'Pay in' ) }</Button>
+							<Button variant="outlined" disabled={ busy || Number( amt ) <= 0 } onClick={ () => move( 'out' ) }>{ __( 'Pay out' ) }</Button>
+							<Button variant="outlined" disabled={ busy } onClick={ () => move( 'nosale' ) }>{ __( 'No-sale' ) }</Button>
 						</Stack>
 
 						{ /* Close (Z) */ }
-						<Typography sx={ { fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: tokens.muted, mb: 1 } }>End of day (Z)</Typography>
+						<Typography sx={ { fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: tokens.muted, mb: 1 } }>{ __( 'End of day (Z)' ) }</Typography>
 						<Stack direction="row" spacing={ 1 }>
-							<Box component="input" type="number" inputMode="decimal" placeholder="Counted cash" value={ counted } onChange={ ( e ) => setCounted( e.target.value ) }
+							<Box component="input" type="number" inputMode="decimal" placeholder={ __( 'Counted cash' ) } value={ counted } onChange={ ( e ) => setCounted( e.target.value ) }
 								sx={ { flex: 1, px: 1.25, py: 1, border: `1px solid ${ tokens.border2 }`, borderRadius: '9px', fontFamily: 'inherit', fontSize: 14, boxShadow: 'none', outline: 'none' } } />
-							<Button variant="contained" disabled={ busy } onClick={ close }>Close drawer</Button>
+							<Button variant="contained" disabled={ busy } onClick={ close }>{ __( 'Close drawer' ) }</Button>
 						</Stack>
 					</Box>
 				) }
@@ -2177,23 +2181,23 @@ function CashSheet( { money, onClose } ) {
 				{ /* Card reader (Stripe Terminal) pairing */ }
 				{ ! z && (
 					<Box sx={ { mt: 2.5, pt: 2, borderTop: `1px solid ${ tokens.border }` } }>
-						<Typography sx={ { fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: tokens.muted, mb: 1 } }>Card reader</Typography>
+						<Typography sx={ { fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: tokens.muted, mb: 1 } }>{ __( 'Card reader' ) }</Typography>
 						{ term && ! term.ready ? (
-							<Typography sx={ { fontSize: 13, color: tokens.muted } }>Connect Stripe (Integrations) to use a card reader.</Typography>
+							<Typography sx={ { fontSize: 13, color: tokens.muted } }>{ __( 'Connect Stripe (Integrations) to use a card reader.' ) }</Typography>
 						) : term && term.paired ? (
 							<Stack direction="row" alignItems="center" spacing={ 1 }>
-								<Typography sx={ { fontSize: 13.5 } }>Paired: <strong>{ term.readerName || term.readerId }</strong></Typography>
+								<Typography sx={ { fontSize: 13.5 } }>{ __( 'Paired:' ) } <strong>{ term.readerName || term.readerId }</strong></Typography>
 								<Box sx={ { flex: 1 } } />
-								<Button variant="text" disabled={ busy } onClick={ () => pair( null ) }>Unpair</Button>
+								<Button variant="text" disabled={ busy } onClick={ () => pair( null ) }>{ __( 'Unpair' ) }</Button>
 							</Stack>
 						) : null === readers ? (
-							<Button variant="outlined" disabled={ busy } onClick={ loadReaders }>Pair a reader</Button>
+							<Button variant="outlined" disabled={ busy } onClick={ loadReaders }>{ __( 'Pair a reader' ) }</Button>
 						) : readers.length === 0 ? (
-							<Typography sx={ { fontSize: 13, color: tokens.muted } }>No readers found on your Stripe account. Register a WisePOS E / Reader S700 in Stripe first.</Typography>
+							<Typography sx={ { fontSize: 13, color: tokens.muted } }>{ __( 'No readers found on your Stripe account. Register a WisePOS E / Reader S700 in Stripe first.' ) }</Typography>
 						) : (
 							<Stack spacing={ 1 }>
 								{ readers.map( ( r ) => (
-									<Button key={ r.id } variant="outlined" disabled={ busy } onClick={ () => pair( r ) }>{ r.label } { r.status ? `· ${ r.status }` : '' }</Button>
+									<Button key={ r.id } variant="outlined" disabled={ busy } onClick={ () => pair( r ) }>{ r.label } { r.status ? `· ${ readerStatusLabel( r.status ) }` : '' }</Button>
 								) ) }
 							</Stack>
 						) }
@@ -2222,7 +2226,7 @@ function TableQrSheet( { onClose } ) {
 
 	const printAll = () => {
 		const cards = ( links || [] ).filter( ( l ) => l.url && qrs[ l.id ] ).map( ( l ) =>
-			`<div class="c"><div class="t">${ esc( l.name ) }</div>${ qrs[ l.id ] }<div class="s">Scan to order</div></div>`
+			`<div class="c"><div class="t">${ esc( l.name ) }</div>${ qrs[ l.id ] }<div class="s">${ esc( __( 'Scan to order' ) ) }</div></div>`
 		).join( '' );
 		printDoc(
 			'<style>body{font-family:sans-serif;margin:0}.c{page-break-inside:avoid;display:inline-block;width:46%;text-align:center;margin:2%;padding:16px;border:1px solid #ddd;border-radius:12px;box-sizing:border-box}.t{font-size:20px;font-weight:700;margin-bottom:8px}.c svg{width:70%;height:auto}.s{margin-top:8px;font-weight:600;color:#555}</style>' + cards
@@ -2234,20 +2238,20 @@ function TableQrSheet( { onClose } ) {
 			<Box sx={ { p: 3, maxHeight: '85vh', overflowY: 'auto' } }>
 				<Stack direction="row" alignItems="flex-start" justifyContent="space-between" sx={ { mb: 1 } }>
 					<Box>
-						<Typography variant="h6">Table ordering QR codes</Typography>
-						<Typography sx={ { fontSize: 13, color: tokens.muted } }>Print one per table — guests scan to order straight to the kitchen.</Typography>
+						<Typography variant="h6">{ __( 'Table ordering QR codes' ) }</Typography>
+						<Typography sx={ { fontSize: 13, color: tokens.muted } }>{ __( 'Print one per table — guests scan to order straight to the kitchen.' ) }</Typography>
 					</Box>
 					<IconButton size="small" onClick={ onClose }><CloseIcon fontSize="small" /></IconButton>
 				</Stack>
 				{ null === links ? (
 					<Stack alignItems="center" sx={ { py: 4 } }><CircularProgress /></Stack>
 				) : links.length === 0 ? (
-					<Typography sx={ { color: tokens.muted } }>Add tables in Floor Plan first.</Typography>
+					<Typography sx={ { color: tokens.muted } }>{ __( 'Add tables in Floor Plan first.' ) }</Typography>
 				) : ! links.some( ( l ) => l.url ) ? (
-					<Typography sx={ { color: tokens.muted } }>Create your online ordering page first (Orders → “Create ordering page”), then the table QR links appear here.</Typography>
+					<Typography sx={ { color: tokens.muted } }>{ __( 'Create your online ordering page first (Orders → “Create ordering page”), then the table QR links appear here.' ) }</Typography>
 				) : (
 					<>
-						<Button variant="contained" onClick={ printAll } sx={ { mb: 2 } }>Print all</Button>
+						<Button variant="contained" onClick={ printAll } sx={ { mb: 2 } }>{ __( 'Print all' ) }</Button>
 						<Box sx={ { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: 1.5 } }>
 							{ links.filter( ( l ) => l.url ).map( ( l ) => (
 								<Box key={ l.id } sx={ { textAlign: 'center', border: `1px solid ${ tokens.border }`, borderRadius: '10px', p: 1.5 } }>

@@ -173,7 +173,7 @@ function rest_readers() {
 	foreach ( (array) ( $res['data'] ?? array() ) as $r ) {
 		$readers[] = array(
 			'id'     => (string) ( $r['id'] ?? '' ),
-			'label'  => (string) ( $r['label'] ?? ( $r['device_type'] ?? 'Reader' ) ),
+			'label'  => (string) ( $r['label'] ?? ( $r['device_type'] ?? __( 'Reader', 'dinekit' ) ) ),
 			'status' => (string) ( $r['status'] ?? '' ),
 		);
 	}

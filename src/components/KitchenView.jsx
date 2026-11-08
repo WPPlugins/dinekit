@@ -11,13 +11,14 @@ import { tokens } from '../theme';
 import { api } from '../api/client';
 import { useSyncRevision } from '../lib/useSync';
 import { useToast } from './Toast';
+import { __, sprintf } from '../lib/i18n';
 
 // The kitchen flow, left → right. Tapping a card's button advances it; from
 // "ready" it leaves the board (completed).
 const COLUMNS = [
-	{ key: 'new', label: 'New', next: 'preparing', action: 'Start', fg: '#b45309', bg: '#fffbeb', bar: tokens.amber || '#f59e0b' },
-	{ key: 'preparing', label: 'Preparing', next: 'ready', action: 'Ready', fg: tokens.accentDark || '#4f46e5', bg: tokens.accentSoft || '#eef2ff', bar: tokens.accent },
-	{ key: 'ready', label: 'Ready', next: 'done', action: 'Done', fg: '#166534', bg: '#f0fdf4', bar: tokens.green || '#16a34a' },
+	{ key: 'new', label: __( 'New' ), next: 'preparing', action: __( 'Start' ), fg: '#b45309', bg: '#fffbeb', bar: tokens.amber || '#f59e0b' },
+	{ key: 'preparing', label: __( 'Preparing' ), next: 'ready', action: __( 'Ready' ), fg: tokens.accentDark || '#4f46e5', bg: tokens.accentSoft || '#eef2ff', bar: tokens.accent },
+	{ key: 'ready', label: __( 'Ready' ), next: 'done', action: __( 'Done' ), fg: '#166534', bg: '#f0fdf4', bar: tokens.green || '#16a34a' },
 ];
 
 const POLL_MS = 60000; // safety net only — live updates come from the sync heartbeat.
@@ -49,13 +50,13 @@ function typeMeta( o ) {
 		return { icon: <TableRestaurantIcon sx={ { fontSize: 15 } } />, label: o.table };
 	}
 	if ( o.fulfilment === 'delivery' ) {
-		return { icon: <TwoWheelerIcon sx={ { fontSize: 15 } } />, label: 'Delivery' };
+		return { icon: <TwoWheelerIcon sx={ { fontSize: 15 } } />, label: __( 'Delivery' ) };
 	}
-	return { icon: <ShoppingBagIcon sx={ { fontSize: 15 } } />, label: 'Collection' };
+	return { icon: <ShoppingBagIcon sx={ { fontSize: 15 } } />, label: __( 'Collection' ) };
 }
 
 function itemLine( li ) {
-	const extra = ( li.chosen || [] ).map( ( c ) => c.label ).concat( ( li.removed || [] ).map( ( r ) => `no ${ r }` ) );
+	const extra = ( li.chosen || [] ).map( ( c ) => c.label ).concat( ( li.removed || [] ).map( ( r ) => sprintf( __( 'no %s' ), r ) ) );
 	return { qty: li.qty, title: li.title, size: li.priceLabel || '', extra };
 }
 
@@ -208,7 +209,7 @@ export default function KitchenView() {
 		} catch ( e ) {
 			// Usually "the card payment failed": say so, then reload (it stays in New).
 			if ( e && e.message ) {
-				toast.error( 'Not started', e.message );
+				toast.error( __( 'Not started' ), e.message );
 			}
 		} finally {
 			setBusy( ( b ) => { const n = { ...b }; delete n[ t.id ]; return n; } );
@@ -241,16 +242,16 @@ export default function KitchenView() {
 			<Stack direction="row" alignItems="center" justifyContent="space-between" sx={ { mb: 2, flexWrap: 'wrap', gap: 1 } }>
 				<Stack direction="row" alignItems="center" spacing={ 1.5 }>
 					<RestaurantIcon sx={ { color: tokens.accent, fontSize: 26 } } />
-					<Typography variant="h5">Kitchen Display</Typography>
+					<Typography variant="h5">{ __( 'Kitchen Display' ) }</Typography>
 					<Chip
-						label={ `${ total } active` }
+						label={ sprintf( __( '%d active' ), total ) }
 						size="small"
 						sx={ { bgcolor: tokens.accentSoft, color: tokens.accentDark || tokens.accent, fontWeight: 700 } }
 					/>
 				</Stack>
 				<Stack direction="row" alignItems="center" spacing={ 1 }>
-					<Typography sx={ { fontSize: 12.5, color: tokens.muted2 } }>Auto-refreshing</Typography>
-					<Tooltip title="Refresh now">
+					<Typography sx={ { fontSize: 12.5, color: tokens.muted2 } }>{ __( 'Auto-refreshing' ) }</Typography>
+					<Tooltip title={ __( 'Refresh now' ) }>
 						<IconButton size="small" onClick={ load } sx={ { color: tokens.muted } }><RefreshIcon fontSize="small" /></IconButton>
 					</Tooltip>
 					<Button
@@ -259,7 +260,7 @@ export default function KitchenView() {
 						startIcon={ isFull ? <FullscreenExitIcon /> : <FullscreenIcon /> }
 						onClick={ toggleFull }
 					>
-						{ isFull ? 'Exit full screen' : 'Full screen' }
+						{ isFull ? __( 'Exit full screen' ) : __( 'Full screen' ) }
 					</Button>
 				</Stack>
 			</Stack>
@@ -303,12 +304,12 @@ export default function KitchenView() {
 															</Stack>
 															{ tk.forTime && (
 																<Box sx={ { px: 0.7, py: 0.1, borderRadius: 999, bgcolor: '#fef3c7', color: '#92400e', fontSize: 11.5, fontWeight: 800, whiteSpace: 'nowrap' } }>
-																	⏰ for { tk.forTime }
+																	{ sprintf( __( '⏰ for %s' ), tk.forTime ) }
 																</Box>
 															) }
 														</Stack>
 														<Box sx={ { px: 0.9, py: 0.2, borderRadius: 999, bgcolor: tone.bg, color: tone.fg, fontSize: 12, fontWeight: 800, whiteSpace: 'nowrap' } }>
-															{ mins }m
+															{ sprintf( __( '%dm' ), mins ) }
 														</Box>
 													</Box>
 													<Stack spacing={ 0.4 } sx={ { px: 1.5, pb: 1 } }>

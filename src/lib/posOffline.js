@@ -9,6 +9,8 @@
 // Anything folded in locally is marked `unsynced` so the UI can flag it and the
 // replay can clear it.
 
+import { __ } from './i18n';
+
 const round2 = ( n ) => Math.round( ( Number( n ) || 0 ) * 100 ) / 100;
 const fixed2 = ( n ) => round2( n ).toFixed( 2 );
 
@@ -111,7 +113,7 @@ export function localOrder( { tempId, channel, tableId, tableName, items } ) {
 		number: 0,
 		items: items || [],
 		status: 'open', // Tabs and till counter orders both wait until sent.
-		name: 'Walk-in',
+		name: __( 'Walk-in' ),
 		email: '',
 		phone: '',
 		notes: '',

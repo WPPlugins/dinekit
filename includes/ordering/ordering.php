@@ -199,8 +199,10 @@ function orderable_menu( $menu_id = 0 ) {
 	$query              = new \WP_Query( $args );
 
 	require_once DINEKIT_DIR . 'includes/post-types.php';
-	$sections    = array();
-	$unsectioned = array();
+	require_once DINEKIT_DIR . 'includes/frontend/render.php';
+	$allergen_map = \DineKit\Render\allergen_map();
+	$sections     = array();
+	$unsectioned  = array();
 	foreach ( $query->posts as $post ) {
 		$prices = get_post_meta( $post->ID, 'dinekit_prices', true );
 		$prices = is_array( $prices ) ? array_values( $prices ) : array();
@@ -220,6 +222,9 @@ function orderable_menu( $menu_id = 0 ) {
 			// filters these out before rendering the order page.
 			'available' => 'out' !== (string) get_post_meta( $post->ID, 'dinekit_stock', true ),
 		);
+		// Allergens and dietary tags, worded exactly as on the menu, so a diner
+		// can check a dish before paying (FSA: available before ordering).
+		$item += namespace\item_allergen_info( $post, $allergen_map );
 
 		// Sections are per-menu: group under the first section that belongs to
 		// THIS menu (or a shared/legacy one). Other menus' sections don't leak.
@@ -410,6 +415,7 @@ function get_settings() {
 		'slot_mins'        => 15,    // Kitchen time-slot length, minutes (for capacity throttling).
 		'slot_max'         => 0,     // Max orders per slot (0 = unlimited / off).
 		'preorder_days'    => 0,     // Days ahead a diner may schedule an order (0 = today only).
+		'closed_orders'    => 'none', // While closed: 'none' = no orders until we open; 'later' = orders for later times today.
 		'kds_lead_mins'    => 60,    // Show a TIMED order on the kitchen screen N min before its slot (0 = all day).
 		'emails_enabled'   => true,  // Send customer + kitchen order emails.
 		'notify_email'     => '',    // Kitchen recipient (empty = site admin).
@@ -614,6 +620,121 @@ function today_slots() {
 }
 
 /**
+ * A dish's allergens ("Gluten (wheat)"), "may contain" traces and dietary tags
+ * as display labels, using the same names and Natasha's Law sources as the menu.
+ *
+ * @param \WP_Post         $post         Menu item.
+ * @param array<int,array> $allergen_map Allergen data keyed by term id.
+ * @return array{allergens:string[],traces:string[],dietary:string[]}
+ */
+function item_allergen_info( $post, $allergen_map ) {
+	$out      = array(
+		'allergens' => array(),
+		'traces'    => array(),
+		'dietary'   => array(),
+	);
+	$contains = array();
+	$terms    = get_the_terms( $post, 'dinekit_allergen' );
+	if ( is_array( $terms ) ) {
+		$src_sel  = json_decode( (string) get_post_meta( $post->ID, 'dinekit_allergen_sources', true ), true );
+		$src_sel  = is_array( $src_sel ) ? $src_sel : array();
+		$src_opts = \DineKit\PostTypes\allergen_sources();
+		foreach ( $terms as $a ) {
+			if ( ! isset( $allergen_map[ $a->term_id ] ) ) {
+				continue;
+			}
+			$contains[] = (int) $a->term_id;
+			$label      = $allergen_map[ $a->term_id ]['name'];
+			if ( ! empty( $src_sel[ $a->slug ] ) && isset( $src_opts[ $a->slug ] ) ) {
+				$names = array();
+				foreach ( (array) $src_sel[ $a->slug ] as $k ) {
+					if ( isset( $src_opts[ $a->slug ][ $k ] ) ) {
+						$names[] = $src_opts[ $a->slug ][ $k ];
+					}
+				}
+				if ( $names ) {
+					$label .= ' (' . implode( ', ', $names ) . ')';
+				}
+			}
+			$out['allergens'][] = $label;
+		}
+	}
+	foreach ( \DineKit\Render\trace_ids( $post->ID, $contains, $allergen_map ) as $id ) {
+		$out['traces'][] = $allergen_map[ $id ]['name'];
+	}
+	$diet = get_the_terms( $post, 'dinekit_dietary' );
+	if ( is_array( $diet ) ) {
+		foreach ( $diet as $d ) {
+			$out['dietary'][] = \DineKit\PostTypes\term_label( $d );
+		}
+	}
+	return $out;
+}
+
+/**
+ * What the order page should offer for today, given whether we're trading.
+ *
+ * While the venue is closed (Opening Hours), the restaurant chooses: take no
+ * orders until it opens ('none'), or take orders for later times today
+ * ('later'). After last orders, or with ordering switched off, nothing today.
+ *
+ * @return array{accepting:bool,later:bool,message:string}
+ */
+function today_checkout_state() {
+	$gate = namespace\accepting_orders();
+	if ( ! empty( $gate['accepting'] ) ) {
+		return array(
+			'accepting' => true,
+			'later'     => false,
+			'message'   => '',
+		);
+	}
+	$s     = namespace\get_settings();
+	$slots = 'closed' === $gate['reason'] ? namespace\today_slots() : array();
+	if ( ! $slots ) {
+		return array(
+			'accepting' => false,
+			'later'     => false,
+			'message'   => $gate['message'],
+		);
+	}
+	require_once DINEKIT_DIR . 'includes/hours.php';
+	if ( 'later' === $s['closed_orders'] ) {
+		return array(
+			'accepting' => false,
+			'later'     => true,
+			'message'   => sprintf(
+				/* translators: %s: earliest collection time today, e.g. "12:30". */
+				__( 'We’re closed right now, but you can order for later today, from %s.', 'dinekit' ),
+				\DineKit\Hours\format_time( $slots[0] )
+			),
+		);
+	}
+	// When do we open again today? The first period that starts after now.
+	$now  = new \DateTimeImmutable( 'now', wp_timezone() );
+	$mins = (int) $now->format( 'G' ) * 60 + (int) $now->format( 'i' );
+	$next = '';
+	foreach ( namespace\periods_for_date( $now->format( 'Y-m-d' ) ) as $p ) {
+		if ( ! isset( $p['open'] ) || ! preg_match( '/^(\d{2}):(\d{2})$/', (string) $p['open'], $mm ) ) {
+			continue;
+		}
+		$at = (int) $mm[1] * 60 + (int) $mm[2];
+		if ( $at > $mins && ( '' === $next || $p['open'] < $next ) ) {
+			$next = $p['open'];
+		}
+	}
+	return array(
+		'accepting' => false,
+		'later'     => false,
+		'message'   => '' === $next ? $gate['message'] : sprintf(
+			/* translators: %s: opening time today, e.g. "12:00". */
+			__( 'We’re closed right now. You can order from %s.', 'dinekit' ),
+			\DineKit\Hours\format_time( $next )
+		),
+	);
+}
+
+/**
  * Is a same-day HH:MM a time a guest may order for right now?
  *
  * Same rule as today_slots(), but any minute counts (not only 15-minute
@@ -774,6 +895,9 @@ function save_settings( $data ) {
 	if ( isset( $data['preorder_days'] ) ) {
 		$current['preorder_days'] = max( 0, min( 14, absint( $data['preorder_days'] ) ) );
 	}
+	if ( isset( $data['closed_orders'] ) ) {
+		$current['closed_orders'] = 'later' === $data['closed_orders'] ? 'later' : 'none';
+	}
 	if ( isset( $data['kds_lead_mins'] ) ) {
 		$current['kds_lead_mins'] = max( 0, min( 1440, absint( $data['kds_lead_mins'] ) ) );
 	}
@@ -830,6 +954,63 @@ function log_event( $id, $event ) {
 		$log = array_slice( $log, -100 );
 	}
 	update_post_meta( $id, 'dinekit_order_history', wp_slash( wp_json_encode( $log ) ) );
+}
+
+/**
+ * A tender (payment method) key as a lowercase word for use inside a sentence
+ * ("Payment taken: cash 12.50"). DISPLAY ONLY — keep storing/comparing the raw
+ * key. Matches tenderWord() in src/lib/orderLabels.js. Unknown keys fall back
+ * to the raw value.
+ *
+ * @param string $type Tender key (cash/card/voucher/comp/account).
+ * @return string
+ */
+function tender_word( $type ) {
+	$words = array(
+		'cash'    => __( 'cash', 'dinekit' ),
+		'card'    => __( 'card', 'dinekit' ),
+		'voucher' => __( 'voucher', 'dinekit' ),
+		'comp'    => __( 'comp', 'dinekit' ),
+		'account' => __( 'account', 'dinekit' ),
+	);
+	return isset( $words[ (string) $type ] ) ? $words[ (string) $type ] : (string) $type;
+}
+
+/**
+ * A prep-station key as a lowercase word for use inside a sentence
+ * ("Ticket printed (kitchen)"). DISPLAY ONLY. '' means every station.
+ *
+ * @param string $station Station key (kitchen/bar), or '' for all.
+ * @return string
+ */
+function station_word( $station ) {
+	$words = array(
+		''        => __( 'all', 'dinekit' ),
+		'kitchen' => __( 'kitchen', 'dinekit' ),
+		'bar'     => __( 'bar', 'dinekit' ),
+	);
+	return isset( $words[ (string) $station ] ) ? $words[ (string) $station ] : (string) $station;
+}
+
+/**
+ * A payment-status key as a lowercase word for use inside a sentence
+ * ("Payment marked paid"). DISPLAY ONLY. Unknown keys fall back to the raw value.
+ *
+ * @param string $status Payment status key.
+ * @return string
+ */
+function payment_word( $status ) {
+	$words = array(
+		'paid'          => __( 'paid', 'dinekit' ),
+		'unpaid'        => __( 'unpaid', 'dinekit' ),
+		'pending'       => __( 'pending', 'dinekit' ),
+		'authorized'    => __( 'authorized', 'dinekit' ),
+		'refunded'      => __( 'refunded', 'dinekit' ),
+		'part_refunded' => __( 'part-refunded', 'dinekit' ),
+		'released'      => __( 'released', 'dinekit' ),
+		'on_collection' => __( 'on collection', 'dinekit' ),
+	);
+	return isset( $words[ (string) $status ] ) ? $words[ (string) $status ] : (string) $status;
 }
 
 /**
@@ -1383,7 +1564,7 @@ function add_tender( $order_id, $type, $amount, $via = '', $ref = '' ) {
 	$tenders[] = $tender;
 	update_post_meta( $order_id, 'dinekit_order_tenders', wp_slash( wp_json_encode( $tenders ) ) );
 	/* translators: 1: tender type, 2: amount. */
-	log_event( $order_id, sprintf( __( 'Payment taken: %1$s %2$s', 'dinekit' ), $type, number_format( $amount, 2 ) ) );
+	log_event( $order_id, sprintf( __( 'Payment taken: %1$s %2$s', 'dinekit' ), tender_word( $type ), number_format( $amount, 2 ) ) );
 
 	$paid = 0.0;
 	foreach ( $tenders as $t ) {

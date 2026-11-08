@@ -24,30 +24,31 @@ import { copyToClipboard } from '../lib/copy-text';
 import Page from './ui/Page';
 import PageHeader from './ui/PageHeader';
 import Card from './ui/Card';
+import { __, _n, sprintf, tx } from '../lib/i18n';
 
 const LAYOUTS = [
-	{ value: 'list', label: 'Classic list' },
-	{ value: 'grid', label: 'Card grid' },
-	{ value: 'chalkboard', label: 'Chalkboard' },
+	{ value: 'list', label: __( 'Classic list' ) },
+	{ value: 'grid', label: __( 'Card grid' ) },
+	{ value: 'chalkboard', label: __( 'Chalkboard' ) },
 ];
 const COLS = [ '0', '1', '2', '3' ];
 const TEXT_SIZES = [
-	{ value: 0.9, label: 'Compact' },
-	{ value: 1, label: 'Normal' },
-	{ value: 1.15, label: 'Large' },
-	{ value: 1.3, label: 'X-large' },
+	{ value: 0.9, label: __( 'Compact' ) },
+	{ value: 1, label: __( 'Normal' ) },
+	{ value: 1.15, label: __( 'Large' ) },
+	{ value: 1.3, label: __( 'X-large' ) },
 ];
 
 // Menu templates (flavours). Each has a base palette shown in the colour
 // pickers until the venue overrides it.
 const TEMPLATES = [
-	{ value: 'signature', label: 'Signature', desc: 'The DineKit look — modern restaurants' },
-	{ value: 'maison', label: 'Maison', desc: 'Fine dining & tasting menus' },
-	{ value: 'counter', label: 'Counter', desc: 'Fast-casual & takeaway' },
-	{ value: 'noir', label: 'Noir', desc: 'Evening menus & cocktail bars' },
-	{ value: 'bistro', label: 'Bistro', desc: 'Neighbourhood bistro & pub classics' },
-	{ value: 'fresh', label: 'Fresh', desc: 'Cafés, brunch & juice bars' },
-	{ value: 'mono', label: 'Mono', desc: 'Minimalist & monochrome' },
+	{ value: 'signature', label: __( 'Signature' ), desc: __( 'The DineKit look — modern restaurants' ) },
+	{ value: 'maison', label: __( 'Maison' ), desc: __( 'Fine dining & tasting menus' ) },
+	{ value: 'counter', label: __( 'Counter' ), desc: __( 'Fast-casual & takeaway' ) },
+	{ value: 'noir', label: __( 'Noir' ), desc: __( 'Evening menus & cocktail bars' ) },
+	{ value: 'bistro', label: __( 'Bistro' ), desc: __( 'Neighbourhood bistro & pub classics' ) },
+	{ value: 'fresh', label: __( 'Fresh' ), desc: __( 'Cafés, brunch & juice bars' ) },
+	{ value: 'mono', label: __( 'Mono' ), desc: __( 'Minimalist & monochrome' ) },
 ];
 const TEMPLATE_PALETTE = {
 	signature: { accent: '#c14f24', menu_ink: '#191613', menu_muted: '#8b8175', menu_line: '#efe9df', menu_bg: '#fffdfa' },
@@ -65,22 +66,22 @@ const TEMPLATE_PALETTE = {
 const PRESETS = [
 	{
 		key: 'gallery',
-		label: 'Gallery',
-		desc: 'Photo-first cards, big appetite appeal — BBQ, burgers, brunch. Suggested by a real BBQ house.',
+		label: __( 'Gallery' ),
+		desc: __( 'Photo-first cards, big appetite appeal — BBQ, burgers, brunch. Suggested by a real BBQ house.' ),
 		patch: { template: 'signature' },
 		controls: { layout: 'grid', columns: '3', images: true },
 	},
 	{
 		key: 'classic-list',
-		label: 'Classic list',
-		desc: 'The traditional single-column read — most restaurants.',
+		label: __( 'Classic list' ),
+		desc: __( 'The traditional single-column read — most restaurants.' ),
 		patch: { template: 'signature' },
 		controls: { layout: 'list', columns: '0', images: true },
 	},
 	{
 		key: 'chalk-wall',
-		label: 'Chalk wall',
-		desc: 'Dark board, no photos — pubs, coffee, specials.',
+		label: __( 'Chalk wall' ),
+		desc: __( 'Dark board, no photos — pubs, coffee, specials.' ),
 		patch: { template: 'noir' },
 		controls: { layout: 'chalkboard', columns: '0', images: false },
 	},
@@ -91,14 +92,14 @@ const PRESETS = [
 // sizeKey → the per-element multiplier setting; colorKey → the shared design
 // token this element's colour comes from.
 const ROLES = [
-	{ key: 'title', selector: '.dinekit-section__title', label: 'Section titles', sizeKey: 'menu_size_title', colorKey: 'menu_ink', colorLabel: 'Text colour', colorNote: 'Shared with dish names.' },
-	{ key: 'name', selector: '.dinekit-item__name', label: 'Dish names', sizeKey: 'menu_size_name', colorKey: 'menu_ink', colorLabel: 'Text colour', colorNote: 'Shared with section titles.' },
-	{ key: 'desc', selector: '.dinekit-item__desc', label: 'Descriptions', sizeKey: 'menu_size_desc', colorKey: 'menu_muted', colorLabel: 'Secondary text colour', colorNote: 'Shared with other quiet text.' },
-	{ key: 'price', selector: '.dinekit-item__prices', label: 'Prices', sizeKey: 'menu_size_price', colorKey: 'accent', colorLabel: 'Accent colour', colorNote: 'Prices use your accent — this also recolours badges and highlights.' },
-	{ key: 'badge', selector: '.dinekit-badge, .dinekit-diet, .dinekit-allergens', label: 'Badges & allergens', sizeKey: null, colorKey: null },
-	{ key: 'media', selector: '.dinekit-section__media', label: 'Section photos', sizeKey: null, colorKey: null },
-	{ key: 'filter', selector: '.dinekit-filter', label: 'Diner filter', sizeKey: null, colorKey: null },
-	{ key: 'background', selector: '.dinekit-menu', label: 'Menu background', sizeKey: null, colorKey: 'menu_bg', colorLabel: 'Background colour' },
+	{ key: 'title', selector: '.dinekit-section__title', label: __( 'Section titles' ), sizeKey: 'menu_size_title', colorKey: 'menu_ink', colorLabel: __( 'Text colour' ), colorNote: __( 'Shared with dish names.' ) },
+	{ key: 'name', selector: '.dinekit-item__name', label: __( 'Dish names' ), sizeKey: 'menu_size_name', colorKey: 'menu_ink', colorLabel: __( 'Text colour' ), colorNote: __( 'Shared with section titles.' ) },
+	{ key: 'desc', selector: '.dinekit-item__desc', label: __( 'Descriptions' ), sizeKey: 'menu_size_desc', colorKey: 'menu_muted', colorLabel: __( 'Secondary text colour' ), colorNote: __( 'Shared with other quiet text.' ) },
+	{ key: 'price', selector: '.dinekit-item__prices', label: __( 'Prices' ), sizeKey: 'menu_size_price', colorKey: 'accent', colorLabel: __( 'Accent colour' ), colorNote: __( 'Prices use your accent — this also recolours badges and highlights.' ) },
+	{ key: 'badge', selector: '.dinekit-badge, .dinekit-diet, .dinekit-allergens', label: __( 'Badges & allergens' ), sizeKey: null, colorKey: null },
+	{ key: 'media', selector: '.dinekit-section__media', label: __( 'Section photos' ), sizeKey: null, colorKey: null },
+	{ key: 'filter', selector: '.dinekit-filter', label: __( 'Diner filter' ), sizeKey: null, colorKey: null },
+	{ key: 'background', selector: '.dinekit-menu', label: __( 'Menu background' ), sizeKey: null, colorKey: 'menu_bg', colorLabel: __( 'Background colour' ) },
 ];
 const roleByKey = ( key ) => ROLES.find( ( r ) => r.key === key ) || null;
 
@@ -214,7 +215,7 @@ export default function DesignView() {
 		const res = await api.resetMenuDesign( scope );
 		setOverrides( {} );
 		setDesign( shapeDesign( res.resolved || {} ) );
-		toast.success( 'Back to your house style', 'This menu follows the venue design again.' );
+		toast.success( __( 'Back to your house style' ), __( 'This menu follows the venue design again.' ) );
 	};
 
 	const scopeName = ( menus.find( ( m ) => m.id === scope ) || {} ).name || '';
@@ -226,8 +227,8 @@ export default function DesignView() {
 		setColumns( p.controls.columns );
 		setImages( p.controls.images );
 		toast.success(
-			`“${ p.label }” applied`,
-			'The preview shows it now. If your menu page uses a custom shortcode, copy the updated one below onto the page.'
+			sprintf( __( '“%s” applied' ), p.label ),
+			__( 'The preview shows it now. If your menu page uses a custom shortcode, copy the updated one below onto the page.' )
 		);
 	};
 	// Which preset matches the current studio state (for the ✓ highlight).
@@ -428,12 +429,12 @@ export default function DesignView() {
 	}, [ selected, preview ] );
 
 	const srcDoc = preview
-		? `<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="${ preview.cssUrl }"><style>body{margin:0;padding:20px;background:#fff;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}</style></head><body>${ preview.html }<script src="${ preview.jsUrl }"></script></body></html>`
+		? `<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="${ preview.cssUrl }"><style>body{margin:0;padding:20px;background:#fff;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}</style></head><body>${ preview.html }<script src="${ preview.jsUrl }"></script></body></html>` // wording-ignore
 		: '';
 
 	const copyShortcode = () => {
 		copyToClipboard( shortcode );
-		toast.info( 'Shortcode copied', 'Paste it into any page or post to show this menu.' );
+		toast.info( __( 'Shortcode copied' ), __( 'Paste it into any page or post to show this menu.' ) );
 	};
 
 	const selectedRole = roleByKey( selected );
@@ -450,7 +451,7 @@ export default function DesignView() {
 			/>
 			{ design && design[ key ] && (
 				<Button size="small" onClick={ () => patchDesign( { [ key ]: '' } ) } sx={ { color: tokens.muted, minWidth: 0 } }>
-					Clear
+					{ __( 'Clear' ) }
 				</Button>
 			) }
 		</Stack>
@@ -464,7 +465,7 @@ export default function DesignView() {
 					{ Math.round( ( design ? design[ sizeKey ] : 1 ) * 100 ) }%
 					{ design && Math.abs( design[ sizeKey ] - 1 ) > 0.001 && (
 						<Button size="small" onClick={ () => patchDesign( { [ sizeKey ]: 1 } ) } sx={ { color: tokens.muted, minWidth: 0, ml: 0.5, p: 0 } }>
-							reset
+							{ __( 'reset' ) }
 						</Button>
 					) }
 				</Typography>
@@ -485,11 +486,11 @@ export default function DesignView() {
 			<Stack direction="row" alignItems="center" justifyContent="space-between" sx={ { mb: 1 } }>
 				<Typography sx={ { fontSize: 14, fontWeight: 800, color: tokens.ink } }>{ selectedRole.label }</Typography>
 				<Button size="small" startIcon={ <CloseIcon sx={ { fontSize: 15 } } /> } onClick={ () => setSelected( null ) } sx={ { color: tokens.muted, minWidth: 0 } }>
-					Done
+					{ __( 'Done' ) }
 				</Button>
 			</Stack>
 			<Stack spacing={ 1.5 }>
-				{ selectedRole.sizeKey && sizeSlider( selectedRole.sizeKey, 'Size' ) }
+				{ selectedRole.sizeKey && sizeSlider( selectedRole.sizeKey, __( 'Size' ) ) }
 				{ selectedRole.colorKey && (
 					<Box>
 						<Typography sx={ { fontSize: 12.5, fontWeight: 600, color: tokens.ink2, mb: 0.5 } }>{ selectedRole.colorLabel }</Typography>
@@ -501,56 +502,56 @@ export default function DesignView() {
 				) }
 				{ selectedRole.key === 'badge' && (
 					<Stack spacing={ 0.5 }>
-						<FormControlLabel sx={ compactSwitch } control={ <Switch size="small" checked={ dietary } onChange={ ( e ) => setDietary( e.target.checked ) } /> } label="Show dietary badges" />
-						<FormControlLabel sx={ compactSwitch } control={ <Switch size="small" checked={ allergens } onChange={ ( e ) => setAllergens( e.target.checked ) } /> } label="Show allergens" />
+						<FormControlLabel sx={ compactSwitch } control={ <Switch size="small" checked={ dietary } onChange={ ( e ) => setDietary( e.target.checked ) } /> } label={ __( 'Show dietary badges' ) } />
+						<FormControlLabel sx={ compactSwitch } control={ <Switch size="small" checked={ allergens } onChange={ ( e ) => setAllergens( e.target.checked ) } /> } label={ __( 'Show allergens' ) } />
 						<Box>
-							<Typography sx={ { ...labelSx, mb: 0.5 } }>Allergens as</Typography>
+							<Typography sx={ { ...labelSx, mb: 0.5 } }>{ __( 'Allergens as' ) }</Typography>
 							<ToggleButtonGroup exclusive size="small" value={ allergensAs } onChange={ ( e, v ) => v && setAllergensAs( v ) }>
-								<ToggleButton value="icons" sx={ { px: 1.5, textTransform: 'none' } }>Icons</ToggleButton>
-								<ToggleButton value="text" sx={ { px: 1.5, textTransform: 'none' } }>Text</ToggleButton>
-								<ToggleButton value="codes" sx={ { px: 1.5, textTransform: 'none' } }>Codes</ToggleButton>
+								<ToggleButton value="icons" sx={ { px: 1.5, textTransform: 'none' } }>{ __( 'Icons' ) }</ToggleButton>
+								<ToggleButton value="text" sx={ { px: 1.5, textTransform: 'none' } }>{ __( 'Text' ) }</ToggleButton>
+								<ToggleButton value="codes" sx={ { px: 1.5, textTransform: 'none' } }>{ __( 'Codes' ) }</ToggleButton>
 							</ToggleButtonGroup>
 						</Box>
 						<Box>
-							<Typography sx={ { ...labelSx, mb: 0.5 } }>Badge colours</Typography>
+							<Typography sx={ { ...labelSx, mb: 0.5 } }>{ __( 'Badge colours' ) }</Typography>
 							<ToggleButtonGroup exclusive size="small" value={ design.menu_badge_style || 'accent' } onChange={ ( e, v ) => v && patchDesign( { menu_badge_style: v } ) }>
-								<ToggleButton value="accent" sx={ { px: 1.5, textTransform: 'none' } }>One colour</ToggleButton>
-								<ToggleButton value="varied" sx={ { px: 1.5, textTransform: 'none' } }>Colour by badge</ToggleButton>
+								<ToggleButton value="accent" sx={ { px: 1.5, textTransform: 'none' } }>{ __( 'One colour' ) }</ToggleButton>
+								<ToggleButton value="varied" sx={ { px: 1.5, textTransform: 'none' } }>{ __( 'Colour by badge' ) }</ToggleButton>
 							</ToggleButtonGroup>
 							<Typography sx={ { fontSize: 11.5, color: tokens.muted2, mt: 0.5 } }>
-								Colour by badge gives each badge its own tone, so Seasonal and Must try stop looking alike. Suggested by a real BBQ house.
+								{ __( 'Colour by badge gives each badge its own tone, so Seasonal and Must try stop looking alike. Suggested by a real BBQ house.' ) }
 							</Typography>
 						</Box>
 					</Stack>
 				) }
 				{ selectedRole.key === 'media' && (
 					<Box>
-						<Typography sx={ { ...labelSx, mb: 0.5 } }>Photo size</Typography>
+						<Typography sx={ { ...labelSx, mb: 0.5 } }>{ __( 'Photo size' ) }</Typography>
 						<ToggleButtonGroup exclusive size="small" value={ design.menu_media_size || 'full' } onChange={ ( e, v ) => v && patchDesign( { menu_media_size: v } ) }>
-							<ToggleButton value="banner" sx={ { px: 1.5, textTransform: 'none' } }>Short banner</ToggleButton>
-							<ToggleButton value="standard" sx={ { px: 1.5, textTransform: 'none' } }>Standard</ToggleButton>
-							<ToggleButton value="full" sx={ { px: 1.5, textTransform: 'none' } }>Full image</ToggleButton>
+							<ToggleButton value="banner" sx={ { px: 1.5, textTransform: 'none' } }>{ __( 'Short banner' ) }</ToggleButton>
+							<ToggleButton value="standard" sx={ { px: 1.5, textTransform: 'none' } }>{ __( 'Standard' ) }</ToggleButton>
+							<ToggleButton value="full" sx={ { px: 1.5, textTransform: 'none' } }>{ __( 'Full image' ) }</ToggleButton>
 						</ToggleButtonGroup>
 						<Typography sx={ { fontSize: 11.5, color: tokens.muted2, mt: 0.5 } }>
-							Short banner keeps the menu about the food — wide, shallow photos (around 1600 × 500 pixels) look best.
+							{ __( 'Short banner keeps the menu about the food — wide, shallow photos (around 1600 × 500 pixels) look best.' ) }
 						</Typography>
 					</Box>
 				) }
 				{ selectedRole.key === 'filter' && (
 					<Stack spacing={ 0.75 }>
-						<FormControlLabel sx={ compactSwitch } control={ <Switch size="small" checked={ filter } onChange={ ( e ) => setFilter( e.target.checked ) } /> } label="Show the diner filter" />
+						<FormControlLabel sx={ compactSwitch } control={ <Switch size="small" checked={ filter } onChange={ ( e ) => setFilter( e.target.checked ) } /> } label={ __( 'Show the diner filter' ) } />
 						<Box>
-							<Typography sx={ { ...labelSx, mb: 0.5 } }>Style</Typography>
+							<Typography sx={ { ...labelSx, mb: 0.5 } }>{ __( 'Style' ) }</Typography>
 							<ToggleButtonGroup exclusive size="small" value={ filterStyle } onChange={ ( e, v ) => v && setFilterStyle( v ) }>
-								<ToggleButton value="chips" sx={ { px: 1.5, textTransform: 'none' } }>Chips</ToggleButton>
-								<ToggleButton value="dropdown" sx={ { px: 1.5, textTransform: 'none' } }>Dropdown</ToggleButton>
+								<ToggleButton value="chips" sx={ { px: 1.5, textTransform: 'none' } }>{ __( 'Chips' ) }</ToggleButton>
+								<ToggleButton value="dropdown" sx={ { px: 1.5, textTransform: 'none' } }>{ __( 'Dropdown' ) }</ToggleButton>
 							</ToggleButtonGroup>
 						</Box>
 					</Stack>
 				) }
 				{ selectedRole.key === 'background' && (
 					<Box>
-						<Typography sx={ { fontSize: 12.5, fontWeight: 600, color: tokens.ink2, mb: 0.5 } }>Corner rounding</Typography>
+						<Typography sx={ { fontSize: 12.5, fontWeight: 600, color: tokens.ink2, mb: 0.5 } }>{ __( 'Corner rounding' ) }</Typography>
 						<TextField
 							type="number"
 							size="small"
@@ -567,8 +568,8 @@ export default function DesignView() {
 	return (
 		<Page>
 			<PageHeader
-				title="Design Studio"
-				subtitle="Click any part of the menu preview to style it — sizes and colours update live and save automatically. Copy the shortcode to put this exact menu on any page."
+				title={ __( 'Design Studio' ) }
+				subtitle={ __( 'Click any part of the menu preview to style it — sizes and colours update live and save automatically. Copy the shortcode to put this exact menu on any page.' ) }
 			/>
 
 			<Stack direction="row" spacing={ 2.5 } alignItems="stretch">
@@ -577,7 +578,7 @@ export default function DesignView() {
 					{ /* What am I styling? The house style, or one menu. */ }
 					<Card sx={ { p: 1.5, mb: 2 } }>
 						<Typography sx={ { fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: tokens.muted2, mb: 0.75 } }>
-							Styling
+							{ __( 'Styling' ) }
 						</Typography>
 						<Select
 							value={ String( scope ) }
@@ -585,27 +586,27 @@ export default function DesignView() {
 							size="small"
 							fullWidth
 						>
-							<MenuItem value="0">Your house style (all menus)</MenuItem>
+							<MenuItem value="0">{ __( 'Your house style (all menus)' ) }</MenuItem>
 							{ menus.map( ( m ) => (
 								<MenuItem key={ m.id } value={ String( m.id ) }>
-									Just “{ m.name }”
+									{ sprintf( __( 'Just “%s”' ), m.name ) }
 								</MenuItem>
 							) ) }
 						</Select>
 						<Typography sx={ { fontSize: 12, color: tokens.muted, mt: 0.75 } }>
 							{ scope
-								? `Changes here apply to “${ scopeName }” only. Anything you don’t change follows your house style — including later changes to it.`
-								: 'Your default look. Every menu you haven’t styled separately follows this.' }
+								? sprintf( __( 'Changes here apply to “%s” only. Anything you don’t change follows your house style — including later changes to it.' ), scopeName )
+								: __( 'Your default look. Every menu you haven’t styled separately follows this.' ) }
 						</Typography>
 						{ scope && Object.keys( overrides ).length > 0 && (
 							<Stack direction="row" alignItems="center" spacing={ 1 } sx={ { mt: 1 } }>
 								<Chip
 									size="small"
-									label={ `${ Object.keys( overrides ).length } own setting${ Object.keys( overrides ).length === 1 ? '' : 's' }` }
+									label={ sprintf( _n( '%d own setting', '%d own settings', Object.keys( overrides ).length ), Object.keys( overrides ).length ) }
 									sx={ { bgcolor: tokens.accentSoft, color: tokens.accentDark, fontWeight: 600 } }
 								/>
 								<Button size="small" variant="text" onClick={ resetScope } sx={ { color: tokens.muted } }>
-									Use my house style
+									{ __( 'Use my house style' ) }
 								</Button>
 							</Stack>
 						) }
@@ -616,16 +617,16 @@ export default function DesignView() {
 					{ ! selectedRole && (
 						<Card sx={ { p: 1.5, mb: 2, bgcolor: tokens.accentSoft, border: 0 } }>
 							<Typography sx={ { fontSize: 12.5, color: tokens.accentDark } }>
-								💡 <strong>Click anything in the preview</strong> — a section title, dish name, price — to style just that element.
+								💡 { tx( __( '%1$s — a section title, dish name, price — to style just that element.' ), <strong>{ __( 'Click anything in the preview' ) }</strong> ) }
 							</Typography>
 						</Card>
 					) }
 
 					{ design && (
 						<Card sx={ { p: 2, mb: 2 } }>
-							<Typography sx={ { ...labelSx, mb: 0.5 } }>One-click looks</Typography>
+							<Typography sx={ { ...labelSx, mb: 0.5 } }>{ __( 'One-click looks' ) }</Typography>
 							<Typography sx={ { fontSize: 11.5, color: tokens.muted2, mb: 1.25 } }>
-								A whole style in one tap — template, layout and photos together.
+								{ __( 'A whole style in one tap — template, layout and photos together.' ) }
 							</Typography>
 							<Stack spacing={ 0.75 }>
 								{ PRESETS.map( ( p ) => (
@@ -652,8 +653,7 @@ export default function DesignView() {
 							</Stack>
 							{ ! activePreset && (
 								<Typography sx={ { fontSize: 11.5, color: tokens.muted2, mt: 1 } }>
-									You’re on your own mix — a look is a starting point (template + layout together), and
-									changing either afterwards makes it yours. Tap a look any time to jump back.
+									{ __( 'You’re on your own mix — a look is a starting point (template + layout together), and changing either afterwards makes it yours. Tap a look any time to jump back.' ) }
 								</Typography>
 							) }
 						</Card>
@@ -661,7 +661,7 @@ export default function DesignView() {
 
 					{ design && (
 						<Card sx={ { p: 2, mb: 2 } }>
-							<Typography sx={ { ...labelSx, mb: 1.25 } }>Template</Typography>
+							<Typography sx={ { ...labelSx, mb: 1.25 } }>{ __( 'Template' ) }</Typography>
 							<Stack spacing={ 0.75 }>
 								{ TEMPLATES.map( ( t ) => (
 									<Box
@@ -695,18 +695,18 @@ export default function DesignView() {
 					{ design && (
 						<Card sx={ { p: 2, mb: 2 } }>
 							<Stack direction="row" alignItems="center" justifyContent="space-between" sx={ { mb: 1.25 } }>
-								<Typography sx={ labelSx }>Colours</Typography>
+								<Typography sx={ labelSx }>{ __( 'Colours' ) }</Typography>
 								<Button size="small" onClick={ () => patchDesign( { accent: '', menu_ink: '', menu_muted: '', menu_line: '', menu_bg: '' } ) } sx={ { color: tokens.muted, minWidth: 0 } }>
-									Reset to template
+									{ __( 'Reset to template' ) }
 								</Button>
 							</Stack>
 							<Stack direction="row" spacing={ 2 } rowGap={ 1.5 } flexWrap="wrap">
 								{ [
-									[ 'accent', 'Accent' ],
-									[ 'menu_ink', 'Text' ],
-									[ 'menu_muted', 'Secondary' ],
-									[ 'menu_line', 'Lines' ],
-									[ 'menu_bg', 'Background' ],
+									[ 'accent', __( 'Accent' ) ],
+									[ 'menu_ink', __( 'Text' ) ],
+									[ 'menu_muted', __( 'Secondary' ) ],
+									[ 'menu_line', __( 'Lines' ) ],
+									[ 'menu_bg', __( 'Background' ) ],
 								].map( ( [ key, label ] ) => (
 									<Box key={ key }>
 										<Typography sx={ { ...labelSx, mb: 0.5 } }>{ label }</Typography>
@@ -715,36 +715,36 @@ export default function DesignView() {
 								) ) }
 							</Stack>
 							<Typography sx={ { fontSize: 11.5, color: tokens.muted2, mt: 1.25 } }>
-								Leave a colour cleared to use the template’s own. Accent + corner rounding also style your Order Online page.
+								{ __( 'Leave a colour cleared to use the template’s own. Accent + corner rounding also style your Order Online page.' ) }
 							</Typography>
 						</Card>
 					) }
 
 					{ design && (
 						<Card sx={ { p: 2, mb: 2 } }>
-							<Typography sx={ { ...labelSx, mb: 1.25 } }>Text sizes</Typography>
+							<Typography sx={ { ...labelSx, mb: 1.25 } }>{ __( 'Text sizes' ) }</Typography>
 							<Stack spacing={ 1.25 }>
 								<Box>
-									<Typography sx={ { ...labelSx, mb: 0.5 } }>Everything</Typography>
+									<Typography sx={ { ...labelSx, mb: 0.5 } }>{ __( 'Everything' ) }</Typography>
 									<ToggleButtonGroup exclusive size="small" value={ Number( design.menu_scale ) } onChange={ ( e, v ) => v != null && patchDesign( { menu_scale: v } ) }>
 										{ TEXT_SIZES.map( ( s ) => (
 											<ToggleButton key={ s.value } value={ s.value } sx={ { px: 1.25, textTransform: 'none' } }>{ s.label }</ToggleButton>
 										) ) }
 									</ToggleButtonGroup>
 								</Box>
-								{ sizeSlider( 'menu_size_title', 'Section titles' ) }
-								{ sizeSlider( 'menu_size_name', 'Dish names' ) }
-								{ sizeSlider( 'menu_size_desc', 'Descriptions' ) }
-								{ sizeSlider( 'menu_size_price', 'Prices' ) }
+								{ sizeSlider( 'menu_size_title', __( 'Section titles' ) ) }
+								{ sizeSlider( 'menu_size_name', __( 'Dish names' ) ) }
+								{ sizeSlider( 'menu_size_desc', __( 'Descriptions' ) ) }
+								{ sizeSlider( 'menu_size_price', __( 'Prices' ) ) }
 							</Stack>
 						</Card>
 					) }
 
 					<Card sx={ { p: 2, mb: 2 } }>
-						<Typography sx={ { ...labelSx, mb: 1.25 } }>Layout & display</Typography>
+						<Typography sx={ { ...labelSx, mb: 1.25 } }>{ __( 'Layout & display' ) }</Typography>
 						<Stack spacing={ 1.5 }>
 							<Box>
-								<Typography sx={ { ...labelSx, mb: 0.5 } }>Layout</Typography>
+								<Typography sx={ { ...labelSx, mb: 0.5 } }>{ __( 'Layout' ) }</Typography>
 								<ToggleButtonGroup exclusive size="small" value={ layout } onChange={ ( e, v ) => v && setLayout( v ) }>
 									{ LAYOUTS.map( ( l ) => (
 										<ToggleButton key={ l.value } value={ l.value } sx={ { px: 1.25, textTransform: 'none' } }>
@@ -754,32 +754,32 @@ export default function DesignView() {
 								</ToggleButtonGroup>
 							</Box>
 							<Box>
-								<Typography sx={ { ...labelSx, mb: 0.5 } }>Columns</Typography>
+								<Typography sx={ { ...labelSx, mb: 0.5 } }>{ __( 'Columns' ) }</Typography>
 								<ToggleButtonGroup exclusive size="small" value={ columns } onChange={ ( e, v ) => v && setColumns( v ) }>
 									{ COLS.map( ( c ) => (
 										<ToggleButton key={ c } value={ c } sx={ { px: 1.5 } }>
-											{ c === '0' ? 'Auto' : c }
+											{ c === '0' ? __( 'Auto' ) : c }
 										</ToggleButton>
 									) ) }
 								</ToggleButtonGroup>
 							</Box>
 							<Stack spacing={ 0.25 }>
-								<FormControlLabel sx={ compactSwitch } control={ <Switch size="small" checked={ images } onChange={ ( e ) => setImages( e.target.checked ) } /> } label="Photos" />
-								<FormControlLabel sx={ compactSwitch } control={ <Switch size="small" checked={ allergens } onChange={ ( e ) => setAllergens( e.target.checked ) } /> } label="Allergens" />
-								<FormControlLabel sx={ compactSwitch } control={ <Switch size="small" checked={ dietary } onChange={ ( e ) => setDietary( e.target.checked ) } /> } label="Dietary badges" />
-								<FormControlLabel sx={ compactSwitch } control={ <Switch size="small" checked={ matrix } onChange={ ( e ) => setMatrix( e.target.checked ) } /> } label="Allergen matrix" />
-								<FormControlLabel sx={ compactSwitch } control={ <Switch size="small" checked={ filter } onChange={ ( e ) => setFilter( e.target.checked ) } /> } label="Diner filter" />
+								<FormControlLabel sx={ compactSwitch } control={ <Switch size="small" checked={ images } onChange={ ( e ) => setImages( e.target.checked ) } /> } label={ __( 'Photos' ) } />
+								<FormControlLabel sx={ compactSwitch } control={ <Switch size="small" checked={ allergens } onChange={ ( e ) => setAllergens( e.target.checked ) } /> } label={ __( 'Allergens' ) } />
+								<FormControlLabel sx={ compactSwitch } control={ <Switch size="small" checked={ dietary } onChange={ ( e ) => setDietary( e.target.checked ) } /> } label={ __( 'Dietary badges' ) } />
+								<FormControlLabel sx={ compactSwitch } control={ <Switch size="small" checked={ matrix } onChange={ ( e ) => setMatrix( e.target.checked ) } /> } label={ __( 'Allergen matrix' ) } />
+								<FormControlLabel sx={ compactSwitch } control={ <Switch size="small" checked={ filter } onChange={ ( e ) => setFilter( e.target.checked ) } /> } label={ __( 'Diner filter' ) } />
 							</Stack>
 						</Stack>
 					</Card>
 
 					<Card sx={ { p: 2, mb: 2 } }>
-						<Typography sx={ { ...labelSx, mb: 0.75 } }>Shortcode</Typography>
+						<Typography sx={ { ...labelSx, mb: 0.75 } }>{ __( 'Shortcode' ) }</Typography>
 						<Box sx={ { fontFamily: 'monospace', fontSize: 12, color: tokens.ink2, bgcolor: tokens.soft, border: `1px solid ${ tokens.border }`, borderRadius: 1.5, px: 1, py: 0.75, wordBreak: 'break-all', mb: 1 } }>
 							{ shortcode }
 						</Box>
 						<Button size="small" variant="outlined" startIcon={ <ContentCopyIcon /> } onClick={ copyShortcode }>
-							Copy shortcode
+							{ __( 'Copy shortcode' ) }
 						</Button>
 					</Card>
 				</Box>
@@ -831,10 +831,11 @@ export default function DesignView() {
 									userSelect: 'none',
 								} }
 							>
+								{ /* wording-ignore-next-line */ }
 								yoursite.com/menu
 							</Box>
 							<Box sx={ { ml: 'auto', fontSize: 11.5, color: hovered ? tokens.accent : tokens.muted2, fontWeight: 600, whiteSpace: 'nowrap' } }>
-								{ hovered ? `Click to style: ${ ( roleByKey( hovered ) || {} ).label }` : 'Click any element to style it' }
+								{ hovered ? sprintf( __( 'Click to style: %s' ), ( roleByKey( hovered ) || {} ).label ) : __( 'Click any element to style it' ) }
 							</Box>
 						</Box>
 
@@ -847,7 +848,7 @@ export default function DesignView() {
 							<Box
 								component="iframe"
 								ref={ iframeRef }
-								title="Menu preview"
+								title={ __( 'Menu preview' ) }
 								srcDoc={ srcDoc }
 								onLoad={ attachStudio }
 								sx={ { width: '100%', height: '100%', border: 0, display: 'block' } }

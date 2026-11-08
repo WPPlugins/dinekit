@@ -436,6 +436,38 @@
 	grid-template-columns: 1fr 1fr;
 	gap: 12px;
 }
+.dinekit-order__allergens {
+	margin: 6px 0 2px;
+	font-size: 12.5px;
+	line-height: 1.45;
+}
+.dinekit-order__contains {
+	color: #7a2e0e;
+	font-weight: 600;
+}
+.dinekit-order__traces {
+	color: #6b6b6b;
+}
+.dinekit-order__diet {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+	margin-bottom: 3px;
+}
+.dinekit-order__diet-tag {
+	padding: 1px 7px;
+	border-radius: 999px;
+	background: #eef6ee;
+	color: #24603a;
+	font-size: 11.5px;
+	font-weight: 600;
+}
+.dinekit-order__when-note {
+	margin: 6px 0 0;
+	font-size: 13px;
+	line-height: 1.4;
+	color: #6b4e16;
+}
 .dinekit-order__result {
 	margin: 12px 0 0;
 	font-size: 14px;

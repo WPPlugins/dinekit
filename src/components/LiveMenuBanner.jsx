@@ -9,6 +9,7 @@ import { api } from '../api/client';
 import { useToast } from './Toast';
 import { copyToClipboard } from '../lib/copy-text';
 import Card from './ui/Card';
+import { __, sprintf, tx } from '../lib/i18n';
 
 // Always-visible bridge between the admin and the live site: shows where the
 // menu is published (or offers to publish it) so users never wonder "how do I
@@ -34,10 +35,10 @@ export default function LiveMenuBanner( { menuPage } ) {
 		setOrdering( ( o ) => ( { ...o, on } ) );
 		try {
 			await api.saveOrderSettings( { enabled: on } );
-			toast.success( on ? 'Online ordering is ON' : 'Online ordering is OFF', on ? 'Customers can order from your website.' : 'The ordering page shows the menu but checkout is closed.' );
+			toast.success( on ? __( 'Online ordering is ON' ) : __( 'Online ordering is OFF' ), on ? __( 'Customers can order from your website.' ) : __( 'The ordering page shows the menu but checkout is closed.' ) );
 		} catch ( e ) {
 			setOrdering( ( o ) => ( { ...o, on: ! on } ) );
-			toast.error( 'Couldn’t change it', e.message );
+			toast.error( __( 'Couldn’t change it' ), e.message );
 		} finally {
 			setObusy( false );
 		}
@@ -47,9 +48,9 @@ export default function LiveMenuBanner( { menuPage } ) {
 		try {
 			const r = await api.createSetupPage( 'order' );
 			setOrdering( ( o ) => ( { ...( o || { on: true } ), url: r.page || '' } ) );
-			toast.success( 'Ordering page created', 'Takeaway & delivery orders land on your Orders board.' );
+			toast.success( __( 'Ordering page created' ), __( 'Takeaway & delivery orders land on your Orders board.' ) );
 		} catch ( e ) {
-			toast.error( 'Couldn’t create the page', e.message );
+			toast.error( __( 'Couldn’t create the page' ), e.message );
 		} finally {
 			setObusy( false );
 		}
@@ -67,10 +68,10 @@ export default function LiveMenuBanner( { menuPage } ) {
 					{ ordering.url && ordering.on && <CheckCircleIcon sx={ { color: tokens.green, fontSize: 20 } } /> }
 					<Typography sx={ { fontSize: 14, color: tokens.ink2 } }>
 						{ ! ordering.url
-							? 'Want takeaway & delivery orders from this menu? Create your ordering page.'
+							? __( 'Want takeaway & delivery orders from this menu? Create your ordering page.' )
 							: ordering.on
-								? <>Online ordering is <strong>ON</strong> at <strong>{ ordering.url.replace( /^https?:\/\//, '' ) }</strong></>
-								: <>Your ordering page is ready at <strong>{ ordering.url.replace( /^https?:\/\//, '' ) }</strong> — but ordering is <strong>OFF</strong>, so guests can’t check out.</> }
+								? tx( __( 'Online ordering is %1$s at %2$s' ), <strong>{ __( 'ON' ) }</strong>, <strong>{ ordering.url.replace( /^https?:\/\//, '' ) }</strong> )
+								: tx( __( 'Your ordering page is ready at %1$s — but ordering is %2$s, so guests can’t check out.' ), <strong>{ ordering.url.replace( /^https?:\/\//, '' ) }</strong>, <strong>{ __( 'OFF' ) }</strong> ) }
 					</Typography>
 				</Stack>
 				<Stack direction="row" spacing={ 1 } alignItems="center">
@@ -79,16 +80,16 @@ export default function LiveMenuBanner( { menuPage } ) {
 							<Stack direction="row" spacing={ 0.5 } alignItems="center">
 								<Switch checked={ ordering.on } disabled={ obusy } onChange={ ( e ) => toggleOrdering( e.target.checked ) } />
 								<Typography sx={ { fontSize: 12.5, fontWeight: 700, color: ordering.on ? tokens.green : tokens.muted } }>
-									{ ordering.on ? 'Taking orders' : 'Off' }
+									{ ordering.on ? __( 'Taking orders' ) : __( 'Off' ) }
 								</Typography>
 							</Stack>
 							<Button size="small" endIcon={ <LaunchIcon /> } href={ ordering.url } target="_blank" rel="noreferrer" sx={ { color: tokens.muted } }>
-								View
+								{ __( 'View' ) }
 							</Button>
 						</>
 					) : (
 						<Button variant="contained" size="small" startIcon={ <AddIcon /> } onClick={ createOrderPage } disabled={ obusy }>
-							{ obusy ? 'Creating…' : 'Create ordering page' }
+							{ obusy ? __( 'Creating…' ) : __( 'Create ordering page' ) }
 						</Button>
 					) }
 				</Stack>
@@ -102,17 +103,17 @@ export default function LiveMenuBanner( { menuPage } ) {
 			.then( ( p ) => {
 				setPage( p );
 				setBusy( false );
-				toast.success( 'Menu page created', 'Your menu is now live on your website.' );
+				toast.success( __( 'Menu page created' ), __( 'Your menu is now live on your website.' ) );
 			} )
 			.catch( ( e ) => {
 				setBusy( false );
-				toast.error( 'Couldn’t create the page', e.message );
+				toast.error( __( 'Couldn’t create the page' ), e.message );
 			} );
 	};
 
 	const copyShortcode = () => {
 		copyToClipboard( '[dinekit_menu]' );
-		toast.info( 'Shortcode copied', 'Paste [dinekit_menu] into any page or post.' );
+		toast.info( __( 'Shortcode copied' ), sprintf( __( 'Paste %s into any page or post.' ), '[dinekit_menu]' ) );
 	};
 
 	if ( ! page || ! page.url ) {
@@ -121,10 +122,10 @@ export default function LiveMenuBanner( { menuPage } ) {
 				<Card feature sx={ { ...wrapSx, borderStyle: 'dashed', borderColor: tokens.border2 } }>
 					<Stack direction="row" spacing={ 1.5 } alignItems="center" justifyContent="space-between" flexWrap="wrap">
 						<Typography sx={ { fontSize: 14, color: tokens.ink2 } }>
-							Your menu isn’t on your website yet. Create a menu page in one click.
+							{ __( 'Your menu isn’t on your website yet. Create a menu page in one click.' ) }
 						</Typography>
 						<Button variant="contained" size="small" startIcon={ <AddIcon /> } onClick={ create } disabled={ busy }>
-							{ busy ? 'Creating…' : 'Create menu page' }
+							{ busy ? __( 'Creating…' ) : __( 'Create menu page' ) }
 						</Button>
 					</Stack>
 				</Card>
@@ -142,15 +143,15 @@ export default function LiveMenuBanner( { menuPage } ) {
 			<Card feature sx={ { ...wrapSx, borderStyle: 'dashed', borderColor: tokens.amber } }>
 				<Stack direction="row" spacing={ 1.5 } alignItems="center" justifyContent="space-between" flexWrap="wrap">
 					<Typography sx={ { fontSize: 14, color: tokens.ink2 } }>
-						Your menu page is a <strong>draft</strong> — guests can’t see it yet.
+						{ tx( __( 'Your menu page is a %s — guests can’t see it yet.' ), <strong>{ __( 'draft' ) }</strong> ) }
 					</Typography>
 					<Stack direction="row" spacing={ 1 }>
 						<Button size="small" startIcon={ <ContentCopyIcon sx={ { fontSize: 16 } } /> } onClick={ copyShortcode } sx={ { color: tokens.muted } }>
-							Copy shortcode
+							{ __( 'Copy shortcode' ) }
 						</Button>
 						{ page.edit && (
 							<Button variant="contained" size="small" endIcon={ <LaunchIcon /> } href={ page.edit } target="_blank" rel="noreferrer">
-								Review &amp; publish
+								{ __( 'Review & publish' ) }
 							</Button>
 						) }
 					</Stack>
@@ -168,15 +169,15 @@ export default function LiveMenuBanner( { menuPage } ) {
 					<Stack direction="row" spacing={ 1 } alignItems="center">
 						<CheckCircleIcon sx={ { color: tokens.green, fontSize: 20 } } />
 						<Typography sx={ { fontSize: 14, color: tokens.ink2 } }>
-							Your menu is live at <strong>{ page.url.replace( /^https?:\/\//, '' ) }</strong>
+							{ tx( __( 'Your menu is live at %s' ), <strong>{ page.url.replace( /^https?:\/\//, '' ) }</strong> ) }
 						</Typography>
 					</Stack>
 					<Stack direction="row" spacing={ 1 }>
 						<Button size="small" startIcon={ <ContentCopyIcon sx={ { fontSize: 16 } } /> } onClick={ copyShortcode } sx={ { color: tokens.muted } }>
-							Copy shortcode
+							{ __( 'Copy shortcode' ) }
 						</Button>
 						<Button variant="contained" size="small" endIcon={ <LaunchIcon /> } href={ page.url } target="_blank" rel="noreferrer">
-							View live menu
+							{ __( 'View live menu' ) }
 						</Button>
 					</Stack>
 				</Stack>

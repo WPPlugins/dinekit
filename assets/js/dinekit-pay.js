@@ -9,10 +9,20 @@
 	if ( ! cfg ) {
 		return;
 	}
+	var t = cfg.i18n || {};
 	var sym = cfg.currency || '£';
 	function money( n ) {
 		var v = Number( n || 0 ).toFixed( 2 );
 		return 'after' === cfg.currencyPos ? v + sym : sym + v;
+	}
+	// Fill a translated sentence's %s / %d / %1$s placeholders with values.
+	function fmt( s ) {
+		var args = arguments;
+		var next = 0;
+		return String( s ).replace( /%(?:(\d+)\$)?[sd]/g, function ( m, pos ) {
+			var v = args[ pos ? parseInt( pos, 10 ) : ++next ];
+			return v == null ? '' : String( v );
+		} );
 	}
 	var sub = document.getElementById( 'dk-pay-sub' );
 	var amtEl = document.getElementById( 'dk-pay-amount' );
@@ -34,23 +44,25 @@
 	}
 
 	if ( ! cfg.valid ) {
-		amtEl.textContent = 'This payment link is not valid.';
+		amtEl.textContent = t.invalid || 'This payment link is not valid.';
 		btn.style.display = 'none';
 		return;
 	}
-	sub.textContent = 'Order #' + cfg.number + ( cfg.table ? ' · ' + cfg.table : '' );
+	sub.textContent = cfg.table
+		? fmt( t.orderAtTable || 'Order #%1$s · %2$s', cfg.number, cfg.table )
+		: fmt( t.orderNumber || 'Order #%s', cfg.number );
 	if ( ! cfg.ready ) {
-		amtEl.textContent = 'Card payment isn’t available here.';
+		amtEl.textContent = t.notReady || 'Card payment isn’t available here.';
 		btn.style.display = 'none';
 		return;
 	}
 	if ( Number( cfg.balance ) <= 0 ) {
-		showDone( 'This bill is already paid.' );
+		showDone( t.alreadyPaid || 'This bill is already paid.' );
 		return;
 	}
 
 	amtEl.textContent = money( cfg.balance );
-	btn.textContent = 'Pay ' + money( cfg.balance );
+	btn.textContent = fmt( t.payAmount || 'Pay %s', money( cfg.balance ) );
 
 	var stripe;
 	var elements;
@@ -62,7 +74,7 @@
 		.then( function ( r ) { return r.json().then( function ( d ) { return { ok: r.ok, d: d }; } ); } )
 		.then( function ( res ) {
 			if ( ! res.ok || ! res.d.clientSecret ) {
-				errEl.textContent = ( res.d && res.d.message ) || 'Could not start the payment.';
+				errEl.textContent = ( res.d && res.d.message ) || t.startError || 'Could not start the payment.';
 				return;
 			}
 			stripe = window.Stripe( res.d.publishableKey );
@@ -76,7 +88,7 @@
 				}
 				loaded = true;
 				btn.style.display = 'none';
-				errEl.textContent = msg || 'The card form could not load. Your card has not been charged — please ask a member of staff.';
+				errEl.textContent = msg || t.loadError || 'The card form could not load. Your card has not been charged — please ask a member of staff.';
 			};
 			var loadTimer = window.setTimeout( function () { failLoad(); }, 20000 );
 			paymentEl.on( 'ready', function () {
@@ -85,19 +97,19 @@
 			} );
 			paymentEl.on( 'loaderror', function ( ev ) {
 				window.clearTimeout( loadTimer );
-				failLoad( ev && ev.error && ev.error.message ? 'The card form could not load: ' + ev.error.message : '' );
+				failLoad( ev && ev.error && ev.error.message ? fmt( t.loadErrorWhy || 'The card form could not load: %s', ev.error.message ) : '' );
 			} );
 			paymentEl.mount( '#dk-pay-element' );
 			btn.disabled = false;
 		} )
-		.catch( function () { errEl.textContent = 'Network error — please try again.'; } );
+		.catch( function () { errEl.textContent = t.networkError || 'Network error — please try again.'; } );
 
 	btn.addEventListener( 'click', function () {
 		if ( ! stripe ) {
 			return;
 		}
 		btn.disabled = true;
-		btn.textContent = 'Processing…';
+		btn.textContent = t.paying || 'Processing…';
 		errEl.textContent = '';
 		stripe.confirmPayment( {
 			elements: elements,
@@ -106,8 +118,8 @@
 		} ).then( function ( result ) {
 			if ( result.error ) {
 				btn.disabled = false;
-				btn.textContent = 'Pay ' + money( cfg.balance );
-				errEl.textContent = result.error.message || 'Payment failed.';
+				btn.textContent = fmt( t.payAmount || 'Pay %s', money( cfg.balance ) );
+				errEl.textContent = result.error.message || t.payFailed || 'Payment failed.';
 			} else {
 				showDone();
 			}

@@ -106,7 +106,7 @@ function order_inner( $d ) {
 			$mods[] = $c['label'];
 		}
 		foreach ( (array) ( $line['removed'] ?? array() ) as $r ) {
-			$mods[] = 'no ' . $r;
+			$mods[] = sprintf( /* translators: %s: removed ingredient. */ __( 'no %s', 'dinekit' ), $r );
 		}
 		$name  = $line['qty'] . '× ' . $line['title'] . ( ! empty( $line['priceLabel'] ) ? ' (' . $line['priceLabel'] . ')' : '' );
 		$html .= '<tr><td style="padding:6px 10px;border-bottom:1px solid #e2e8f0">' .
@@ -277,7 +277,7 @@ function printer_ticket( $id ) {
 			$mods[] = $c['label'];
 		}
 		foreach ( (array) ( $line['removed'] ?? array() ) as $r ) {
-			$mods[] = 'no ' . $r;
+			$mods[] = sprintf( /* translators: %s: removed ingredient. */ __( 'no %s', 'dinekit' ), $r );
 		}
 		if ( $mods ) {
 			$lines[] = '   + ' . implode( ', ', $mods );

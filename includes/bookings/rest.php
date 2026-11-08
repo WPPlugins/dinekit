@@ -1532,7 +1532,7 @@ function term_names( $csv, $taxonomy ) {
 	foreach ( array_filter( array_map( 'intval', explode( ',', (string) $csv ) ) ) as $id ) {
 		$term = get_term( $id, $taxonomy );
 		if ( $term && ! is_wp_error( $term ) ) {
-			$names[] = $term->name;
+			$names[] = \DineKit\PostTypes\term_label( $term );
 		}
 	}
 	return $names;
@@ -1843,7 +1843,7 @@ function guest_intel( $request ) {
 			'hide_empty' => false,
 		)
 	);
-	$allergen_names = is_array( $allergen_terms ) ? array_values( wp_list_pluck( $allergen_terms, 'name' ) ) : array();
+	$allergen_names = is_array( $allergen_terms ) ? array_values( array_map( '\DineKit\PostTypes\term_label', $allergen_terms ) ) : array();
 
 	return rest_ensure_response(
 		array(

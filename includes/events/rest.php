@@ -210,7 +210,7 @@ function guest_response( $post ) {
 		foreach ( $id_list as $id ) {
 			$term = get_term( $id, $taxonomy );
 			if ( $term && ! is_wp_error( $term ) ) {
-				$out[] = $term->name;
+				$out[] = \DineKit\PostTypes\term_label( $term );
 			}
 		}
 		return $out;
@@ -256,7 +256,7 @@ function prep_sheet( $event_id ) {
 		foreach ( $aids as $aid ) {
 			$term = get_term( $aid, 'dinekit_allergen' );
 			if ( $term && ! is_wp_error( $term ) ) {
-				$allergens[ $aid ]['name']     = $term->name;
+				$allergens[ $aid ]['name']     = \DineKit\PostTypes\term_label( $term );
 				$allergens[ $aid ]['guests'][] = $g->post_title;
 			}
 		}
@@ -637,7 +637,7 @@ function taxonomy_options( $taxonomy ) {
 		foreach ( $terms as $t ) {
 			$out[] = array(
 				'id'   => (int) $t->term_id,
-				'name' => $t->name,
+				'name' => \DineKit\PostTypes\term_label( $t ),
 			);
 		}
 	}

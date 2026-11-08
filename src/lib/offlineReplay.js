@@ -13,6 +13,7 @@
 // would never work, so it is abandoned and reported rather than retried forever.
 
 import { offlineQueue } from './offlineQueue';
+import { __, sprintf } from './i18n';
 
 const cfg = window.DINEKIT || {};
 
@@ -43,7 +44,7 @@ async function send( method, path, body ) {
 		body: body ? JSON.stringify( body ) : undefined,
 	} );
 	if ( ! res.ok ) {
-		const err = new Error( `Replay failed (${ res.status })` );
+		const err = new Error( sprintf( __( 'Replay failed (%d)' ), res.status ) );
 		err.status = res.status;
 		throw err;
 	}

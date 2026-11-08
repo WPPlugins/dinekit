@@ -122,6 +122,8 @@ function enqueue( $hook ) {
 				'currency'         => (string) $venue['currency'],
 				'currencyPosition' => (string) $venue['currencyPosition'],
 				'country'          => (string) $venue['country'],
+				// The restaurant's own words for any admin text (Wording screen).
+				'wording'          => (object) ( function_exists( '\DineKit\Wording\overrides' ) ? \DineKit\Wording\overrides() : array() ),
 			)
 		) . ';',
 		'before'

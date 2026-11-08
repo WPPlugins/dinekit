@@ -61,11 +61,13 @@ function render( $atts = array() ) {
 				'i18n'           => array(
 					'available'     => __( 'Available', 'dinekit' ),
 					'availableReq'  => __( 'Available — request it below', 'dinekit' ),
-					'deposit'       => __( 'deposit applies', 'dinekit' ),
+					'availDeposit'  => __( 'Available · deposit applies', 'dinekit' ),
+					'reqDeposit'    => __( 'Available — request it below · deposit applies', 'dinekit' ),
 					'notAvailable'  => __( 'Not available then — try another time', 'dinekit' ),
 					'closedDay'     => __( 'Sorry, we’re closed that day.', 'dinekit' ),
 					'nextFree'      => __( 'Next free:', 'dinekit' ),
-					'bookAt'        => __( 'Choose', 'dinekit' ),
+					/* translators: %s: a suggested booking time, e.g. 7:30 PM. */
+					'chooseTime'    => __( 'Choose %s', 'dinekit' ),
 					'waitlistOffer' => __( 'Fully booked — you can join the waitlist', 'dinekit' ),
 					'joinWaitlist'  => __( 'Join the waitlist', 'dinekit' ),
 					'waitlisted'    => __( 'You’re on the waitlist', 'dinekit' ),
@@ -76,6 +78,8 @@ function render( $atts = array() ) {
 					'networkError'  => __( 'Network error — please try again.', 'dinekit' ),
 					'payTitle'      => __( 'Secure your table with a deposit', 'dinekit' ),
 					'payButton'     => __( 'Pay deposit', 'dinekit' ),
+					/* translators: %s: the deposit amount, e.g. £10.00. */
+					'payAmount'     => __( 'Pay deposit · %s', 'dinekit' ),
 					'paying'        => __( 'Processing…', 'dinekit' ),
 					'payError'      => __( 'Payment could not be completed. Please try again.', 'dinekit' ),
 					'payLoadError'  => __( 'The card form could not load, so we can’t take the deposit online right now. Your card has not been charged — please contact the restaurant.', 'dinekit' ),

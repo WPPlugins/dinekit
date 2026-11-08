@@ -82,26 +82,33 @@ function render( $menu_id = 0, $heading = '' ) {
 			'i18n'           => array(
 				'add'           => __( 'Add', 'dinekit' ),
 				'unavailable'   => __( 'Currently unavailable', 'dinekit' ),
-				'tableBanner'   => __( 'Ordering at', 'dinekit' ),
-				'sendToKitchen' => __( 'Send to kitchen', 'dinekit' ),
+				/* translators: %s: the table name. */
+				'orderingAt'    => __( 'Ordering at %s', 'dinekit' ),
+				/* translators: %s: the order total, e.g. £12.50. */
+				'kitchenAmt'    => __( 'Send to kitchen · %s', 'dinekit' ),
 				'sentToKitchen' => __( 'Sent to the kitchen!', 'dinekit' ),
 				'tableThanks'   => __( 'Your order is on its way. Order more whenever you like — pay at the table when you’re done.', 'dinekit' ),
 				'orderMore'     => __( 'Order more', 'dinekit' ),
-				'addToOrder'    => __( 'Add to order', 'dinekit' ),
+				/* translators: %s: the price of the dish as configured, e.g. £8.50. */
+				'addToOrderAmt' => __( 'Add to order · %s', 'dinekit' ),
 				'yourOrder'     => __( 'Your order', 'dinekit' ),
 				'empty'         => __( 'Your basket is empty.', 'dinekit' ),
 				'checkout'      => __( 'Checkout', 'dinekit' ),
 				'viewOrder'     => __( 'View order', 'dinekit' ),
-				'item'          => __( 'item', 'dinekit' ),
-				'items'         => __( 'items', 'dinekit' ),
+				/* translators: %1$d: number of items in the basket (one). %2$s: basket total, e.g. £8.50. */
+				'cartOne'       => __( '%1$d item · Total %2$s', 'dinekit' ),
+				/* translators: %1$d: number of items in the basket. %2$s: basket total, e.g. £24.00. */
+				'cartMany'      => __( '%1$d items · Total %2$s', 'dinekit' ),
 				'close'         => __( 'Close', 'dinekit' ),
 				'increase'      => __( 'Increase quantity', 'dinekit' ),
 				'decrease'      => __( 'Decrease quantity', 'dinekit' ),
 				'size'          => __( 'Size', 'dinekit' ),
 				'fulfilment'    => __( 'Collection or delivery', 'dinekit' ),
-				'placeOrder'    => __( 'Place order', 'dinekit' ),
+				/* translators: %s: the order total, e.g. £12.50. */
+				'placeOrderAmt' => __( 'Place order · %s', 'dinekit' ),
 				'total'         => __( 'Total', 'dinekit' ),
-				'minOrder'      => __( 'Minimum order', 'dinekit' ),
+				/* translators: %s: the minimum order amount, e.g. £15.00. */
+				'minOrderAmt'   => __( 'Minimum order %s', 'dinekit' ),
 				'collection'    => __( 'Collection', 'dinekit' ),
 				'delivery'      => __( 'Delivery', 'dinekit' ),
 				'deliveryTime'  => __( 'Delivery time', 'dinekit' ),
@@ -117,11 +124,17 @@ function render( $menu_id = 0, $heading = '' ) {
 				/* translators: {mins} is replaced in the browser with the delivery estimate in minutes. */
 				'deliveryEta'   => __( 'Delivered in about {mins} min', 'dinekit' ),
 				'asap'          => __( 'As soon as possible', 'dinekit' ),
-				'slotFull'      => __( 'fully booked', 'dinekit' ),
+				/* translators: %s: a collection or delivery time, e.g. 6:30 pm. */
+				'slotFullAt'    => __( '%s — fully booked', 'dinekit' ),
 				'day'           => __( 'Day', 'dinekit' ),
 				'today'         => __( 'Today', 'dinekit' ),
 				'tomorrow'      => __( 'Tomorrow', 'dinekit' ),
 				'closedDay'     => __( 'We’re closed that day', 'dinekit' ),
+				'closedNow'     => __( 'Closed now', 'dinekit' ),
+				/* translators: %s: list of allergens, e.g. "Gluten (wheat), Milk". */
+				'contains'      => __( 'Contains: %s', 'dinekit' ),
+				/* translators: %s: list of allergens a dish may contain traces of. */
+				'mayContain'    => __( 'May contain: %s', 'dinekit' ),
 				'name'          => __( 'Name', 'dinekit' ),
 				'email'         => __( 'Email', 'dinekit' ),
 				'phone'         => __( 'Phone', 'dinekit' ),
@@ -131,21 +144,42 @@ function render( $menu_id = 0, $heading = '' ) {
 				'placed'        => __( 'Order placed!', 'dinekit' ),
 				'received'      => __( 'Order received!', 'dinekit' ),
 				'receivedMsg'   => __( 'The restaurant is checking your order now — we’ll email you as soon as it’s accepted.', 'dinekit' ),
-				'orderNumber'   => __( 'Your order number is', 'dinekit' ),
+				/* translators: %s: the order number. */
+				'orderNumberIs' => __( 'Your order number is #%s', 'dinekit' ),
 				'collectMsg'    => __( 'We’ll have it ready for collection.', 'dinekit' ),
 				'genericError'  => __( 'Sorry, something went wrong. Please try again.', 'dinekit' ),
 				'networkError'  => __( 'Network error — please try again.', 'dinekit' ),
 				'remove'        => __( 'Remove', 'dinekit' ),
 				'choose'        => __( 'Choose', 'dinekit' ),
-				'optional'      => __( 'optional', 'dinekit' ),
+				/* translators: %s: the name of a choice group, e.g. Sauce. */
+				'optionalGroup' => __( '%s (optional)', 'dinekit' ),
+				/* translators: %s: an ingredient the guest can leave out, e.g. Onion. */
+				'without'       => __( 'No %s', 'dinekit' ),
+				/* translators: %s: an ingredient left out, shown in a comma-separated list under the dish. */
+				'withoutLower'  => __( 'no %s', 'dinekit' ),
+				/* translators: %s: the lowest price of a dish with several sizes, e.g. £8.50. */
+				'fromPrice'     => __( 'from %s', 'dinekit' ),
+				/* translators: %s: the dish name. */
+				'addDish'       => __( 'Add %s', 'dinekit' ),
+				'price'         => __( 'Price', 'dinekit' ),
 				'payTitle'      => __( 'Pay for your order', 'dinekit' ),
 				'payNow'        => __( 'Pay now', 'dinekit' ),
+				/* translators: %s: the amount to pay, e.g. £12.50. */
+				'payNowAmount'  => __( 'Pay now · %s', 'dinekit' ),
 				'paying'        => __( 'Processing…', 'dinekit' ),
 				'payError'      => __( 'Payment could not be completed. Please try again.', 'dinekit' ),
 				'paid'          => __( 'Payment received — thank you!', 'dinekit' ),
 				'held'          => __( 'Card authorised — we’ll confirm your order shortly, then take payment.', 'dinekit' ),
 				'payLoadError'  => __( 'The card form could not load, so we can’t take payment online right now. Your order has not been charged — please contact the restaurant.', 'dinekit' ),
 				'charges'       => __( 'Charges', 'dinekit' ),
+				/* translators: Lower-case morning marker in a time such as 9:30 am. */
+				'am'            => _x( 'am', 'time of day, lower case', 'dinekit' ),
+				/* translators: Lower-case afternoon/evening marker in a time such as 6:30 pm. */
+				'pm'            => _x( 'pm', 'time of day, lower case', 'dinekit' ),
+				/* translators: Upper-case morning marker in a time such as 9:30 AM. */
+				'amUpper'       => _x( 'AM', 'time of day, upper case', 'dinekit' ),
+				/* translators: Upper-case afternoon/evening marker in a time such as 6:30 PM. */
+				'pmUpper'       => _x( 'PM', 'time of day, upper case', 'dinekit' ),
 			),
 		),
 		JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP

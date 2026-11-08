@@ -58,6 +58,7 @@ import useHashTab from '../lib/useHashTab';
 import { useSyncRevision } from '../lib/useSync';
 import PageTour from './PageTour';
 import { DetailSection, DetailRow } from './ui/Detail';
+import { __, _n, sprintf } from '../lib/i18n';
 
 export default function BookingsView() {
 	const [ date, setDate ] = useState( isoDate() );
@@ -134,8 +135,8 @@ export default function BookingsView() {
 	const [ reviewMsg, setReviewMsg ] = useState( '' );
 	const askReview = ( id ) => {
 		api.requestReview( id )
-			.then( () => setReviewMsg( 'Review request sent ✓' ) )
-			.catch( ( e ) => setReviewMsg( e.message || 'Could not send the request' ) );
+			.then( () => setReviewMsg( __( 'Review request sent ✓' ) ) )
+			.catch( ( e ) => setReviewMsg( e.message || __( 'Could not send the request' ) ) );
 	};
 
 	const [ detail, setDetail ] = useState( null ); // Booking shown in the detail drawer.
@@ -191,11 +192,11 @@ export default function BookingsView() {
 
 	const printDay = () => {
 		const active = bookings.filter( ( b ) => ! [ 'cancelled', 'no_show' ].includes( b.status ) );
-		let body = '<h1>Bookings — ' + esc( prettyDate( date ) ) + '</h1>';
-		body += '<p class="dinekit-sub">' + active.length + ' bookings · ' + covers + ' covers</p><div class="dinekit-grid">';
+		let body = '<h1>' + esc( sprintf( __( 'Bookings — %s' ), prettyDate( date ) ) ) + '</h1>';
+		body += '<p class="dinekit-sub">' + esc( sprintf( _n( '%1$d booking · %2$d covers', '%1$d bookings · %2$d covers', active.length ), active.length, covers ) ) + '</p><div class="dinekit-grid">';
 		active.forEach( ( b ) => {
-			body += '<div class="dinekit-ticket"><h3>' + esc( b.time ) + ' — ' + esc( b.name || 'Guest' ) + '</h3>';
-			body += '<p class="dinekit-meta">' + b.party + ' guests' + ( b.table ? ' · ' + esc( b.table ) : '' ) +
+			body += '<div class="dinekit-ticket"><h3>' + esc( b.time ) + ' — ' + esc( b.name || __( 'Guest' ) ) + '</h3>';
+			body += '<p class="dinekit-meta">' + esc( sprintf( _n( '%s guest', '%s guests', b.party ), b.party ) ) + ( b.table ? ' · ' + esc( b.table ) : '' ) +
 				( b.phone ? ' · ' + esc( b.phone ) : '' ) + '</p>';
 			body += '<p class="dinekit-meta">' + esc( statusMeta( b.status ).label ) + '</p>';
 			if ( b.notes ) {
@@ -204,45 +205,44 @@ export default function BookingsView() {
 			body += '</div>';
 		} );
 		body += '</div>';
-		printDoc( 'Bookings — ' + prettyDate( date ), body );
+		printDoc( sprintf( __( 'Bookings — %s' ), prettyDate( date ) ), body );
 	};
 
 	// Pre-shift service sheet — the FOH/kitchen briefing for the day: a timed
 	// run sheet with allergies and VIPs flagged, plus a prep-by-hour summary.
 	const printServiceSheet = async () => {
 		const s = await api.getServiceSheet( date );
-		let body = '<h1>Service sheet — ' + esc( prettyDate( date ) ) + '</h1>';
-		body += '<p class="dinekit-sub">' + s.bookings + ' booking' + ( s.bookings === 1 ? '' : 's' ) +
-			' · ' + s.covers + ' covers</p>';
+		let body = '<h1>' + esc( sprintf( __( 'Service sheet — %s' ), prettyDate( date ) ) ) + '</h1>';
+		body += '<p class="dinekit-sub">' + esc( sprintf( _n( '%1$d booking · %2$d covers', '%1$d bookings · %2$d covers', s.bookings ), s.bookings, s.covers ) ) + '</p>';
 
 		if ( s.allergenAlert.length ) {
-			body += '<div class="dinekit-section-title">⚠ Allergen alerts</div>';
+			body += '<div class="dinekit-section-title">' + esc( __( '⚠ Allergen alerts' ) ) + '</div>';
 			body += '<p class="dinekit-allergen" style="font-size:15px">' +
 				s.allergenAlert.map( esc ).join( ' · ' ) + '</p>';
 		}
 
-		body += '<div class="dinekit-section-title">Run sheet</div>';
+		body += '<div class="dinekit-section-title">' + esc( __( 'Run sheet' ) ) + '</div>';
 		if ( ! s.rows.length ) {
-			body += '<p class="dinekit-sub">No bookings for this day.</p>';
+			body += '<p class="dinekit-sub">' + esc( __( 'No bookings for this day.' ) ) + '</p>';
 		}
 		s.rows.forEach( ( r ) => {
 			const flags = [];
 			if ( r.vip ) {
-				flags.push( '★ VIP' );
+				flags.push( __( '★ VIP' ) );
 			}
 			( r.tags || [] ).forEach( ( t ) => flags.push( t ) );
-			body += '<div class="dinekit-ticket"><h3>' + esc( r.time ) + ' — ' + esc( r.name || 'Guest' ) +
-				' <span style="font-weight:400;color:#64748b">(' + r.party + 'p)</span></h3>';
-			body += '<p class="dinekit-meta">' + ( r.table ? esc( r.table ) : 'Table TBC' ) +
+			body += '<div class="dinekit-ticket"><h3>' + esc( r.time ) + ' — ' + esc( r.name || __( 'Guest' ) ) +
+				' <span style="font-weight:400;color:#64748b">' + esc( sprintf( __( '(%sp)' ), r.party ) ) + '</span></h3>';
+			body += '<p class="dinekit-meta">' + ( r.table ? esc( r.table ) : esc( __( 'Table TBC' ) ) ) +
 				( r.phone ? ' · ' + esc( r.phone ) : '' ) + '</p>';
 			if ( flags.length ) {
 				body += '<p class="dinekit-flag"><strong>' + flags.map( esc ).join( ' · ' ) + '</strong></p>';
 			}
 			if ( r.allergens ) {
-				body += '<p class="dinekit-flag dinekit-allergen">Allergies: ' + esc( r.allergens ) + '</p>';
+				body += '<p class="dinekit-flag dinekit-allergen">' + esc( sprintf( __( 'Allergies: %s' ), r.allergens ) ) + '</p>';
 			}
 			if ( r.guestNote ) {
-				body += '<p class="dinekit-flag">Note: ' + esc( r.guestNote ) + '</p>';
+				body += '<p class="dinekit-flag">' + esc( sprintf( __( 'Note: %s' ), r.guestNote ) ) + '</p>';
 			}
 			if ( r.notes ) {
 				body += '<p class="dinekit-flag">“' + esc( r.notes ) + '”</p>';
@@ -251,22 +251,22 @@ export default function BookingsView() {
 		} );
 
 		if ( s.prep.length ) {
-			body += '<div class="dinekit-section-title">Covers by hour</div>';
+			body += '<div class="dinekit-section-title">' + esc( __( 'Covers by hour' ) ) + '</div>';
 			s.prep.forEach( ( p ) => {
 				body += '<div class="dinekit-row"><span>' + esc( p.hour ) + '</span><strong>' +
-					p.covers + ' covers</strong></div>';
+					esc( sprintf( _n( '%s cover', '%s covers', p.covers ), p.covers ) ) + '</strong></div>';
 			} );
 		}
 
 		if ( s.events.length ) {
-			body += '<div class="dinekit-section-title">Events today</div>';
+			body += '<div class="dinekit-section-title">' + esc( __( 'Events today' ) ) + '</div>';
 			s.events.forEach( ( e ) => {
 				body += '<div class="dinekit-row"><span>' + esc( e.name ) + '</span><strong>' +
 					esc( e.time || '' ) + '</strong></div>';
 			} );
 		}
 
-		printDoc( 'Service sheet — ' + prettyDate( date ), body );
+		printDoc( sprintf( __( 'Service sheet — %s' ), prettyDate( date ) ), body );
 	};
 
 	const [ prefill, setPrefill ] = useState( null ); // { time, tableId } for click-to-book.
@@ -277,11 +277,11 @@ export default function BookingsView() {
 		// full, the engine best-fit-assigns another — showing the real table makes
 		// that visible instead of bookings mysteriously "piling onto one table".
 		if ( booking.assignedNote ) {
-			setReviewMsg( `Booked · ${ booking.table || '' } — ${ booking.assignedNote }` );
+			setReviewMsg( sprintf( __( 'Booked · %1$s — %2$s' ), booking.table || '', booking.assignedNote ) );
 		} else if ( booking.table ) {
-			setReviewMsg( `Booked · ${ booking.table }` );
+			setReviewMsg( sprintf( __( 'Booked · %s' ), booking.table ) );
 		} else if ( [ 'provisional', 'penciled', 'waitlist' ].includes( booking.status ) ) {
-			setReviewMsg( 'Penciled in — no table held yet' );
+			setReviewMsg( __( 'Penciled in — no table held yet' ) );
 		}
 		if ( booking.date === date ) {
 			setBookings( ( bs ) =>
@@ -358,7 +358,7 @@ export default function BookingsView() {
 			}
 		} catch ( e ) {
 			setBookings( ( bs ) => bs.map( ( x ) => ( x.id === id ? prev : x ) ) );
-			setReviewMsg( e.message || 'Could not move the booking' );
+			setReviewMsg( e.message || __( 'Could not move the booking' ) );
 		}
 	};
 
@@ -373,10 +373,10 @@ export default function BookingsView() {
 
 	const seatWalkIn = async ( time, tableId = 0 ) => {
 		try {
-			const booking = await api.createBooking( { date, time, party: 2, name: 'Walk-in', status: 'seated', tableId, comboId: 0 } );
+			const booking = await api.createBooking( { date, time, party: 2, name: 'Walk-in', status: 'seated', tableId, comboId: 0 } ); // wording-ignore
 			onCreated( booking );
 		} catch ( e ) {
-			setReviewMsg( e.message || 'Could not add the walk-in' );
+			setReviewMsg( e.message || __( 'Could not add the walk-in' ) );
 		}
 	};
 
@@ -405,8 +405,8 @@ export default function BookingsView() {
 	return (
 		<Page>
 			<PageHeader
-				title="Bookings"
-				subtitle="Your booking diary — take a reservation and see who's coming in."
+				title={ __( 'Bookings' ) }
+				subtitle={ __( 'Your booking diary — take a reservation and see who\'s coming in.' ) }
 				actions={
 					<>
 						<ToggleButtonGroup
@@ -415,10 +415,10 @@ export default function BookingsView() {
 							value={ view }
 							onChange={ ( e, v ) => v && setView( v ) }
 						>
-							<ToggleButton value="list"><ViewListIcon sx={ { fontSize: 17, mr: 0.5 } } /> List</ToggleButton>
-							<ToggleButton value="timeline"><ViewTimelineIcon sx={ { fontSize: 17, mr: 0.5 } } /> Timeline</ToggleButton>
+							<ToggleButton value="list"><ViewListIcon sx={ { fontSize: 17, mr: 0.5 } } /> { __( 'List' ) }</ToggleButton>
+							<ToggleButton value="timeline"><ViewTimelineIcon sx={ { fontSize: 17, mr: 0.5 } } /> { __( 'Timeline' ) }</ToggleButton>
 						</ToggleButtonGroup>
-						<Tooltip title="Booking settings & the public form">
+						<Tooltip title={ __( 'Booking settings & the public form' ) }>
 							<IconButton
 								onClick={ () => setSettingsOpen( ( v ) => ! v ) }
 								sx={ { border: `1px solid ${ tokens.border }`, borderRadius: 2, color: settingsOpen ? tokens.accent : tokens.muted } }
@@ -427,14 +427,14 @@ export default function BookingsView() {
 							</IconButton>
 						</Tooltip>
 						<Button variant="outlined" startIcon={ <PeopleAltIcon /> } onClick={ addWalkIn }>
-							Walk-in
+							{ __( 'Walk-in' ) }
 						</Button>
 						<Button
 							variant="contained"
 							startIcon={ <AddIcon /> }
 							onClick={ () => { setPrefill( null ); setPopupAdd( true ); } }
 						>
-							New booking
+							{ __( 'New booking' ) }
 						</Button>
 					</>
 				}
@@ -442,12 +442,12 @@ export default function BookingsView() {
 
 			<PageTour
 				id="bookings"
-				title="Your booking diary"
+				title={ __( 'Your booking diary' ) }
 				points={ [
-					'Step through days with the arrows; “New booking” takes one over the phone.',
-					'Availability follows your Opening Hours + tables; full slots suggest the next free time.',
-					'Switch to Timeline for a full-width tables-vs-clock view of the service.',
-					'The gear opens booking rules & the public widget; the ★ asks a guest for a review.',
+					__( 'Step through days with the arrows; “New booking” takes one over the phone.' ),
+					__( 'Availability follows your Opening Hours + tables; full slots suggest the next free time.' ),
+					__( 'Switch to Timeline for a full-width tables-vs-clock view of the service.' ),
+					__( 'The gear opens booking rules & the public widget; the ★ asks a guest for a review.' ),
 				] }
 			/>
 
@@ -476,17 +476,17 @@ export default function BookingsView() {
 					</IconButton>
 				</Stack>
 				<Button size="small" variant="outlined" onClick={ () => setDate( isoDate() ) } sx={ { minHeight: 30 } }>
-					Today
+					{ __( 'Today' ) }
 				</Button>
 				<Box sx={ { flex: 1 } } />
 				<Typography sx={ { fontWeight: 650, fontSize: 14, color: tokens.ink } }>{ prettyDate( date ) }</Typography>
 				<Chip
 					icon={ <EventSeatIcon sx={ { fontSize: 14 } } /> }
-					label={ `${ covers } cover${ covers === 1 ? '' : 's' }` }
+					label={ sprintf( _n( '%d cover', '%d covers', covers ), covers ) }
 					size="small"
 					sx={ { height: 22, fontSize: 12, bgcolor: tokens.accentSoft, color: tokens.accentDark, fontWeight: 600, '& .MuiChip-icon': { color: tokens.accent } } }
 				/>
-				<Tooltip title="Pre-shift service sheet — run sheet with allergies & VIPs">
+				<Tooltip title={ __( 'Pre-shift service sheet — run sheet with allergies & VIPs' ) }>
 					<span>
 						<Button
 							size="small"
@@ -496,11 +496,11 @@ export default function BookingsView() {
 							disabled={ bookings.length === 0 }
 							sx={ { textTransform: 'none' } }
 						>
-							Service sheet
+							{ __( 'Service sheet' ) }
 						</Button>
 					</span>
 				</Tooltip>
-				<Tooltip title="Print reservation slips">
+				<Tooltip title={ __( 'Print reservation slips' ) }>
 					<span>
 						<IconButton size="small" onClick={ printDay } disabled={ bookings.length === 0 } sx={ { color: tokens.muted } }>
 							<PrintIcon fontSize="small" />
@@ -533,17 +533,17 @@ export default function BookingsView() {
 			{ bookings.length > 0 && (
 				<Stack direction="row" spacing={ 1 } alignItems="center" sx={ { mb: 2 } } flexWrap="wrap" useFlexGap>
 					<ToggleButtonGroup exclusive size="small" value={ listScope } onChange={ ( e, v ) => v && setListScope( v ) }>
-						<ToggleButton value="upcoming">Upcoming</ToggleButton>
-						<ToggleButton value="all">All</ToggleButton>
+						<ToggleButton value="upcoming">{ __( 'Upcoming' ) }</ToggleButton>
+						<ToggleButton value="all">{ __( 'All' ) }</ToggleButton>
 					</ToggleButtonGroup>
 					{ 'upcoming' === listScope && hiddenCount > 0 && (
-						<Typography sx={ { fontSize: 12.5, color: tokens.muted } }>{ hiddenCount } earlier / finished hidden</Typography>
+						<Typography sx={ { fontSize: 12.5, color: tokens.muted } }>{ sprintf( __( '%d earlier / finished hidden' ), hiddenCount ) }</Typography>
 					) }
 					<Box sx={ { flex: 1 } } />
 					{ selectMode ? (
-						<Button size="small" onClick={ exitSelect } sx={ { color: tokens.muted } }>Done</Button>
+						<Button size="small" onClick={ exitSelect } sx={ { color: tokens.muted } }>{ __( 'Done' ) }</Button>
 					) : (
-						<Button size="small" variant="outlined" onClick={ () => setSelectMode( true ) }>Select</Button>
+						<Button size="small" variant="outlined" onClick={ () => setSelectMode( true ) }>{ __( 'Select' ) }</Button>
 					) }
 				</Stack>
 			) }
@@ -555,19 +555,19 @@ export default function BookingsView() {
 					sx={ { mb: 2, p: 1.25, borderRadius: '10px', bgcolor: tokens.redSoft, border: `1px solid ${ tokens.border }` } }
 				>
 					<Typography sx={ { fontSize: 13.5, fontWeight: 600, color: tokens.ink } }>
-						{ selected.size } selected
+						{ sprintf( __( '%d selected' ), selected.size ) }
 					</Typography>
 					<Box sx={ { flex: 1 } } />
-					<Button size="small" onClick={ () => setSelected( new Set() ) } sx={ { color: tokens.muted } }>Clear</Button>
+					<Button size="small" onClick={ () => setSelected( new Set() ) } sx={ { color: tokens.muted } }>{ __( 'Clear' ) }</Button>
 					<Button size="small" variant="contained" color="error" onClick={ () => setBulkConfirm( true ) }>
-						Cancel &amp; archive
+						{ __( 'Cancel & archive' ) }
 					</Button>
 				</Stack>
 			) }
 			{ eventsToday.length > 0 && (
 				<Box sx={ { mb: 2 } }>
 					<Typography sx={ { fontSize: 11, fontWeight: 650, letterSpacing: '0.08em', textTransform: 'uppercase', color: tokens.muted, mb: 1, px: 0.5 } }>
-						Events
+						{ __( 'Events' ) }
 					</Typography>
 					<Stack spacing={ 1 }>
 						{ eventsToday.map( ( ev ) => (
@@ -583,12 +583,12 @@ export default function BookingsView() {
 								<Box sx={ { flex: 1, minWidth: 0 } }>
 									<Typography sx={ { fontWeight: 700, fontSize: 14, color: tokens.ink } } noWrap>{ ev.name }</Typography>
 									<Typography sx={ { fontSize: 12, color: tokens.muted } }>
-										{ ev.time || 'Time TBC' }{ ev.status !== 'published' ? ' · draft' : '' }
+										{ ev.status !== 'published' ? sprintf( __( '%s · draft' ), ev.time || __( 'Time TBC' ) ) : ( ev.time || __( 'Time TBC' ) ) }
 									</Typography>
 								</Box>
 								<Chip
 									icon={ <PeopleAltIcon sx={ { fontSize: 14 } } /> }
-									label={ `${ eventCovers( ev ) } covers` }
+									label={ sprintf( _n( '%d cover', '%d covers', eventCovers( ev ) ), eventCovers( ev ) ) }
 									size="small"
 									sx={ { bgcolor: tokens.violetSoft, color: tokens.violet, fontWeight: 600, '& .MuiChip-icon': { color: tokens.violet } } }
 								/>
@@ -602,24 +602,24 @@ export default function BookingsView() {
 			) : bookings.length === 0 ? (
 				<EmptyState
 					icon={ <EventSeatIcon /> }
-					title="No bookings for this day"
-					description="Take one over the phone or let guests book from your site — either way it lands in this diary."
+					title={ __( 'No bookings for this day' ) }
+					description={ __( 'Take one over the phone or let guests book from your site — either way it lands in this diary.' ) }
 					action={
 						<Button variant="contained" startIcon={ <AddIcon /> } onClick={ () => { setPrefill( null ); setPopupAdd( true ); } }>
-							New booking
+							{ __( 'New booking' ) }
 						</Button>
 					}
 				/>
 			) : shown.length === 0 ? (
 				<Box sx={ { textAlign: 'center', py: 4 } }>
-					<Typography sx={ { fontSize: 14, color: tokens.muted, mb: 1.5 } }>Nothing left today — all { bookings.length } { bookings.length === 1 ? 'booking is' : 'bookings are' } earlier or finished.</Typography>
-					<Button size="small" variant="outlined" onClick={ () => setListScope( 'all' ) }>Show all</Button>
+					<Typography sx={ { fontSize: 14, color: tokens.muted, mb: 1.5 } }>{ sprintf( _n( 'Nothing left today — all %d booking is earlier or finished.', 'Nothing left today — all %d bookings are earlier or finished.', bookings.length ), bookings.length ) }</Typography>
+					<Button size="small" variant="outlined" onClick={ () => setListScope( 'all' ) }>{ __( 'Show all' ) }</Button>
 				</Box>
 			) : (
 				<Stack spacing={ 3 }>
 					{ [
-						{ key: 'lunch', label: 'Lunch', rows: shown.filter( ( b ) => ( b.time || '' ) < '16:00' ) },
-						{ key: 'dinner', label: 'Dinner', rows: shown.filter( ( b ) => ( b.time || '' ) >= '16:00' ) },
+						{ key: 'lunch', label: __( 'Lunch' ), rows: shown.filter( ( b ) => ( b.time || '' ) < '16:00' ) },
+						{ key: 'dinner', label: __( 'Dinner' ), rows: shown.filter( ( b ) => ( b.time || '' ) >= '16:00' ) },
 					]
 						.filter( ( g ) => g.rows.length > 0 )
 						.map( ( g ) => {
@@ -633,7 +633,7 @@ export default function BookingsView() {
 											{ g.label }
 										</Typography>
 										<Typography sx={ { fontSize: 12, color: tokens.muted, fontVariantNumeric: 'tabular-nums' } }>
-											{ gCovers } cover{ gCovers === 1 ? '' : 's' }
+											{ sprintf( _n( '%d cover', '%d covers', gCovers ), gCovers ) }
 										</Typography>
 									</Stack>
 									<Stack spacing={ 1 }>
@@ -668,18 +668,18 @@ export default function BookingsView() {
 			/>
 			<ConfirmDialog
 				open={ bulkConfirm }
-				title={ `Cancel & archive ${ selected.size } booking${ selected.size === 1 ? '' : 's' }?` }
-				message="These bookings will be cancelled and removed from the active diary. Any paid deposits are marked for refund."
-				confirmLabel="Cancel &amp; archive"
+				title={ sprintf( _n( 'Cancel & archive %d booking?', 'Cancel & archive %d bookings?', selected.size ), selected.size ) }
+				message={ __( 'These bookings will be cancelled and removed from the active diary. Any paid deposits are marked for refund.' ) }
+				confirmLabel={ __( 'Cancel & archive' ) }
 				onConfirm={ bulkCancel }
 				onCancel={ () => setBulkConfirm( false ) }
 			/>
 			<ConfirmDialog
 				open={ !! walkInConfirm }
 				destructive={ false }
-				title="Over your covers cap"
-				message="You're over your covers limit for this time. Seat this walk-in anyway?"
-				confirmLabel="Seat anyway"
+				title={ __( 'Over your covers cap' ) }
+				message={ __( 'You\'re over your covers limit for this time. Seat this walk-in anyway?' ) }
+				confirmLabel={ __( 'Seat anyway' ) }
 				onConfirm={ () => { const w = walkInConfirm; setWalkInConfirm( null ); if ( w ) { seatWalkIn( w.time, w.tableId ); } } }
 				onCancel={ () => setWalkInConfirm( null ) }
 			/>
@@ -763,45 +763,45 @@ function BookingRow( { booking, turnMin, onStatus, onDelete, onRequestReview, on
 			</Typography>
 			<Box onClick={ onOpen } sx={ { flex: 1, minWidth: 0, cursor: 'pointer' } }>
 				<Typography sx={ { fontWeight: 600, fontSize: 14, color: tokens.ink } } noWrap>
-					{ booking.name || 'Guest' }
+					{ booking.name || __( 'Guest' ) }
 				</Typography>
 				<Typography sx={ { fontSize: 12.5, color: tokens.muted } } noWrap>
-					{ booking.party } { booking.party === 1 ? 'guest' : 'guests' }
-					{ booking.table ? ` · ${ booking.table }` : ' · no table' }
+					{ sprintf( _n( '%d guest', '%d guests', booking.party ), booking.party ) }
+					{ booking.table ? ` · ${ booking.table }` : ' · ' + __( 'no table' ) }
 					{ booking.phone ? ` · ${ booking.phone }` : '' }
 				</Typography>
 			</Box>
 			{ onTable && (
-				<Tooltip title={ onTable.over ? `On table ${ onTable.mins }m — past the ${ turnMin }-min turn` : `Seated ${ onTable.mins } min ago` }>
+				<Tooltip title={ onTable.over ? sprintf( __( 'On table %1$dm — past the %2$s-min turn' ), onTable.mins, turnMin ) : sprintf( __( 'Seated %d min ago' ), onTable.mins ) }>
 					<Chip
-						label={ `⏱ ${ onTable.mins }m` }
+						label={ sprintf( __( '⏱ %dm' ), onTable.mins ) }
 						size="small"
 						sx={ { height: 20, fontSize: 11.5, fontWeight: 700, bgcolor: onTable.tone.bg, color: onTable.tone.fg, fontVariantNumeric: 'tabular-nums' } }
 					/>
 				</Tooltip>
 			) }
 			{ booking.guestNoShows > 0 && (
-				<Tooltip title={ `This guest has ${ booking.guestNoShows } previous no-show${ booking.guestNoShows === 1 ? '' : 's' } — consider a deposit` }>
-					<Chip label={ `⚠ ${ booking.guestNoShows } no-show${ booking.guestNoShows === 1 ? '' : 's' }` } size="small" sx={ { height: 20, fontSize: 11.5, fontWeight: 700, bgcolor: tokens.redSoft, color: tokens.red } } />
+				<Tooltip title={ sprintf( _n( 'This guest has %d previous no-show — consider a deposit', 'This guest has %d previous no-shows — consider a deposit', booking.guestNoShows ), booking.guestNoShows ) }>
+					<Chip label={ sprintf( _n( '⚠ %d no-show', '⚠ %d no-shows', booking.guestNoShows ), booking.guestNoShows ) } size="small" sx={ { height: 20, fontSize: 11.5, fontWeight: 700, bgcolor: tokens.redSoft, color: tokens.red } } />
 				</Tooltip>
 			) }
 			{ booking.depositPaid ? (
 				<Chip
-					label={ booking.depositAmount ? `Deposit ${ money( booking.depositAmount / 100 ) }` : 'Deposit paid' }
+					label={ booking.depositAmount ? sprintf( __( 'Deposit %s' ), money( booking.depositAmount / 100 ) ) : __( 'Deposit paid' ) }
 					size="small"
 					sx={ { height: 20, fontSize: 11.5, fontWeight: 600, bgcolor: tokens.greenSoft, color: tokens.green } }
 				/>
 			) : booking.depositRequired ? (
-				<Chip label="Deposit due" size="small" sx={ { height: 20, fontSize: 11.5, fontWeight: 600, bgcolor: tokens.amberSoft, color: tokens.amber } } />
+				<Chip label={ __( 'Deposit due' ) } size="small" sx={ { height: 20, fontSize: 11.5, fontWeight: 600, bgcolor: tokens.amberSoft, color: tokens.amber } } />
 			) : null }
 			{ booking.refundDue && (
-				<Tooltip title="A deposit refund is owed — refund the guest in Stripe">
-					<Chip label="Refund owed" size="small" sx={ { height: 20, fontSize: 11.5, fontWeight: 600, bgcolor: tokens.redSoft, color: tokens.red } } />
+				<Tooltip title={ __( 'A deposit refund is owed — refund the guest in Stripe' ) }>
+					<Chip label={ __( 'Refund owed' ) } size="small" sx={ { height: 20, fontSize: 11.5, fontWeight: 600, bgcolor: tokens.redSoft, color: tokens.red } } />
 				</Tooltip>
 			) }
 			{ booking.notes && (
 				<Tooltip title={ booking.notes }>
-					<Chip label="Notes" size="small" sx={ { height: 20, fontSize: 11.5, fontWeight: 600, bgcolor: tokens.soft, color: tokens.muted } } />
+					<Chip label={ __( 'Notes' ) } size="small" sx={ { height: 20, fontSize: 11.5, fontWeight: 600, bgcolor: tokens.soft, color: tokens.muted } } />
 				</Tooltip>
 			) }
 			<Select
@@ -824,7 +824,7 @@ function BookingRow( { booking, turnMin, onStatus, onDelete, onRequestReview, on
 					</MenuItem>
 				) ) }
 			</Select>
-			<Tooltip title="Actions">
+			<Tooltip title={ __( 'Actions' ) }>
 				<IconButton size="small" onClick={ ( e ) => setMenuEl( e.currentTarget ) } sx={ { color: tokens.muted2 } }>
 					<MoreVertIcon fontSize="small" />
 				</IconButton>
@@ -838,17 +838,17 @@ function BookingRow( { booking, turnMin, onStatus, onDelete, onRequestReview, on
 			>
 				<MenuItem onClick={ run( onOpen ) }>
 					<ListItemIcon><InfoOutlinedIcon fontSize="small" /></ListItemIcon>
-					Details
+					{ __( 'Details' ) }
 				</MenuItem>
 				{ booking.email && (
 					<MenuItem onClick={ run( onRequestReview ) }>
 						<ListItemIcon><StarBorderIcon fontSize="small" /></ListItemIcon>
-						Ask for a review
+						{ __( 'Ask for a review' ) }
 					</MenuItem>
 				) }
 				<MenuItem onClick={ run( onDelete ) } sx={ { color: tokens.red } }>
 					<ListItemIcon><DeleteOutlineIcon fontSize="small" sx={ { color: tokens.red } } /></ListItemIcon>
-					Cancel &amp; archive
+					{ __( 'Cancel & archive' ) }
 				</MenuItem>
 			</Menu>
 		</Stack>
@@ -872,7 +872,7 @@ export function NewBooking( { initialDate, initialTime, initialTable, onCreated,
 			notes: editing.notes || '',
 			date: editing.date || initialDate,
 		}
-		: { ...BLANK, name: walkIn ? 'Walk-in' : BLANK.name, date: initialDate, time: initialTime || BLANK.time } );
+		: { ...BLANK, name: walkIn ? 'Walk-in' : BLANK.name, date: initialDate, time: initialTime || BLANK.time } ); // wording-ignore
 	const [ avail, setAvail ] = useState( null ); // null | { available, tables, combos }
 	const [ checking, setChecking ] = useState( false );
 	const [ tableId, setTableId ] = useState( 0 ); // 0 = auto
@@ -975,9 +975,9 @@ export function NewBooking( { initialDate, initialTime, initialTable, onCreated,
 				// pointerdown (not mousedown): fires for mouse/touch/pen alike and
 				// beats the field's onBlur, which closes the list 150ms later.
 				<Box key={ i } onPointerDown={ () => pickGuest( g ) } sx={ { px: 1.5, py: 1, cursor: 'pointer', '&:hover': { bgcolor: tokens.soft } } }>
-					<Typography sx={ { fontSize: 13.5, fontWeight: 600, color: tokens.ink } }>{ g.name || 'Guest' }{ g.vip ? ' ⭐' : '' }</Typography>
+					<Typography sx={ { fontSize: 13.5, fontWeight: 600, color: tokens.ink } }>{ g.name || __( 'Guest' ) }{ g.vip ? ' ⭐' : '' }</Typography>
 					<Typography sx={ { fontSize: 12, color: tokens.muted } }>
-						{ [ g.phone, g.email, g.visits ? `${ g.visits } visit${ g.visits === 1 ? '' : 's' }` : '', ( g.allergens && g.allergens.length ) ? `${ g.allergens.length } allergen${ g.allergens.length === 1 ? '' : 's' }` : '' ].filter( Boolean ).join( ' · ' ) }
+						{ [ g.phone, g.email, g.visits ? sprintf( _n( '%d visit', '%d visits', g.visits ), g.visits ) : '', ( g.allergens && g.allergens.length ) ? sprintf( _n( '%d allergen', '%d allergens', g.allergens.length ), g.allergens.length ) : '' ].filter( Boolean ).join( ' · ' ) }
 					</Typography>
 				</Box>
 			) ) }
@@ -1062,7 +1062,7 @@ export function NewBooking( { initialDate, initialTime, initialTable, onCreated,
 				: await api.createBooking( { ...payload, status } );
 			onCreated( booking );
 		} catch ( e ) {
-			setError( e.message || 'Could not save the booking.' );
+			setError( e.message || __( 'Could not save the booking.' ) );
 		} finally {
 			setSaving( false );
 		}
@@ -1082,11 +1082,11 @@ export function NewBooking( { initialDate, initialTime, initialTable, onCreated,
 				} }
 		>
 			<Typography variant="subtitle2" sx={ { mb: 2, color: tokens.ink } }>
-				{ editing ? 'Edit booking' : walkIn ? 'Seat a walk-in' : 'New booking' }
+				{ editing ? __( 'Edit booking' ) : walkIn ? __( 'Seat a walk-in' ) : __( 'New booking' ) }
 			</Typography>
 			{ walkIn && (
 				<Typography sx={ { fontSize: 12.5, color: tokens.muted, mt: -1.5, mb: 2 } }>
-					Adjust the party size and the best-fit table updates — or tap a different table, then Seat now.
+					{ __( 'Adjust the party size and the best-fit table updates — or tap a different table, then Seat now.' ) }
 				</Typography>
 			) }
 
@@ -1097,7 +1097,7 @@ export function NewBooking( { initialDate, initialTime, initialTable, onCreated,
 				<Box sx={ { mb: 2, p: 1.25, borderRadius: '10px', bgcolor: tokens.soft, border: `1px solid ${ tokens.border }` } }>
 					<Stack direction="row" spacing={ 0.75 } alignItems="center" flexWrap="wrap" useFlexGap>
 						<Chip
-							label={ intel.vip ? '⭐ VIP' : '☆ Mark VIP' }
+							label={ intel.vip ? __( '⭐ VIP' ) : __( '☆ Mark VIP' ) }
 							onClick={ () => saveProfile( { vip: ! intel.vip } ) }
 							size="small"
 							sx={ { height: 22, fontSize: 11.5, fontWeight: 700, cursor: 'pointer', bgcolor: intel.vip ? tokens.amberSoft : tokens.surface, color: intel.vip ? tokens.amber : tokens.muted, border: `1px solid ${ intel.vip ? tokens.amber : tokens.border2 }` } }
@@ -1106,22 +1106,22 @@ export function NewBooking( { initialDate, initialTime, initialTable, onCreated,
 							<Chip key={ t } label={ t } size="small" sx={ { height: 20, fontSize: 11, bgcolor: tokens.surface, color: tokens.ink2, fontWeight: 600 } } />
 						) ) }
 						{ intel.visits > 0 && (
-							<Chip label={ `${ intel.visits } visit${ intel.visits === 1 ? '' : 's' }` } size="small" sx={ { height: 20, fontSize: 11, bgcolor: tokens.surface, color: tokens.ink2, fontWeight: 600 } } />
+							<Chip label={ sprintf( _n( '%d visit', '%d visits', intel.visits ), intel.visits ) } size="small" sx={ { height: 20, fontSize: 11, bgcolor: tokens.surface, color: tokens.ink2, fontWeight: 600 } } />
 						) }
 						{ intel.spend > 0 && (
-							<Chip label={ `${ intelMoney( intel.spend ) } lifetime · avg ${ intelMoney( intel.avgSpend ) }` } size="small" sx={ { height: 20, fontSize: 11, bgcolor: tokens.greenSoft, color: tokens.green, fontWeight: 700 } } />
+							<Chip label={ sprintf( __( '%1$s lifetime · avg %2$s' ), intelMoney( intel.spend ), intelMoney( intel.avgSpend ) ) } size="small" sx={ { height: 20, fontSize: 11, bgcolor: tokens.greenSoft, color: tokens.green, fontWeight: 700 } } />
 						) }
 						{ intel.points > 0 && (
-							<Chip label={ `${ intel.points } pts` } size="small" sx={ { height: 20, fontSize: 11, bgcolor: tokens.accentSoft, color: tokens.accentDark, fontWeight: 700 } } />
+							<Chip label={ sprintf( __( '%s pts' ), intel.points ) } size="small" sx={ { height: 20, fontSize: 11, bgcolor: tokens.accentSoft, color: tokens.accentDark, fontWeight: 700 } } />
 						) }
 						{ intel.noShows > 0 && (
-							<Chip label={ `${ intel.noShows } no-show${ intel.noShows === 1 ? '' : 's' }` } size="small" sx={ { height: 20, fontSize: 11.5, fontWeight: 700, bgcolor: tokens.redSoft, color: tokens.red } } />
+							<Chip label={ sprintf( _n( '%d no-show', '%d no-shows', intel.noShows ), intel.noShows ) } size="small" sx={ { height: 20, fontSize: 11.5, fontWeight: 700, bgcolor: tokens.redSoft, color: tokens.red } } />
 						) }
 					</Stack>
 					{ /* Allergens as one-tap chips from the real vocabulary (the legal
 					     14 + the venue's own) — saved on the guest, not buried in notes. */ }
 					<Typography sx={ { fontSize: 11, fontWeight: 700, letterSpacing: '0.05em', textTransform: 'uppercase', color: tokens.muted2, mt: 1, mb: 0.5 } }>
-						Guest allergens
+						{ __( 'Guest allergens' ) }
 					</Typography>
 					<Stack direction="row" spacing={ 0.5 } flexWrap="wrap" useFlexGap>
 						{ ( intel.allergenOptions || [] ).map( ( name ) => {
@@ -1157,7 +1157,7 @@ export function NewBooking( { initialDate, initialTime, initialTable, onCreated,
 					</Select>
 					{ 'seated' !== editing.status && ! [ 'cancelled', 'no_show', 'completed' ].includes( editing.status ) && (
 						<Button size="small" variant="contained" onClick={ () => onStatus( 'seated' ) } sx={ { bgcolor: tokens.green, '&:hover': { bgcolor: tokens.green } } }>
-							Seat now
+							{ __( 'Seat now' ) }
 						</Button>
 					) }
 					{ /* Waitlist rescue: one tap texts the guest their table is free. */ }
@@ -1169,13 +1169,13 @@ export function NewBooking( { initialDate, initialTime, initialTable, onCreated,
 								setSmsNote( '' );
 								try {
 									await api.smsTableReady( editing.id );
-									setSmsNote( `✓ Texted ${ editing.phone } — table ready` );
+									setSmsNote( '✓ ' + sprintf( __( 'Texted %s — table ready' ), editing.phone ) );
 								} catch ( e ) {
-									setSmsNote( `✗ ${ e.message || 'Text failed' }` );
+									setSmsNote( `✗ ${ e.message || __( 'Text failed' ) }` );
 								}
 							} }
 						>
-							📱 Text: table ready
+							{ __( '📱 Text: table ready' ) }
 						</Button>
 					) }
 					{ smsNote && (
@@ -1183,14 +1183,14 @@ export function NewBooking( { initialDate, initialTime, initialTable, onCreated,
 					) }
 					<Box sx={ { flex: 1 } } />
 					{ ! [ 'cancelled', 'no_show' ].includes( editing.status ) && (
-						<Button size="small" color="error" onClick={ () => setConfirmCancel( true ) }>Cancel booking</Button>
+						<Button size="small" color="error" onClick={ () => setConfirmCancel( true ) }>{ __( 'Cancel booking' ) }</Button>
 					) }
 				</Stack>
 			) }
 
 			<Stack direction="row" flexWrap="wrap" gap={ 1.5 }>
 				<TextField
-					label="Date"
+					label={ __( 'Date' ) }
 					type="date"
 					value={ form.date }
 					onChange={ ( e ) => set( { date: e.target.value } ) }
@@ -1198,7 +1198,7 @@ export function NewBooking( { initialDate, initialTime, initialTable, onCreated,
 					sx={ { width: 160 } }
 				/>
 				<TextField
-					label="Time"
+					label={ __( 'Time' ) }
 					type="time"
 					value={ form.time }
 					onChange={ ( e ) => set( { time: e.target.value } ) }
@@ -1206,7 +1206,7 @@ export function NewBooking( { initialDate, initialTime, initialTable, onCreated,
 					sx={ { width: 120 } }
 				/>
 				<TextField
-					label="Guests"
+					label={ __( 'Guests' ) }
 					type="number"
 					value={ form.party }
 					onChange={ ( e ) => set( { party: Math.max( 1, parseInt( e.target.value, 10 ) || 1 ) } ) }
@@ -1215,7 +1215,7 @@ export function NewBooking( { initialDate, initialTime, initialTable, onCreated,
 				/>
 				<Box sx={ { position: 'relative', flex: 1, minWidth: 160 } }>
 					<TextField
-						label="Name"
+						label={ __( 'Name' ) }
 						value={ form.name }
 						onChange={ ( e ) => { set( { name: e.target.value } ); setSugField( 'name' ); setSugOpen( true ); } }
 						fullWidth
@@ -1228,7 +1228,7 @@ export function NewBooking( { initialDate, initialTime, initialTable, onCreated,
 			<Stack direction="row" flexWrap="wrap" gap={ 1.5 } sx={ { mt: 1.5 } }>
 				<Box sx={ { position: 'relative', width: 180 } }>
 					<TextField
-						label="Phone"
+						label={ __( 'Phone' ) }
 						value={ form.phone }
 						onChange={ ( e ) => { set( { phone: e.target.value } ); setSugField( 'phone' ); setSugOpen( true ); } }
 						fullWidth
@@ -1238,7 +1238,7 @@ export function NewBooking( { initialDate, initialTime, initialTable, onCreated,
 				</Box>
 				<Box sx={ { position: 'relative', width: 220 } }>
 					<TextField
-						label="Email"
+						label={ __( 'Email' ) }
 						type="email"
 						value={ form.email }
 						onChange={ ( e ) => { set( { email: e.target.value } ); setSugField( 'email' ); setSugOpen( true ); } }
@@ -1248,7 +1248,7 @@ export function NewBooking( { initialDate, initialTime, initialTable, onCreated,
 					{ sugList( 'email' ) }
 				</Box>
 				<TextField
-					label="Notes (allergies, occasion…)"
+					label={ __( 'Notes (allergies, occasion…)' ) }
 					value={ form.notes }
 					onChange={ ( e ) => set( { notes: e.target.value } ) }
 					sx={ { flex: 1, minWidth: 200 } }
@@ -1260,7 +1260,7 @@ export function NewBooking( { initialDate, initialTime, initialTable, onCreated,
 				{ checking && (
 					<Stack direction="row" spacing={ 1 } alignItems="center" sx={ { color: tokens.muted } }>
 						<CircularProgress size={ 16 } />
-						<Typography sx={ { fontSize: 13 } }>Checking availability…</Typography>
+						<Typography sx={ { fontSize: 13 } }>{ __( 'Checking availability…' ) }</Typography>
 					</Stack>
 				) }
 
@@ -1268,10 +1268,10 @@ export function NewBooking( { initialDate, initialTime, initialTable, onCreated,
 					<Stack direction="row" spacing={ 1 } alignItems="center" flexWrap="wrap" useFlexGap>
 						<CheckCircleIcon sx={ { color: tokens.green, fontSize: 18 } } />
 						<Typography sx={ { fontSize: 13, color: tokens.ink2, fontWeight: 600, mr: 0.5 } }>
-							{ avail.tables.length === 0 && ( avail.combos || [] ).length > 0 ? 'Join available:' : 'Free to book:' }
+							{ avail.tables.length === 0 && ( avail.combos || [] ).length > 0 ? __( 'Join available:' ) : __( 'Free to book:' ) }
 						</Typography>
 						<Chip
-							label="Auto-assign"
+							label={ __( 'Auto-assign' ) }
 							onClick={ () => { walkPick.current = 0; setTableId( 0 ); setComboId( 0 ); } }
 							variant={ tableId === 0 && comboId === 0 ? 'filled' : 'outlined' }
 							size="small"
@@ -1318,8 +1318,7 @@ export function NewBooking( { initialDate, initialTime, initialTable, onCreated,
 						severity="warning"
 						sx={ { py: 0, '& .MuiAlert-message': { fontSize: 13 } } }
 					>
-						No tables free at { form.time } for { form.party }. You can still pencil it in — the
-						guest confirms later, or you shuffle tables.
+						{ sprintf( __( 'No tables free at %1$s for %2$s. You can still pencil it in — the guest confirms later, or you shuffle tables.' ), form.time, form.party ) }
 					</Alert>
 				) }
 
@@ -1328,14 +1327,13 @@ export function NewBooking( { initialDate, initialTime, initialTable, onCreated,
 						severity="info"
 						sx={ { mt: noTables ? 1 : 0, py: 0, '& .MuiAlert-message': { fontSize: 13 } } }
 					>
-						Over your covers limit for this time — the online widget would offer the
-						waitlist here. You can still book it in.
+						{ __( 'Over your covers limit for this time — the online widget would offer the waitlist here. You can still book it in.' ) }
 					</Alert>
 				) }
 
 				{ ! checking && avail && ! avail.available && ( avail.suggestions || [] ).length > 0 && (
 					<Stack direction="row" spacing={ 1 } alignItems="center" flexWrap="wrap" useFlexGap sx={ { mt: 1 } }>
-						<Typography sx={ { fontSize: 13, color: tokens.muted, fontWeight: 600 } }>Next free:</Typography>
+						<Typography sx={ { fontSize: 13, color: tokens.muted, fontWeight: 600 } }>{ __( 'Next free:' ) }</Typography>
 						{ avail.suggestions.map( ( s ) => (
 							<Chip
 								key={ s }
@@ -1358,7 +1356,7 @@ export function NewBooking( { initialDate, initialTime, initialTable, onCreated,
 			<Divider sx={ { my: 2 } } />
 			<Stack direction="row" spacing={ 1 } justifyContent="flex-end">
 				<Button onClick={ onCancel } sx={ { color: tokens.muted } }>
-					Cancel
+					{ __( 'Cancel' ) }
 				</Button>
 				{ editing ? (
 					<Button
@@ -1366,7 +1364,7 @@ export function NewBooking( { initialDate, initialTime, initialTable, onCreated,
 						disabled={ saving || checking }
 						onClick={ () => save( editing.status ) }
 					>
-						{ saving ? 'Saving…' : 'Save changes' }
+						{ saving ? __( 'Saving…' ) : __( 'Save changes' ) }
 					</Button>
 				) : walkIn ? (
 					<Button
@@ -1375,7 +1373,7 @@ export function NewBooking( { initialDate, initialTime, initialTable, onCreated,
 						onClick={ () => save( 'seated' ) }
 						sx={ { bgcolor: tokens.green, '&:hover': { bgcolor: tokens.green } } }
 					>
-						{ saving ? 'Seating…' : ( noTables ? 'Seat anyway (no table)' : 'Seat now' ) }
+						{ saving ? __( 'Seating…' ) : ( noTables ? __( 'Seat anyway (no table)' ) : __( 'Seat now' ) ) }
 					</Button>
 				) : noTables ? (
 					<Button
@@ -1384,7 +1382,7 @@ export function NewBooking( { initialDate, initialTime, initialTable, onCreated,
 						disabled={ saving }
 						onClick={ () => save( 'provisional' ) }
 					>
-						Pencil in
+						{ __( 'Pencil in' ) }
 					</Button>
 				) : (
 					<Button
@@ -1392,7 +1390,7 @@ export function NewBooking( { initialDate, initialTime, initialTable, onCreated,
 						disabled={ saving || checking }
 						onClick={ () => save( 'confirmed' ) }
 					>
-						{ saving ? 'Saving…' : 'Confirm booking' }
+						{ saving ? __( 'Saving…' ) : __( 'Confirm booking' ) }
 					</Button>
 				) }
 			</Stack>
@@ -1400,9 +1398,9 @@ export function NewBooking( { initialDate, initialTime, initialTable, onCreated,
 		{ editing && onStatus && (
 			<ConfirmDialog
 				open={ confirmCancel }
-				title="Cancel this booking?"
-				message={ editing.depositPaid ? 'The booking is cancelled and the deposit is refunded.' : 'This booking will be cancelled.' }
-				confirmLabel="Cancel booking"
+				title={ __( 'Cancel this booking?' ) }
+				message={ editing.depositPaid ? __( 'The booking is cancelled and the deposit is refunded.' ) : __( 'This booking will be cancelled.' ) }
+				confirmLabel={ __( 'Cancel booking' ) }
 				onConfirm={ () => { setConfirmCancel( false ); onStatus( 'cancelled' ); if ( onCancel ) { onCancel(); } } }
 				onCancel={ () => setConfirmCancel( false ) }
 			/>
@@ -1423,19 +1421,19 @@ function BookingDetail( { booking, onClose, onCancel, onEdit } ) {
 		<>
 		<Box sx={ { p: 3 } }>
 			<Stack direction="row" alignItems="center" justifyContent="space-between" sx={ { mb: 2 } }>
-				<Typography variant="h6" sx={ { fontSize: 18 } }>{ booking.name || 'Guest' }</Typography>
+				<Typography variant="h6" sx={ { fontSize: 18 } }>{ booking.name || __( 'Guest' ) }</Typography>
 				<IconButton size="small" onClick={ onClose }><CloseIcon fontSize="small" /></IconButton>
 			</Stack>
 			<Stack direction="row" spacing={ 1 } sx={ { mb: 2 } } flexWrap="wrap" useFlexGap>
 				<Chip label={ m.label } size="small" sx={ { fontWeight: 600, color: m.fg, bgcolor: m.bg } } />
-				{ booking.depositPaid && <Chip label={ booking.depositAmount ? `Deposit ${ money( booking.depositAmount / 100 ) } paid` : 'Deposit paid' } size="small" sx={ { fontWeight: 600, color: tokens.green, bgcolor: tokens.greenSoft } } /> }
+				{ booking.depositPaid && <Chip label={ booking.depositAmount ? sprintf( __( 'Deposit %s paid' ), money( booking.depositAmount / 100 ) ) : __( 'Deposit paid' ) } size="small" sx={ { fontWeight: 600, color: tokens.green, bgcolor: tokens.greenSoft } } /> }
 			</Stack>
 
 			{ booking.refundDue && (
 				<Box sx={ { mb: 2, p: 1.5, borderRadius: 2, bgcolor: tokens.redSoft } }>
 					<Stack direction="row" spacing={ 1 } alignItems="center">
 						<ErrorOutlineIcon sx={ { fontSize: 16, color: tokens.red } } />
-						<Typography sx={ { fontSize: 13, color: tokens.red, fontWeight: 600 } }>A deposit refund is owed — refund the guest in Stripe.</Typography>
+						<Typography sx={ { fontSize: 13, color: tokens.red, fontWeight: 600 } }>{ __( 'A deposit refund is owed — refund the guest in Stripe.' ) }</Typography>
 					</Stack>
 				</Box>
 			) }
@@ -1443,43 +1441,43 @@ function BookingDetail( { booking, onClose, onCancel, onEdit } ) {
 			<Stack direction="row" spacing={ 1 } sx={ { mb: 2 } } flexWrap="wrap" useFlexGap>
 				{ onEdit && (
 					<Button size="small" variant="contained" onClick={ onEdit }>
-						Edit booking
+						{ __( 'Edit booking' ) }
 					</Button>
 				) }
 				{ canCancel && (
 					<Button size="small" variant="outlined" color="error"
 						onClick={ () => setConfirmCancel( true ) }>
-						{ booking.depositPaid ? 'Cancel & refund' : 'Cancel booking' }
+						{ booking.depositPaid ? __( 'Cancel & refund' ) : __( 'Cancel booking' ) }
 					</Button>
 				) }
 			</Stack>
 
-			<DetailSection title="Reservation">
-				<DetailRow label="Date" value={ booking.date } />
-				<DetailRow label="Time" value={ booking.time } />
-				<DetailRow label="Party" value={ `${ booking.party } ${ booking.party === 1 ? 'guest' : 'guests' }` } />
-				<DetailRow label="Table" value={ booking.table || 'Unassigned' } />
-				{ booking.source && <DetailRow label="Source" value={ booking.source } /> }
+			<DetailSection title={ __( 'Reservation' ) }>
+				<DetailRow label={ __( 'Date' ) } value={ booking.date } />
+				<DetailRow label={ __( 'Time' ) } value={ booking.time } />
+				<DetailRow label={ __( 'Party' ) } value={ sprintf( _n( '%d guest', '%d guests', booking.party ), booking.party ) } />
+				<DetailRow label={ __( 'Table' ) } value={ booking.table || __( 'Unassigned' ) } />
+				{ booking.source && <DetailRow label={ __( 'Source' ) } value={ booking.source } /> }
 			</DetailSection>
 
-			<DetailSection title="Guest">
-				<DetailRow label="Name" value={ booking.name || '—' } />
-				{ booking.email && <DetailRow label="Email" value={ booking.email } /> }
-				{ booking.phone && <DetailRow label="Phone" value={ booking.phone } /> }
+			<DetailSection title={ __( 'Guest' ) }>
+				<DetailRow label={ __( 'Name' ) } value={ booking.name || '—' } />
+				{ booking.email && <DetailRow label={ __( 'Email' ) } value={ booking.email } /> }
+				{ booking.phone && <DetailRow label={ __( 'Phone' ) } value={ booking.phone } /> }
 			</DetailSection>
 
 			{ booking.notes && (
-				<DetailSection title="Notes">
+				<DetailSection title={ __( 'Notes' ) }>
 					<Typography sx={ { fontSize: 13, fontStyle: 'italic', color: tokens.ink2 } }>“{ booking.notes }”</Typography>
 				</DetailSection>
 			) }
 
 			{ ( booking.depositRequired || booking.depositPaid || booking.depositPi ) && (
-				<DetailSection title="Deposit">
-					<DetailRow label="Status" value={ booking.depositPaid ? 'Paid' : ( booking.depositRequired ? 'Due' : '—' ) } />
-					{ booking.depositAmount > 0 && <DetailRow label="Amount" value={ money( booking.depositAmount / 100 ) } /> }
+				<DetailSection title={ __( 'Deposit' ) }>
+					<DetailRow label={ __( 'Status' ) } value={ booking.depositPaid ? __( 'Paid' ) : ( booking.depositRequired ? __( 'Due' ) : '—' ) } />
+					{ booking.depositAmount > 0 && <DetailRow label={ __( 'Amount' ) } value={ money( booking.depositAmount / 100 ) } /> }
 					{ booking.depositPi && (
-						<DetailRow label="Stripe" mono value={
+						<DetailRow label="Stripe" mono value={ // wording-ignore
 							<Box component="a" href={ stripeUrl } target="_blank" rel="noopener" sx={ { color: tokens.accent, textDecoration: 'none', '&:hover': { textDecoration: 'underline' } } }>{ booking.depositPi } ↗</Box>
 						} />
 					) }
@@ -1487,7 +1485,7 @@ function BookingDetail( { booking, onClose, onCancel, onEdit } ) {
 			) }
 
 			{ ( booking.history || [] ).length > 0 && (
-				<DetailSection title="History">
+				<DetailSection title={ __( 'History' ) }>
 					<Stack spacing={ 0.5 }>
 						{ booking.history.map( ( h, i ) => (
 							<Stack key={ i } direction="row" spacing={ 1 }>
@@ -1501,9 +1499,9 @@ function BookingDetail( { booking, onClose, onCancel, onEdit } ) {
 		</Box>
 		<ConfirmDialog
 			open={ confirmCancel }
-			title={ booking.depositPaid ? 'Cancel booking & refund deposit?' : 'Cancel this booking?' }
-			message={ booking.depositPaid ? 'The booking is cancelled and the deposit is refunded.' : 'This booking will be cancelled.' }
-			confirmLabel={ booking.depositPaid ? 'Cancel & refund' : 'Cancel booking' }
+			title={ booking.depositPaid ? __( 'Cancel booking & refund deposit?' ) : __( 'Cancel this booking?' ) }
+			message={ booking.depositPaid ? __( 'The booking is cancelled and the deposit is refunded.' ) : __( 'This booking will be cancelled.' ) }
+			confirmLabel={ booking.depositPaid ? __( 'Cancel & refund' ) : __( 'Cancel booking' ) }
 			onConfirm={ () => { setConfirmCancel( false ); onCancel(); } }
 			onCancel={ () => setConfirmCancel( false ) }
 		/>

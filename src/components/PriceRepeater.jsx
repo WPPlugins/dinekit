@@ -4,6 +4,7 @@ import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import AddIcon from '@mui/icons-material/Add';
 import { tokens } from '../theme';
 import { isMoneyish } from '../lib/numbers';
+import { __ } from '../lib/i18n';
 
 // Controlled price rows. One row = simple price; multiple = options (Half/Pint).
 export default function PriceRepeater( { prices, onChange, symbol = '£', position = 'before' } ) {
@@ -22,7 +23,7 @@ export default function PriceRepeater( { prices, onChange, symbol = '£', positi
 
 	return (
 		<Box>
-			<Typography sx={ labelSx }>Prices</Typography>
+			<Typography sx={ labelSx }>{ __( 'Prices' ) }</Typography>
 			<Stack spacing={ 1 }>
 				{ rows.map( ( row, index ) => {
 					// A price that isn't a number would be silently zeroed on
@@ -42,14 +43,14 @@ export default function PriceRepeater( { prices, onChange, symbol = '£', positi
 								} }
 							>
 								<InputBase
-									placeholder="Size (e.g. Large) — optional"
+									placeholder={ __( 'Size (e.g. Large) — optional' ) }
 									value={ row.label }
 									onChange={ ( e ) => update( index, { label: e.target.value } ) }
 									sx={ { flex: 1, fontSize: 14 } }
 								/>
 								{ 'after' !== position && symEl }
 								<InputBase
-									placeholder="e.g. 8.50"
+									placeholder={ __( 'e.g. 8.50' ) }
 									inputMode="decimal"
 									value={ row.amount }
 									onChange={ ( e ) => update( index, { amount: e.target.value } ) }
@@ -62,7 +63,7 @@ export default function PriceRepeater( { prices, onChange, symbol = '£', positi
 							</Stack>
 							{ bad && (
 								<Typography sx={ { fontSize: 11.5, color: tokens.red, mt: 0.25, ml: 0.5 } }>
-									Numbers only — like 8.50. Anything else won&rsquo;t be kept.
+									{ __( 'Numbers only — like 8.50. Anything else won’t be kept.' ) }
 								</Typography>
 							) }
 						</Box>
@@ -70,7 +71,7 @@ export default function PriceRepeater( { prices, onChange, symbol = '£', positi
 				} ) }
 			</Stack>
 			<Button size="small" startIcon={ <AddIcon /> } onClick={ add } sx={ { mt: 1, color: tokens.accent } }>
-				Add price
+				{ __( 'Add price' ) }
 			</Button>
 		</Box>
 	);

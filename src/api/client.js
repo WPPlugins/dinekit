@@ -2,6 +2,7 @@
 // (window.DINEKIT) — restUrl + nonce.
 import { saveBus } from '../lib/saveBus';
 import { offlineQueue } from '../lib/offlineQueue';
+import { __, sprintf } from '../lib/i18n';
 
 const cfg = window.DINEKIT || {};
 
@@ -85,14 +86,14 @@ async function request( method, path, body ) {
 			// It IS saved — on this device — so the save pill stays green and the
 			// offline banner + unsynced marks carry the real state.
 			ok = true;
-			const queued = new Error( 'Saved on this device — waiting to sync.' );
+			const queued = new Error( __( 'Saved on this device — waiting to sync.' ) );
 			queued.queued = true;
 			queued.entry = entry;
 			throw queued;
 		}
 
 		if ( ! res.ok ) {
-			let message = `Request failed (${ res.status })`;
+			let message = sprintf( __( 'Request failed (%d)' ), res.status );
 			try {
 				const data = await res.json();
 				if ( data && data.message ) {
@@ -190,6 +191,10 @@ export const api = {
 	getEmails: () => request( 'GET', 'emails' ),
 	saveEmails: ( data ) => request( 'POST', 'emails', data ),
 	previewEmail: ( key ) => request( 'POST', 'emails/preview', { key } ),
+	getWording: () => request( 'GET', 'wording' ),
+	saveWording: ( overrides ) => request( 'POST', 'wording', { overrides } ),
+	saveWordingAi: ( data ) => request( 'POST', 'wording/ai', data ),
+	translateWording: ( texts, mode ) => request( 'POST', 'wording/translate', { texts, mode } ),
 	saveMenuSchedule: ( id, schedule ) => request( 'POST', `menus/${ id }/schedule`, schedule ),
 	duplicateMenu: ( id ) => request( 'POST', `menus/${ id }/duplicate` ),
 	getMenuUsed: ( id ) => request( 'GET', `menus/${ id }/used` ),
@@ -344,7 +349,7 @@ export const api = {
 			body: fd,
 		} );
 		if ( ! res.ok ) {
-			throw new Error( 'Upload failed' );
+			throw new Error( __( 'Upload failed' ) );
 		}
 		return res.json();
 	},

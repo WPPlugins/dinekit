@@ -398,7 +398,7 @@ function render_item( $post, $args, $allergen_map ) {
 					$dietary = get_the_terms( $post, 'dinekit_dietary' );
 					if ( is_array( $dietary ) ) {
 						foreach ( $dietary as $d ) {
-							printf( '<span class="dinekit-diet">%s</span>', esc_html( $d->name ) );
+							printf( '<span class="dinekit-diet">%s</span>', esc_html( \DineKit\PostTypes\term_label( $d ) ) );
 						}
 					}
 				}
@@ -483,7 +483,7 @@ function render_filter_bar( $groups, $allergen_map, $style = 'chips' ) {
 			$diet_terms = get_the_terms( $post, 'dinekit_dietary' );
 			if ( is_array( $diet_terms ) ) {
 				foreach ( $diet_terms as $term ) {
-					$diet_used[ $term->slug ] = $term->name;
+					$diet_used[ $term->slug ] = \DineKit\PostTypes\term_label( $term );
 				}
 			}
 			$allergen_terms = get_the_terms( $post, 'dinekit_allergen' );
@@ -636,7 +636,7 @@ function allergen_map() {
 		foreach ( $terms as $term ) {
 			$icon                  = DINEKIT_DIR . 'assets/icons/' . $term->slug . '.svg';
 			$map[ $term->term_id ] = array(
-				'name' => $term->name,
+				'name' => \DineKit\PostTypes\term_label( $term ),
 				'slug' => $term->slug,
 				'icon' => is_readable( $icon ) ? DINEKIT_URL . 'assets/icons/' . $term->slug . '.svg' : '',
 			);

@@ -259,6 +259,76 @@ function default_dietary() {
 }
 
 /**
+ * The English names the seeded allergen/dietary terms were stored with, keyed
+ * by taxonomy → slug. Raw on purpose (no __()): used only to tell "still the
+ * seeded name" apart from a name the restaurant typed itself. The translatable
+ * literals live in uk_allergens() and default_dietary().
+ *
+ * @param string $taxonomy Taxonomy name.
+ * @return array<string,string>
+ */
+function seeded_term_names( $taxonomy ) {
+	if ( 'dinekit_allergen' === $taxonomy ) {
+		return array(
+			'celery'      => 'Celery',
+			'gluten'      => 'Cereals containing gluten',
+			'crustaceans' => 'Crustaceans',
+			'eggs'        => 'Eggs',
+			'fish'        => 'Fish',
+			'lupin'       => 'Lupin',
+			'milk'        => 'Milk',
+			'molluscs'    => 'Molluscs',
+			'mustard'     => 'Mustard',
+			'nuts'        => 'Tree nuts',
+			'peanuts'     => 'Peanuts',
+			'sesame'      => 'Sesame',
+			'soya'        => 'Soya',
+			'sulphites'   => 'Sulphur dioxide / sulphites',
+		);
+	}
+	if ( 'dinekit_dietary' === $taxonomy ) {
+		return array(
+			'vegan'       => 'Vegan',
+			'vegetarian'  => 'Vegetarian',
+			'gluten-free' => 'Gluten Free',
+			'halal'       => 'Halal',
+			'spicy'       => 'Spicy',
+		);
+	}
+	return array();
+}
+
+/**
+ * Display name for an allergen/dietary term.
+ *
+ * Seeded terms whose stored name is still the seeded one are shown through
+ * gettext, so the Wording screen (or a translation) can change them without
+ * touching stored data. Terms the restaurant created or renamed keep exactly
+ * the name it typed. Never use the result for matching or saving.
+ *
+ * @param \WP_Term|mixed $term Term object.
+ * @return string
+ */
+function term_label( $term ) {
+	if ( ! $term instanceof \WP_Term ) {
+		return '';
+	}
+	$seeded = seeded_term_names( $term->taxonomy );
+	if ( ! isset( $seeded[ $term->slug ] ) ) {
+		return $term->name;
+	}
+	$labels = 'dinekit_allergen' === $term->taxonomy ? uk_allergens() : default_dietary();
+	if ( ! isset( $labels[ $term->slug ] ) ) {
+		return $term->name;
+	}
+	// Still the seeded name (in English, or as translated when it was seeded)?
+	if ( $term->name === $seeded[ $term->slug ] || $term->name === $labels[ $term->slug ] ) {
+		return $labels[ $term->slug ];
+	}
+	return $term->name;
+}
+
+/**
  * Seed the 14 UK allergen terms. Idempotent — safe to run on every upgrade.
  *
  * Registers taxonomies first if called outside init (e.g. activation hook).

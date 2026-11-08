@@ -1044,7 +1044,8 @@ function term_response( $term ) {
 	}
 	return array(
 		'id'    => (int) $term->term_id,
-		'name'  => $term->name,
+		// Seeded allergen/dietary terms go through gettext (Wording screen).
+		'name'  => PostTypes\term_label( $term ),
 		'slug'  => $term->slug,
 		'count' => (int) $term->count,
 		// A legally-required core allergen (seeded) — can't be renamed/deleted.

@@ -224,6 +224,12 @@ function screens() {
 			'can'   => \DineKit\Access\can( 'settings' ),
 		),
 		array(
+			'route' => 'wording',
+			'label' => __( 'Wording', 'dinekit' ),
+			'icon'  => 'dashicons-translation',
+			'can'   => \DineKit\Access\can( 'settings' ),
+		),
+		array(
 			'route' => 'access',
 			'label' => __( 'Access Control', 'dinekit' ),
 			'icon'  => 'dashicons-lock',

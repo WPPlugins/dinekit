@@ -194,7 +194,12 @@ function checkout_slots( $request ) {
 	} else {
 		// Today: the exact times the server will accept (now + prep, inside
 		// today's opening hours), so the picker never offers one it would refuse.
-		$out['slots'] = Ordering\today_slots();
+		// While closed, only when the restaurant takes orders for later today.
+		$state             = Ordering\today_checkout_state();
+		$out['accepting']  = $state['accepting'];
+		$out['laterToday'] = $state['later'];
+		$out['message']    = $state['message'];
+		$out['slots']      = ( $state['accepting'] || $state['later'] ) ? Ordering\today_slots() : array();
 	}
 	return rest_ensure_response( $out );
 }
@@ -617,7 +622,7 @@ function update_order( $request ) {
 		update_post_meta( $id, 'dinekit_order_printed', current_time( 'c' ) );
 		$station = sanitize_key( (string) $request->get_param( 'station' ) );
 		/* translators: %s: station name (kitchen/bar/all). */
-		Ordering\log_event( $id, sprintf( __( 'Ticket printed (%s)', 'dinekit' ), '' !== $station ? $station : 'all' ) );
+		Ordering\log_event( $id, sprintf( __( 'Ticket printed (%s)', 'dinekit' ), Ordering\station_word( $station ) ) );
 	} elseif ( 'fire' === $action ) {
 		// Dine-in: commit the not-yet-fired lines as a round to the kitchen.
 		// Optional ticket note for THIS round ("no rush", "allergy at seat 2")
@@ -746,7 +751,7 @@ function update_order( $request ) {
 		require_once DINEKIT_DIR . 'includes/settings.php';
 		$sym = isset( \DineKit\Settings\get()['currency'] ) ? \DineKit\Settings\get()['currency'] : '£';
 		/* translators: 1: order number, 2: currency symbol, 3: amount, 4: tender type. */
-		\DineKit\Activity\log( 'order', sprintf( __( 'Order #%1$d — %2$s%3$s taken (%4$s)', 'dinekit' ), $num, $sym, number_format_i18n( $amt, 2 ), $ttype ) );
+		\DineKit\Activity\log( 'order', sprintf( __( 'Order #%1$d — %2$s%3$s taken (%4$s)', 'dinekit' ), $num, $sym, number_format_i18n( $amt, 2 ), Ordering\tender_word( $ttype ) ) );
 	} elseif ( 'remove_tender' === $action ) {
 		// Manager fix-up: a mis-keyed payment (wrong cash amount, wrong button)
 		// comes OFF the order so it can be settled again correctly. Same gate
@@ -768,7 +773,7 @@ function update_order( $request ) {
 			array_splice( $tenders, $tidx, 1 );
 			update_post_meta( $id, 'dinekit_order_tenders', wp_slash( wp_json_encode( $tenders ) ) );
 			/* translators: 1: tender type, 2: amount. */
-			Ordering\log_event( $id, sprintf( __( 'Payment removed by manager: %1$s %2$s', 'dinekit' ), $t['type'], number_format( (float) $t['amount'], 2 ) ) );
+			Ordering\log_event( $id, sprintf( __( 'Payment removed by manager: %1$s %2$s', 'dinekit' ), Ordering\tender_word( $t['type'] ), number_format( (float) $t['amount'], 2 ) ) );
 			$paid = 0.0;
 			foreach ( $tenders as $x ) {
 				$paid += (float) $x['amount'];
@@ -836,7 +841,7 @@ function update_order( $request ) {
 				$tenders[ $tidx ]['type'] = $new;
 				update_post_meta( $id, 'dinekit_order_tenders', wp_slash( wp_json_encode( $tenders ) ) );
 				/* translators: 1: old tender type, 2: new tender type, 3: amount. */
-				Ordering\log_event( $id, sprintf( __( 'Payment method changed by manager: %1$s → %2$s (%3$s)', 'dinekit' ), $t['type'], $new, number_format( (float) $t['amount'], 2 ) ) );
+				Ordering\log_event( $id, sprintf( __( 'Payment method changed by manager: %1$s → %2$s (%3$s)', 'dinekit' ), Ordering\tender_word( $t['type'] ), Ordering\tender_word( $new ), number_format( (float) $t['amount'], 2 ) ) );
 			}
 		}
 	} elseif ( 'reopen' === $action ) {
@@ -967,7 +972,7 @@ function update_order( $request ) {
 		$pay = sanitize_text_field( (string) $request->get_param( 'payment' ) );
 		update_post_meta( $id, 'dinekit_order_payment', $pay );
 		/* translators: %s: payment status. */
-		Ordering\log_event( $id, sprintf( __( 'Payment marked %s', 'dinekit' ), $pay ) );
+		Ordering\log_event( $id, sprintf( __( 'Payment marked %s', 'dinekit' ), Ordering\payment_word( $pay ) ) );
 	}
 
 	if ( null !== $request->get_param( 'archived' ) ) {
@@ -1137,10 +1142,20 @@ function place_order( $request ) {
 	// A valid FUTURE-day pre-order skips the "are we open right now" gate — that's
 	// the whole point of scheduling — but still requires ordering to be enabled
 	// and the venue to be open at the scheduled time (checked below).
+	// While closed, a restaurant may take orders for later today: a concrete
+	// time inside today's opening hours, held for staff to accept.
+	$closed_later = false;
 	if ( '' === $when_date ) {
-		$gate = Ordering\accepting_orders();
-		if ( empty( $gate['accepting'] ) ) {
-			return new \WP_Error( 'dinekit_order_off', $gate['message'], array( 'status' => 403 ) );
+		$state = Ordering\today_checkout_state();
+		if ( ! $state['accepting'] ) {
+			$asked = (string) $request->get_param( 'when' );
+			if ( ! $state['later'] ) {
+				return new \WP_Error( 'dinekit_order_off', $state['message'], array( 'status' => 403 ) );
+			}
+			if ( ! preg_match( '/^\d{1,2}:\d{2}$/', $asked ) || ! Ordering\valid_today_time( $asked ) ) {
+				return new \WP_Error( 'dinekit_order_when', __( 'We’re closed right now. Please choose a time later today.', 'dinekit' ), array( 'status' => 400 ) );
+			}
+			$closed_later = true;
 		}
 	} elseif ( empty( $settings['enabled'] ) ) {
 		return new \WP_Error( 'dinekit_order_off', __( 'Online ordering is currently unavailable.', 'dinekit' ), array( 'status' => 403 ) );
@@ -1238,8 +1253,9 @@ function place_order( $request ) {
 	// Auto-accept sends it straight to the kitchen; otherwise it's held as "new"
 	// for the restaurant to accept or reject first. A future-day pre-order is
 	// ALWAYS held — auto-accept would put tomorrow's food on today's kitchen
-	// screen; the KDS also hides it until its day.
-	$auto = ! empty( $settings['auto_accept'] ) && '' === $when_date;
+	// screen; the KDS also hides it until its day. An order taken while closed
+	// is held too, so nobody's kitchen screen fills up overnight.
+	$auto = ! empty( $settings['auto_accept'] ) && '' === $when_date && ! $closed_later;
 	update_post_meta( $post_id, 'dinekit_order_number', $number );
 	update_post_meta( $post_id, 'dinekit_order_items', wp_slash( wp_json_encode( $computed['items'] ) ) );
 	update_post_meta( $post_id, 'dinekit_order_total', number_format( $grand, 2, '.', '' ) );

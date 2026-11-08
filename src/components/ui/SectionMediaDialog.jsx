@@ -5,6 +5,7 @@ import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import { openMediaPicker } from '../../lib/media';
 import { useToast } from '../Toast';
 import { tokens } from '../../theme';
+import { __, sprintf } from '../../lib/i18n';
 
 /**
  * Photo & video for one menu section — both show under the section's heading
@@ -23,7 +24,7 @@ export default function SectionMediaDialog( { section, busy, onSave, onClose } )
 				thumb: att.sizes?.thumbnail?.url || att.url,
 				url: att.url,
 			} ),
-			( message ) => toast.error( 'Media library unavailable', message )
+			( message ) => toast.error( __( 'Media library unavailable' ), message )
 		);
 	};
 
@@ -31,15 +32,14 @@ export default function SectionMediaDialog( { section, busy, onSave, onClose } )
 		<Modal open onClose={ busy ? undefined : onClose } sx={ { maxWidth: 480 } }>
 			<Box sx={ { p: 3 } }>
 				<Typography sx={ { fontSize: 16, fontWeight: 650, color: tokens.ink, mb: 0.5 } }>
-					Photo &amp; video — { section.name }
+					{ sprintf( __( 'Photo & video — %s' ), section.name ) }
 				</Typography>
 				<Typography sx={ { fontSize: 13.5, color: tokens.muted, lineHeight: 1.5, mb: 2 } }>
-					These appear under the “{ section.name }” heading on your public menu — a banner
-					photo, a short video, or both.
+					{ sprintf( __( 'These appear under the “%s” heading on your public menu — a banner photo, a short video, or both.' ), section.name ) }
 				</Typography>
 
 				<Typography className="dinekit-microlabel" sx={ { fontSize: 12, fontWeight: 700, color: tokens.muted2, mb: 0.75 } }>
-					Section photo
+					{ __( 'Section photo' ) }
 				</Typography>
 				<Stack direction="row" spacing={ 1.5 } alignItems="center" sx={ { mb: 2.25 } }>
 					{ image ? (
@@ -50,8 +50,8 @@ export default function SectionMediaDialog( { section, busy, onSave, onClose } )
 								alt=""
 								sx={ { width: 72, height: 54, objectFit: 'cover', borderRadius: '8px', border: `1px solid ${ tokens.border }` } }
 							/>
-							<Button size="small" variant="outlined" onClick={ pickImage }>Change photo</Button>
-							<Tooltip title="Remove photo">
+							<Button size="small" variant="outlined" onClick={ pickImage }>{ __( 'Change photo' ) }</Button>
+							<Tooltip title={ __( 'Remove photo' ) }>
 								<IconButton size="small" onClick={ () => setImage( null ) } sx={ { color: tokens.muted } }>
 									<DeleteOutlineIcon fontSize="small" />
 								</IconButton>
@@ -59,29 +59,28 @@ export default function SectionMediaDialog( { section, busy, onSave, onClose } )
 						</>
 					) : (
 						<Button size="small" variant="outlined" startIcon={ <AddPhotoAlternateOutlinedIcon /> } onClick={ pickImage }>
-							Add photo
+							{ __( 'Add photo' ) }
 						</Button>
 					) }
 				</Stack>
 
 				<Typography className="dinekit-microlabel" sx={ { fontSize: 12, fontWeight: 700, color: tokens.muted2, mb: 0.75 } }>
-					Section video
+					{ __( 'Section video' ) }
 				</Typography>
 				<TextField
 					value={ video }
 					onChange={ ( e ) => setVideo( e.target.value ) }
-					placeholder="Paste a YouTube or Vimeo link…"
+					placeholder={ __( 'Paste a YouTube or Vimeo link…' ) }
 					size="small"
 					fullWidth
 				/>
 				<Typography sx={ { fontSize: 12, color: tokens.muted2, mt: 0.75 } }>
-					YouTube and Vimeo links work, or upload a video to your media library and paste
-					its file link. Leave blank for no video.
+					{ __( 'YouTube and Vimeo links work, or upload a video to your media library and paste its file link. Leave blank for no video.' ) }
 				</Typography>
 
 				<Stack direction="row" spacing={ 1 } justifyContent="flex-end" sx={ { mt: 2.5 } }>
 					<Button variant="text" onClick={ onClose } disabled={ busy } sx={ { color: tokens.muted } }>
-						Cancel
+						{ __( 'Cancel' ) }
 					</Button>
 					<Button
 						variant="contained"
@@ -89,7 +88,7 @@ export default function SectionMediaDialog( { section, busy, onSave, onClose } )
 						disabled={ busy }
 						startIcon={ busy ? <CircularProgress size={ 15 } color="inherit" /> : null }
 					>
-						Save
+						{ __( 'Save' ) }
 					</Button>
 				</Stack>
 			</Box>
