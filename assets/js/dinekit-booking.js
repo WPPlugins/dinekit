@@ -337,11 +337,16 @@
 	function init() {
 		var nodes = document.querySelectorAll( '.dinekit-booking' );
 		Array.prototype.forEach.call( nodes, function ( n ) {
-			if ( n.querySelector( '.dinekit-booking__form' ) ) {
+			// Page builders insert the form after load and call init again.
+			if ( n.querySelector( '.dinekit-booking__form' ) && ! n.hasAttribute( 'data-dk-ready' ) ) {
+				n.setAttribute( 'data-dk-ready', '1' );
 				setup( n );
 			}
 		} );
 	}
+
+	window.DineKit = window.DineKit || {};
+	window.DineKit.booking = init;
 
 	if ( document.readyState === 'loading' ) {
 		document.addEventListener( 'DOMContentLoaded', init );

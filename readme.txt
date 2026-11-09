@@ -4,7 +4,7 @@ Tags: restaurant menu, online ordering, restaurant reservations, qr menu, allerg
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.2.26
+Stable tag: 1.2.27
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -162,6 +162,9 @@ To build the admin app from source: `npm install` then `npm run build` (Vite).
 14. The till knows the guest — open a table and see who's sitting there: VIP flag, allergies, the booking's note and their standing service note, right above the order pad.
 
 == Changelog ==
+
+= 1.2.27 =
+* New: page builder improvements.
 
 = 1.2.26 =
 * New: addressed customer requests.

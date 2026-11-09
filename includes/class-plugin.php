@@ -151,6 +151,10 @@ final class Plugin {
 		if ( $this->load( 'sms.php' ) ) {
 			SMS\init();
 		}
+		// Native Elementor / Divi 5 elements. Each hook fires only inside its builder.
+		if ( $this->load( 'builders/builders.php' ) ) {
+			Builders\init();
+		}
 		if ( is_admin() ) {
 			if ( $this->load( 'admin/admin.php' ) ) {
 				Admin\init();

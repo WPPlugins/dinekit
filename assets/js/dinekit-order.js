@@ -1252,11 +1252,17 @@
 
 	function init() {
 		Array.prototype.forEach.call( document.querySelectorAll( '.dinekit-order' ), function ( n ) {
-			if ( n.querySelector( '.dinekit-order__app' ) ) {
+			// Page builders (Elementor, Divi...) insert the form after load and
+			// call init again, so each form is only set up once.
+			if ( n.querySelector( '.dinekit-order__app' ) && ! n.hasAttribute( 'data-dk-ready' ) ) {
+				n.setAttribute( 'data-dk-ready', '1' );
 				setup( n );
 			}
 		} );
 	}
+
+	window.DineKit = window.DineKit || {};
+	window.DineKit.order = init;
 
 	if ( document.readyState === 'loading' ) {
 		document.addEventListener( 'DOMContentLoaded', init );

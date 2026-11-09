@@ -113,8 +113,17 @@
 	}
 
 	function init() {
-		Array.prototype.forEach.call( document.querySelectorAll( '.dinekit-event' ), setup );
+		Array.prototype.forEach.call( document.querySelectorAll( '.dinekit-event' ), function ( n ) {
+			// Page builders insert the page after load and call init again.
+			if ( ! n.hasAttribute( 'data-dk-ready' ) ) {
+				n.setAttribute( 'data-dk-ready', '1' );
+				setup( n );
+			}
+		} );
 	}
+
+	window.DineKit = window.DineKit || {};
+	window.DineKit.event = init;
 
 	if ( document.readyState === 'loading' ) {
 		document.addEventListener( 'DOMContentLoaded', init );

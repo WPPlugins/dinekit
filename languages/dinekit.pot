@@ -2,14 +2,14 @@
 # This file is distributed under the GPLv2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: DineKit 1.2.25\n"
+"Project-Id-Version: DineKit 1.2.26\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/dinekit\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-08T14:36:59+00:00\n"
+"POT-Creation-Date: 2026-11-08T23:52:51+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: dinekit\n"
@@ -716,6 +716,81 @@ msgstr ""
 msgid "Thanks! Your booking request has been sent — we’ll confirm shortly."
 msgstr ""
 
+#: includes/builders/builders.php:50
+#: includes/frontend/render.php:883
+#: includes/post-types.php:58
+#: includes/sample.php:208
+msgid "Menu"
+msgstr ""
+
+#: includes/builders/builders.php:51
+msgid "Order page (takeaway and delivery)"
+msgstr ""
+
+#: includes/builders/builders.php:52
+#: assets/block/booking-editor.js:25
+msgid "Booking form"
+msgstr ""
+
+#: includes/builders/builders.php:53
+#: assets/block/hours-editor.js:25
+msgid "Opening hours"
+msgstr ""
+
+#: includes/builders/builders.php:54
+msgid "Event pre-order page"
+msgstr ""
+
+#: includes/builders/builders.php:55
+msgid "Feedback page"
+msgstr ""
+
+#: includes/builders/builders.php:72
+msgid "All menus"
+msgstr ""
+
+#: includes/builders/builders.php:140
+msgid "Colours, fonts and layout come from DineKit > Design, so the menu looks the same on every page."
+msgstr ""
+
+#: includes/builders/builders.php:240
+#: includes/builders/class-elementor-widget.php:92
+#: assets/block/menu-editor.js:104
+msgid "Show"
+msgstr ""
+
+#: includes/builders/builders.php:241
+#: includes/builders/class-elementor-widget.php:102
+#: assets/block/menu-editor.js:59
+msgid "Which menu"
+msgstr ""
+
+#: includes/builders/builders.php:241
+msgid "Used by Menu and Order page."
+msgstr ""
+
+#: includes/builders/builders.php:242
+#: includes/builders/class-elementor-widget.php:113
+#: assets/block/booking-editor.js:27
+msgid "Heading"
+msgstr ""
+
+#: includes/builders/builders.php:242
+msgid "Used by Order page and Booking form. Leave empty for the default."
+msgstr ""
+
+#: includes/builders/builders.php:284
+msgid "Loading DineKit…"
+msgstr ""
+
+#: includes/builders/class-elementor-widget.php:116
+msgid "Leave empty for the default"
+msgstr ""
+
+#: includes/builders/class-elementor-widget.php:125
+msgid "Open DineKit Design"
+msgstr ""
+
 #: includes/cash.php:201
 msgid "A drawer session is already open."
 msgstr ""
@@ -1065,12 +1140,6 @@ msgstr ""
 
 #: includes/frontend/render.php:833
 msgid "✓ contains · ± may contain (traces)"
-msgstr ""
-
-#: includes/frontend/render.php:883
-#: includes/post-types.php:58
-#: includes/sample.php:208
-msgid "Menu"
 msgstr ""
 
 #: includes/hours.php:25
@@ -3506,20 +3575,8 @@ msgstr ""
 msgid "Claude’s answer couldn’t be read. Nothing was changed — please try again."
 msgstr ""
 
-#: assets/block/booking-editor.js:25
-msgid "Booking form"
-msgstr ""
-
-#: assets/block/booking-editor.js:27
-msgid "Heading"
-msgstr ""
-
 #: assets/block/booking-editor.js:35
 msgid "Intro text (optional)"
-msgstr ""
-
-#: assets/block/hours-editor.js:25
-msgid "Opening hours"
 msgstr ""
 
 #: assets/block/hours-editor.js:27
@@ -3540,10 +3597,6 @@ msgstr ""
 
 #: assets/block/menu-editor.js:57
 msgid "Menu settings"
-msgstr ""
-
-#: assets/block/menu-editor.js:59
-msgid "Which menu"
 msgstr ""
 
 #: assets/block/menu-editor.js:67
@@ -3588,10 +3641,6 @@ msgstr ""
 
 #: assets/block/menu-editor.js:95
 msgid "4 columns"
-msgstr ""
-
-#: assets/block/menu-editor.js:104
-msgid "Show"
 msgstr ""
 
 #: assets/block/menu-editor.js:106
