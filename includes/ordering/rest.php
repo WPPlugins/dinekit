@@ -1009,7 +1009,11 @@ function delete_order( $request ) {
  * @return \WP_REST_Response
  */
 function pos_menu( $request ) {
-	$menu_id = (int) $request->get_param( 'menu' );
+	// No menu asked for = the venue's chosen till menu (Ordering settings), so
+	// Take Order and New Order show the same dishes. 0 = every menu.
+	$menu_id = null === $request->get_param( 'menu' )
+		? Ordering\pos_menu_id()
+		: (int) $request->get_param( 'menu' );
 	return rest_ensure_response(
 		array(
 			'sections' => Ordering\orderable_menu( $menu_id ),
@@ -1091,7 +1095,30 @@ function add_lines( $request ) {
  * @return \WP_REST_Response
  */
 function get_settings() {
-	return rest_ensure_response( Ordering\get_settings() );
+	require_once DINEKIT_DIR . 'includes/sample.php';
+	$settings = Ordering\get_settings();
+	// What the page and till-menu pickers can offer. Read-only: save_settings
+	// only takes known keys, so this never round-trips into the option.
+	$menus = array();
+	$terms = get_terms(
+		array(
+			'taxonomy'   => 'dinekit_menu',
+			'hide_empty' => false,
+		)
+	);
+	if ( ! is_wp_error( $terms ) ) {
+		foreach ( $terms as $term ) {
+			$menus[] = array(
+				'id'   => (int) $term->term_id,
+				'name' => $term->name,
+			);
+		}
+	}
+	$settings['choices'] = array(
+		'pages' => \DineKit\Sample\find_pages( 'order' ),
+		'menus' => $menus,
+	);
+	return rest_ensure_response( $settings );
 }
 
 /**

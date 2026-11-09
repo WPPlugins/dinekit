@@ -660,7 +660,7 @@ function render_order_cta() {
 		return '';
 	}
 	require_once DINEKIT_DIR . 'includes/sample.php';
-	$page = \DineKit\Sample\find_page( 'order' );
+	$page = \DineKit\Sample\order_page( 'online' );
 	if ( ! $page || 'publish' !== $page['status'] || '' === $page['url'] ) {
 		return '';
 	}

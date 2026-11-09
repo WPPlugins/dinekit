@@ -26,7 +26,7 @@ import { printDoc, esc } from '../lib/print';
 import Page from './ui/Page';
 import PageHeader from './ui/PageHeader';
 import Card from './ui/Card';
-import { __, sprintf } from '../lib/i18n';
+import { __, _n, sprintf } from '../lib/i18n';
 import { tenderLabel, tenderWord, readerStatusLabel } from '../lib/orderLabels';
 
 // A dine-in tab stays open (and payable) in Take Order for ANY status except the
@@ -1580,26 +1580,47 @@ function TableHistorySheet( { tableId, tableName, money, onClose, onChanged } ) 
 }
 
 // Configure variant/price + modifier choices for an item before adding to the tab.
-function ModifierSheet( { item, money, onAdd, onClose } ) {
-	const [ priceIndex, setPriceIndex ] = useState( 0 );
-	const [ qty, setQty ] = useState( 1 );
-	const [ choices, setChoices ] = useState( {} ); // groupIdx -> [optIdx]
-	const [ removed, setRemoved ] = useState( {} ); // groupIdx -> [optIdx]
+// Shared by Take Order and Orders → New Order, so staff see the same choices
+// (and the same required-choice rules) as the online and QR order pages.
+export function ModifierSheet( { item, money, onAdd, onClose } ) {
 	const groups = item.modifiers || [];
 	const variants = item.prices || [];
+	const [ priceIndex, setPriceIndex ] = useState( 0 );
+	const [ qty, setQty ] = useState( 1 );
+	// groupIdx -> [optIdx]. Required groups start on their first option, the
+	// same default the public order page uses.
+	const [ choices, setChoices ] = useState( () => {
+		const init = {};
+		groups.forEach( ( g, gi ) => {
+			if ( 'choose' === g.type && Number( g.min ) >= 1 && ( g.options || [] ).length ) {
+				init[ gi ] = [ 0 ];
+			}
+		} );
+		return init;
+	} );
+	const [ removed, setRemoved ] = useState( {} ); // groupIdx -> [optIdx]
 
-	const toggle = ( map, setMap, gi, oi, single ) => {
+	const toggle = ( map, setMap, gi, oi, single, g ) => {
 		setMap( ( m ) => {
 			const cur = m[ gi ] || [];
+			const min = 'choose' === g.type ? Number( g.min ) || 0 : 0;
+			const max = 'choose' === g.type ? Number( g.max ) || 0 : 0;
 			let next;
-			if ( single ) {
-				next = cur.includes( oi ) ? [] : [ oi ];
+			if ( cur.includes( oi ) ) {
+				// A required pick can be swapped, never emptied below its minimum.
+				next = cur.length <= min ? cur : cur.filter( ( x ) => x !== oi );
+			} else if ( single ) {
+				next = [ oi ];
+			} else if ( max && cur.length >= max ) {
+				next = cur;
 			} else {
-				next = cur.includes( oi ) ? cur.filter( ( x ) => x !== oi ) : [ ...cur, oi ];
+				next = [ ...cur, oi ];
 			}
 			return { ...m, [ gi ]: next };
 		} );
 	};
+	// Groups still short of their minimum (e.g. "choose 2 sides" with one picked).
+	const missing = groups.filter( ( g, gi ) => 'choose' === g.type && ( choices[ gi ] || [] ).length < ( Number( g.min ) || 0 ) );
 
 	const preview = useMemo( () => {
 		let unit = Number( ( variants[ priceIndex ] || variants[ 0 ] || {} ).amount || 0 );
@@ -1644,7 +1665,14 @@ function ModifierSheet( { item, money, onAdd, onClose } ) {
 					const setMap = isRemove ? setRemoved : setChoices;
 					return (
 						<Box key={ gi } sx={ { mb: 2 } }>
-							<Typography sx={ { fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: tokens.muted, mb: 1 } }>{ g.name }</Typography>
+							<Typography sx={ { fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: tokens.muted, mb: 1 } }>
+								{ g.name }
+								{ 'choose' === g.type && Number( g.min ) >= 1 && (
+									<Box component="span" sx={ { ml: 0.75, color: tokens.accentDark, textTransform: 'none', letterSpacing: 0 } }>
+										{ Number( g.min ) > 1 ? sprintf( __( 'choose %d' ), Number( g.min ) ) : __( 'required' ) }
+									</Box>
+								) }
+							</Typography>
 							<Stack direction="row" spacing={ 1 } flexWrap="wrap" useFlexGap>
 								{ ( g.options || [] ).map( ( opt, oi ) => {
 									const on = ( map[ gi ] || [] ).includes( oi );
@@ -1652,7 +1680,7 @@ function ModifierSheet( { item, money, onAdd, onClose } ) {
 										<Chip
 											key={ oi }
 											label={ isRemove ? sprintf( __( 'No %s' ), opt.label ) : `${ opt.label }${ Number( opt.price ) ? ` +${ money( opt.price ) }` : '' }` }
-											onClick={ () => toggle( map, setMap, gi, oi, single ) }
+											onClick={ () => toggle( map, setMap, gi, oi, single, g ) }
 											sx={ { fontWeight: 600, bgcolor: on ? ( isRemove ? tokens.redSoft : tokens.accentSoft ) : tokens.soft, color: on ? ( isRemove ? tokens.red : tokens.accentDark ) : tokens.ink2, cursor: 'pointer' } }
 										/>
 									);
@@ -1668,7 +1696,7 @@ function ModifierSheet( { item, money, onAdd, onClose } ) {
 						<Typography sx={ { fontWeight: 700, width: 24, textAlign: 'center', fontVariantNumeric: 'tabular-nums' } }>{ qty }</Typography>
 						<IconButton size="small" onClick={ () => setQty( ( q ) => Math.min( 20, q + 1 ) ) } sx={ { border: `1px solid ${ tokens.border }` } }><AddIcon fontSize="small" /></IconButton>
 					</Stack>
-					<Button variant="contained" onClick={ add }>{ sprintf( __( 'Add · %s' ), money( preview ) ) }</Button>
+					<Button variant="contained" onClick={ add } disabled={ missing.length > 0 } title={ missing.length ? sprintf( __( 'Choose: %s' ), missing.map( ( g ) => g.name ).join( ', ' ) ) : undefined }>{ sprintf( __( 'Add · %s' ), money( preview ) ) }</Button>
 				</Stack>
 			</Box>
 		</Modal>
@@ -1696,6 +1724,10 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 	const [ memberQ, setMemberQ ] = useState( '' );
 	const [ memberResults, setMemberResults ] = useState( null );
 	const [ busy, setBusy ] = useState( false );
+	// What is being charged for. Open straight away for counter and collection
+	// orders (opened from a list, with no order pad behind them); folded for a
+	// table, whose pad the cashier has just been looking at.
+	const [ showItems, setShowItems ] = useState( 'dine_in' !== order.channel );
 	const online = useOnline();
 	const caps = ( typeof window !== 'undefined' && window.DINEKIT && window.DINEKIT.caps ) || {};
 
@@ -1916,7 +1948,46 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 
 				{ /* Totals */ }
 				<Box sx={ { border: `1px solid ${ tokens.border }`, borderRadius: '10px', p: 1.5, mb: 2 } }>
+					{ lines.length > 0 && (
+						<Box className="dinekit-bill-items" sx={ { mb: 1, pb: 1, borderBottom: `1px solid ${ tokens.soft }` } }>
+							<Box
+								component="button"
+								type="button"
+								onClick={ () => setShowItems( ( v ) => ! v ) }
+								aria-expanded={ showItems }
+								sx={ { border: 'none', bgcolor: 'transparent', p: 0, cursor: 'pointer', fontFamily: 'inherit', fontSize: 12.5, fontWeight: 700, color: tokens.accentDark } }
+							>
+								{ showItems
+									? __( 'Hide items' )
+									: sprintf( _n( 'Show %d item', 'Show %d items', lines.reduce( ( s, l ) => s + ( Number( l.qty ) || 0 ), 0 ) ), lines.reduce( ( s, l ) => s + ( Number( l.qty ) || 0 ), 0 ) ) }
+							</Box>
+							{ showItems && (
+								<Box sx={ { mt: 0.75 } }>
+									{ lines.map( ( l, i ) => (
+										<Box key={ i } className="dinekit-bill-line" sx={ { py: 0.4 } }>
+											<Stack direction="row" spacing={ 1 } alignItems="baseline">
+												<Typography sx={ { flex: 1, minWidth: 0, fontSize: 13, color: tokens.ink } }>
+													<Box component="span" sx={ { fontWeight: 700 } }>{ l.qty }×</Box> { l.title }
+													{ l.priceLabel ? <Box component="span" sx={ { color: tokens.muted } }> ({ l.priceLabel })</Box> : null }
+												</Typography>
+												<Typography sx={ { fontSize: 13, fontWeight: 650, fontVariantNumeric: 'tabular-nums' } }>{ money( l.lineTotal ) }</Typography>
+											</Stack>
+											{ ( ( l.chosen || [] ).length > 0 || ( l.removed || [] ).length > 0 ) && (
+												<Typography sx={ { fontSize: 12, color: tokens.muted, pl: 2.25, lineHeight: 1.45 } }>
+													{ [
+														...( l.chosen || [] ).map( ( c ) => c.label + ( Number( c.price ) ? ` +${ money( c.price ) }` : '' ) ),
+														...( l.removed || [] ).map( ( r ) => sprintf( __( 'No %s' ), r ) ),
+													].join( ' · ' ) }
+												</Typography>
+											) }
+										</Box>
+									) ) }
+								</Box>
+							) }
+						</Box>
+					) }
 					<Row label={ __( 'Items' ) } value={ money( food ) } />
+					{ Number( order.discount ) > 0 && <Row label={ __( 'Discount' ) } value={ '−' + money( order.discount ) } /> }
 					{ Number( order.service ) > 0 && <Row label={ sprintf( __( 'Service (%s%%)' ), servicePct ) } value={ money( order.service ) } /> }
 					{ Number( order.tip ) > 0 && <Row label={ __( 'Tip' ) } value={ money( order.tip ) } /> }
 					<Box sx={ { borderTop: `1px solid ${ tokens.soft }`, mt: 0.75, pt: 0.75 } }>

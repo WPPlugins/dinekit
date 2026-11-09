@@ -72,7 +72,7 @@ function table_by_token( $token ) {
  */
 function table_url( $table_id ) {
 	require_once DINEKIT_DIR . 'includes/sample.php';
-	$page = \DineKit\Sample\find_page( 'order' );
+	$page = \DineKit\Sample\order_page( 'table' );
 	if ( empty( $page['url'] ) ) {
 		return '';
 	}

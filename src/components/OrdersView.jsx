@@ -41,7 +41,7 @@ import QrCode2Icon from '@mui/icons-material/QrCode2';
 import { tokens } from '../theme';
 import { copyToClipboard } from '../lib/copy-text';
 import { api } from '../api/client';
-import { BillSheet, canTakePayment, counterOrderDue } from './POSView';
+import { BillSheet, ModifierSheet, canTakePayment, counterOrderDue } from './POSView';
 import { useSyncRevision } from '../lib/useSync';
 import { useToast } from './Toast';
 import { printDoc, esc } from '../lib/print';
@@ -66,9 +66,13 @@ function ShareOrdering() {
 	const [ copied, setCopied ] = useState( false );
 
 	useEffect( () => {
-		api.getDashboard()
+		const load = () => api.getDashboard()
 			.then( ( d ) => { setUrl( d.orderPageUrl || '' ); setOrderingOn( !! d.orderingOn ); } )
 			.catch( () => setUrl( '' ) );
+		load();
+		// Choosing a different online ordering page in settings updates this link straight away.
+		window.addEventListener( 'dinekit:order-page', load );
+		return () => window.removeEventListener( 'dinekit:order-page', load );
 	}, [] );
 	useEffect( () => {
 		if ( url ) {
@@ -550,6 +554,8 @@ export default function OrdersView() {
 						/>
 						<Tooltip title={ __( 'Ordering settings & the public page' ) }>
 							<IconButton
+								aria-label={ __( 'Ordering settings' ) }
+								aria-expanded={ settingsOpen }
 								onClick={ () => setSettingsOpen( ( v ) => ! v ) }
 								sx={ { border: `1px solid ${ tokens.border }`, borderRadius: 2, color: settingsOpen ? tokens.accent : tokens.muted } }
 							>
@@ -840,13 +846,33 @@ function NewOrder( { money, onCreated, onCancel } ) {
 			.catch( () => setSections( [] ) );
 	}, [] );
 
+	const [ configuring, setConfiguring ] = useState( null ); // item whose options sheet is open
+
 	// One tappable tile per priced variant: "Fish & Chips · Regular £14.50"
 	// and "… · Large £17" are separate tiles — the fastest possible pick.
+	// A dish with options (extras, required choices, "no onions") gets ONE
+	// tile that opens the same options sheet as Take Order, so a phone order
+	// carries the same choices and price as the order page.
 	const tiles = useMemo( () => {
 		const out = [];
 		( sections || [] ).forEach( ( s ) => {
 			( s.items || [] ).forEach( ( it ) => {
-				( it.prices || [] ).forEach( ( p, pi ) => {
+				const prices = it.prices || [];
+				if ( ( it.modifiers || [] ).length && prices.length ) {
+					out.push( {
+						key: it.id + '|opts',
+						id: it.id,
+						item: it,
+						title: it.title,
+						label: __( 'options' ),
+						unit: Math.min( ...prices.map( ( p ) => Number( p.amount ) || 0 ) ),
+						from: prices.length > 1,
+						off: it.available === false,
+						sectionId: s.id,
+					} );
+					return;
+				}
+				prices.forEach( ( p, pi ) => {
 					out.push( {
 						key: it.id + '|' + pi,
 						id: it.id,
@@ -864,16 +890,57 @@ function NewOrder( { money, onCreated, onCancel } ) {
 	}, [ sections ] );
 	const visibleTiles = sec ? tiles.filter( ( t ) => t.sectionId === sec ) : tiles;
 
+	const pushLine = ( line ) => setLines( ( ls ) => {
+		const existing = ls.find( ( l ) => l.key === line.key );
+		return existing
+			? ls.map( ( l ) => ( l.key === line.key ? { ...l, qty: Math.min( 20, l.qty + line.qty ) } : l ) )
+			: [ ...ls, line ];
+	} );
+
 	const tap = ( t ) => {
 		if ( t.off ) {
 			return;
 		}
-		setLines( ( ls ) => {
-			const existing = ls.find( ( l ) => l.key === t.key );
-			return existing
-				? ls.map( ( l ) => ( l.key === t.key ? { ...l, qty: l.qty + 1 } : l ) )
-				: [ ...ls, { key: t.key, id: t.id, priceIndex: t.priceIndex, title: t.title + ( t.label ? ` (${ t.label })` : '' ), unit: t.unit, qty: 1 } ];
+		if ( t.item ) {
+			setConfiguring( t.item );
+			return;
+		}
+		pushLine( { key: t.key, id: t.id, priceIndex: t.priceIndex, choices: {}, removed: {}, title: t.title + ( t.label ? ` (${ t.label })` : '' ), unit: t.unit, qty: 1 } );
+	};
+
+	// The options sheet hands back { itemId, qty, priceIndex, choices, removed };
+	// show the staff member the same price and wording the server will compute.
+	const addConfigured = ( it, sel ) => {
+		const groups = it.modifiers || [];
+		const variant = ( it.prices || [] )[ sel.priceIndex ] || ( it.prices || [] )[ 0 ] || {};
+		let unit = Number( variant.amount ) || 0;
+		const bits = [];
+		groups.forEach( ( g, gi ) => {
+			( ( 'remove' === g.type ? sel.removed : sel.choices )[ gi ] || [] ).forEach( ( oi ) => {
+				const opt = ( g.options || [] )[ oi ];
+				if ( ! opt ) {
+					return;
+				}
+				if ( 'remove' === g.type ) {
+					bits.push( sprintf( __( 'No %s' ), opt.label ) );
+				} else {
+					unit += Number( opt.price ) || 0;
+					bits.push( opt.label );
+				}
+			} );
 		} );
+		const label = [ ( it.prices || [] ).length > 1 ? variant.label : '', ...bits ].filter( Boolean ).join( ', ' );
+		pushLine( {
+			key: [ it.id, sel.priceIndex, JSON.stringify( sel.choices ), JSON.stringify( sel.removed ) ].join( '|' ),
+			id: it.id,
+			priceIndex: sel.priceIndex,
+			choices: sel.choices,
+			removed: sel.removed,
+			title: it.title + ( label ? ` (${ label })` : '' ),
+			unit,
+			qty: sel.qty,
+		} );
+		setConfiguring( null );
 	};
 	const setQty = ( key, d ) => setLines( ( ls ) => ls.map( ( l ) => ( l.key === key ? { ...l, qty: Math.max( 1, l.qty + d ) } : l ) ).filter( ( l ) => l.qty > 0 ) );
 	const removeLine = ( key ) => setLines( ( ls ) => ls.filter( ( l ) => l.key !== key ) );
@@ -888,7 +955,7 @@ function NewOrder( { money, onCreated, onCancel } ) {
 		setError( '' );
 		try {
 			const order = await api.createOrder( {
-				items: lines.map( ( l ) => ( { itemId: l.id, qty: l.qty, priceIndex: l.priceIndex } ) ),
+				items: lines.map( ( l ) => ( { itemId: l.id, qty: l.qty, priceIndex: l.priceIndex, choices: l.choices, removed: l.removed } ) ),
 				name,
 				phone,
 				notes,
@@ -943,7 +1010,7 @@ function NewOrder( { money, onCreated, onCancel } ) {
 											{ t.title }{ t.label ? <Box component="span" sx={ { color: tokens.muted, fontWeight: 600 } }> · { t.label }</Box> : null }
 										</Typography>
 										<Typography sx={ { fontSize: 12.5, fontWeight: 700, color: t.off ? tokens.muted2 : tokens.accentDark, mt: 0.25 } }>
-											{ t.off ? __( '86’d' ) : money( t.unit ) }
+											{ t.off ? __( '86’d' ) : ( t.from ? sprintf( __( 'from %s' ), money( t.unit ) ) : money( t.unit ) ) }
 										</Typography>
 									</Box>
 								) ) }
@@ -989,6 +1056,14 @@ function NewOrder( { money, onCreated, onCancel } ) {
 					</Stack>
 				</Box>
 			</Stack>
+			{ configuring && (
+				<ModifierSheet
+					item={ configuring }
+					money={ money }
+					onAdd={ ( sel ) => addConfigured( configuring, sel ) }
+					onClose={ () => setConfiguring( null ) }
+				/>
+			) }
 		</Box>
 	);
 }
@@ -1021,18 +1096,28 @@ function OrderSettings() {
 	const [ saveState, setSaveState ] = useState( 'idle' );
 	const [ copied, setCopied ] = useState( false );
 	const debounce = useRef( null );
+	const pageChanged = useRef( false );
 
 	useEffect( () => {
 		api.getOrderSettings().then( setCfg );
 	}, [] );
 
 	const patch = ( p ) => {
+		if ( 'online_page' in p ) {
+			pageChanged.current = true;
+		}
 		const next = { ...cfg, ...p };
 		setCfg( next );
 		clearTimeout( debounce.current );
 		setSaveState( 'saving' );
 		debounce.current = setTimeout( () => {
-			api.saveOrderSettings( next ).then( () => setSaveState( 'saved' ) ).catch( () => setSaveState( 'error' ) );
+			api.saveOrderSettings( next ).then( () => {
+				setSaveState( 'saved' );
+				if ( pageChanged.current ) {
+					pageChanged.current = false;
+					window.dispatchEvent( new Event( 'dinekit:order-page' ) );
+				}
+			} ).catch( () => setSaveState( 'error' ) );
 		}, 500 );
 	};
 
@@ -1043,6 +1128,13 @@ function OrderSettings() {
 	const copyShortcode = () => {
 		copyToClipboard( '[dinekit_order]' ).then( () => setCopied( true ) );
 	};
+
+	const orderPages = ( cfg.choices && cfg.choices.pages ) || [];
+	const menus = ( cfg.choices && cfg.choices.menus ) || [];
+	// A saved page that no longer has the order form shows as Automatic, which
+	// is also what the server falls back to.
+	const pickValue = ( id ) => ( orderPages.some( ( p ) => p.id === Number( id ) ) ? Number( id ) : 0 );
+	const pageLabel = ( p ) => ( p.title || __( '(no title)' ) ) + ' · ' + ( p.url || '' ).replace( /^https?:\/\/[^/]+/, '' ) + ( 'draft' === p.status ? ' ' + __( '(draft)' ) : '' );
 
 	return (
 		<Box sx={ { bgcolor: tokens.surface, border: `1px solid ${ tokens.border }`, borderRadius: 3, p: 2.5, mb: 2 } }>
@@ -1068,6 +1160,35 @@ function OrderSettings() {
 					<Switch checked={ !! cfg.table_qr_pay } onChange={ ( e ) => patch( { table_qr_pay: e.target.checked } ) } />
 				</SRow>
 			</SGroup>
+
+			{ ( orderPages.length > 1 || menus.length > 1 ) && (
+				<SGroup title={ __( 'Pages and menus' ) }>
+					{ orderPages.length > 1 && (
+						<>
+							<SRow title={ __( 'Online ordering page' ) } desc={ __( 'The page you share with customers for takeaway and collection. Used for the link at the top of Orders, its Copy, Preview and QR code, and the Order online button on your menu.' ) }>
+								<Select size="small" value={ pickValue( cfg.online_page ) } onChange={ ( e ) => patch( { online_page: Number( e.target.value ) } ) } sx={ { width: 240, fontSize: 13 } } data-dk="online-page">
+									<MenuItem value={ 0 } sx={ { fontSize: 13 } }>{ __( 'Automatic (oldest order page)' ) }</MenuItem>
+									{ orderPages.map( ( p ) => <MenuItem key={ p.id } value={ p.id } sx={ { fontSize: 13 } }>{ pageLabel( p ) }</MenuItem> ) }
+								</Select>
+							</SRow>
+							<SRow title={ __( 'Table QR ordering page' ) } desc={ __( 'The page a table\'s QR code opens. Changing it only affects QR codes you print from now on. Cards already on your tables keep working.' ) } last={ menus.length < 2 }>
+								<Select size="small" value={ pickValue( cfg.table_page ) } onChange={ ( e ) => patch( { table_page: Number( e.target.value ) } ) } sx={ { width: 240, fontSize: 13 } } data-dk="table-page">
+									<MenuItem value={ 0 } sx={ { fontSize: 13 } }>{ __( 'Automatic (oldest order page)' ) }</MenuItem>
+									{ orderPages.map( ( p ) => <MenuItem key={ p.id } value={ p.id } sx={ { fontSize: 13 } }>{ pageLabel( p ) }</MenuItem> ) }
+								</Select>
+							</SRow>
+						</>
+					) }
+					{ menus.length > 1 && (
+						<SRow title={ __( 'Menu for Take Order' ) } desc={ __( 'The dishes staff see in Take Order and in New order. Pick your dine-in menu if your online menu is different.' ) } last>
+							<Select size="small" value={ menus.some( ( m ) => m.id === Number( cfg.pos_menu ) ) ? Number( cfg.pos_menu ) : 0 } onChange={ ( e ) => patch( { pos_menu: Number( e.target.value ) } ) } sx={ { width: 240, fontSize: 13 } } data-dk="pos-menu">
+								<MenuItem value={ 0 } sx={ { fontSize: 13 } }>{ __( 'All menus' ) }</MenuItem>
+								{ menus.map( ( m ) => <MenuItem key={ m.id } value={ m.id } sx={ { fontSize: 13 } }>{ m.name }</MenuItem> ) }
+							</Select>
+						</SRow>
+					) }
+				</SGroup>
+			) }
 
 			<SGroup title={ __( 'Timing & capacity' ) }>
 				<SRow title={ __( 'Prep time (minutes)' ) } desc={ __( 'How long the kitchen needs. An “ASAP” order is promised in about this long, and it\'s the earliest collection time diners are offered.' ) }>

@@ -179,7 +179,7 @@ function data() {
 	$hours       = get_option( 'dinekit_hours' );
 	$has_hours   = is_array( $hours ) && ! empty( $hours['week'] );
 	$menu_page   = \DineKit\Sample\find_page( 'menu' );
-	$order_page  = \DineKit\Sample\find_page( 'order' );
+	$order_page  = \DineKit\Sample\order_page( 'online' );
 	$book_page   = \DineKit\Sample\find_page( 'booking' );
 	$order_set   = \DineKit\Ordering\get_settings();
 	$ordering_on = ! empty( $order_set['enabled'] );

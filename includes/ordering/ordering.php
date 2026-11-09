@@ -428,9 +428,26 @@ function get_settings() {
 		'delivery_area'    => '',    // Free-text note about the delivery area/zones.
 		'table_qr_pay'     => false, // Table QR orders: false = add to tab (pay later), true = pay upfront.
 		'service_pct'      => 12.5,  // Default dine-in service charge %, editable at the till (saves back here).
+		// Venues with more than one menu or order page pick which one each
+		// channel uses. 0 = automatic (all menus / the oldest order page).
+		'pos_menu'         => 0,     // Menu Take Order and New Order show.
+		'online_page'      => 0,     // Page shared as "your online ordering page".
+		'table_page'       => 0,     // Page table QR codes open.
 	);
 	$stored   = get_option( SETTINGS, array() );
 	return is_array( $stored ) ? array_merge( $defaults, $stored ) : $defaults;
+}
+
+/**
+ * The menu staff order from (Take Order, New Order). 0 = every menu. A menu
+ * that has since been deleted falls back to every menu, never an empty till.
+ *
+ * @return int
+ */
+function pos_menu_id() {
+	$s    = namespace\get_settings();
+	$menu = isset( $s['pos_menu'] ) ? absint( $s['pos_menu'] ) : 0;
+	return $menu && term_exists( $menu, 'dinekit_menu' ) ? $menu : 0;
 }
 
 /**
@@ -929,6 +946,16 @@ function save_settings( $data ) {
 	}
 	if ( isset( $data['delivery_area'] ) ) {
 		$current['delivery_area'] = sanitize_text_field( (string) $data['delivery_area'] );
+	}
+	if ( isset( $data['pos_menu'] ) ) {
+		$menu                = absint( $data['pos_menu'] );
+		$current['pos_menu'] = $menu && term_exists( $menu, 'dinekit_menu' ) ? $menu : 0;
+	}
+	foreach ( array( 'online_page', 'table_page' ) as $page_key ) {
+		if ( isset( $data[ $page_key ] ) ) {
+			$page_id              = absint( $data[ $page_key ] );
+			$current[ $page_key ] = $page_id && 'page' === get_post_type( $page_id ) ? $page_id : 0;
+		}
 	}
 	update_option( SETTINGS, $current );
 	return $current;
