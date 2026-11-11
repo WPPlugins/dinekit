@@ -126,9 +126,11 @@ function range_data( $from, $to, $with_prev = true ) {
 	}
 
 	/* ---- Orders (revenue + top dishes) ---- */
+	require_once DINEKIT_DIR . 'includes/tax.php';
 	$revenue     = 0.0;
 	$orders_n    = 0;
 	$dish_map    = array();
+	$tax_map     = array();
 	$order_posts = get_posts(
 		array(
 			'post_type'      => 'dinekit_order',
@@ -151,6 +153,25 @@ function range_data( $from, $to, $with_prev = true ) {
 		if ( isset( $per_day[ $date ] ) ) {
 			$per_day[ $date ]['revenue'] += $total;
 			$per_day[ $date ]['orders']  += 1;
+		}
+		// Tax by rate, from the figures stored on each order when it was sold.
+		if ( $with_prev ) {
+			$summary = \DineKit\Tax\summary( $post->ID );
+			foreach ( $summary ? $summary['rows'] : array() as $row ) {
+				$key = $row['id'] . '|' . $row['rate'];
+				if ( ! isset( $tax_map[ $key ] ) ) {
+					$tax_map[ $key ] = array(
+						'name'  => $row['name'],
+						'rate'  => (float) $row['rate'],
+						'gross' => 0.0,
+						'net'   => 0.0,
+						'tax'   => 0.0,
+					);
+				}
+				$tax_map[ $key ]['gross'] += (float) $row['gross'];
+				$tax_map[ $key ]['net']   += (float) $row['net'];
+				$tax_map[ $key ]['tax']   += (float) $row['tax'];
+			}
 		}
 		$lines = json_decode( (string) get_post_meta( $post->ID, 'dinekit_order_items', true ), true );
 		foreach ( (array) $lines as $line ) {
@@ -182,6 +203,24 @@ function range_data( $from, $to, $with_prev = true ) {
 		$d['revenue'] = number_format( $d['revenue'], 2, '.', '' );
 	}
 	unset( $d );
+
+	// Tax by rate, lowest rate first. Empty when no order in the range carries tax.
+	$tax_rows = array();
+	foreach ( $tax_map as $row ) {
+		$tax_rows[] = array(
+			'name'  => $row['name'],
+			'rate'  => $row['rate'],
+			'gross' => number_format( $row['gross'], 2, '.', '' ),
+			'net'   => number_format( $row['net'], 2, '.', '' ),
+			'tax'   => number_format( $row['tax'], 2, '.', '' ),
+		);
+	}
+	usort(
+		$tax_rows,
+		static function ( $a, $b ) {
+			return $a['rate'] <=> $b['rate'];
+		}
+	);
 
 	// Shape per-day for the client (ordered array).
 	$days = array();
@@ -247,6 +286,7 @@ function range_data( $from, $to, $with_prev = true ) {
 			'coversPerDay' => round( $covers / $span_days, 1 ),
 			'perDay'       => $days,
 			'topDishes'    => $top_dishes,
+			'tax'          => $tax_rows,
 			'sources'      => $sources,
 			'byWeekday'    => array_values( $by_weekday ),
 			'busiestHour'  => $busiest_hour,

@@ -169,6 +169,10 @@ function rest_place( $request ) {
 	set_transient( $key, $n + 1, HOUR_IN_SECONDS );
 
 	$computed = \DineKit\Ordering\recompute( (array) $request->get_param( 'items' ) );
+	$bad      = \DineKit\Ordering\options_error( $computed );
+	if ( $bad ) {
+		return $bad;
+	}
 	if ( empty( $computed['items'] ) ) {
 		return new \WP_Error( 'dinekit_table_empty', __( 'Please choose at least one item.', 'dinekit' ), array( 'status' => 400 ) );
 	}

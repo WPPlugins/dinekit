@@ -215,6 +215,7 @@ function checkout_slots( $request ) {
  * @return array<string,mixed>
  */
 function order_response( $id ) {
+	require_once DINEKIT_DIR . 'includes/tax.php';
 	$items     = json_decode( (string) get_post_meta( $id, 'dinekit_order_items', true ), true );
 	$history   = json_decode( (string) get_post_meta( $id, 'dinekit_order_history', true ), true );
 	$emaillog  = json_decode( (string) get_post_meta( $id, 'dinekit_order_email_log', true ), true );
@@ -255,6 +256,10 @@ function order_response( $id ) {
 		'table'        => $table_id ? (string) get_the_title( $table_id ) : '',
 		'covers'       => (int) get_post_meta( $id, 'dinekit_order_covers', true ),
 		'tenders'      => $tenders,
+		// Tax inside the bill, from the rates stored on the order (null when none).
+		'tax'          => \DineKit\Tax\summary( $id ),
+		// The restaurant's legal details for receipts (only the filled-in ones).
+		'business'     => (object) \DineKit\Tax\business(),
 		'service'      => number_format( $service, 2, '.', '' ),
 		'tip'          => number_format( $tip, 2, '.', '' ),
 		'discount'     => number_format( $discount, 2, '.', '' ),
@@ -300,6 +305,10 @@ function create_order( $request ) {
 	$channel  = in_array( $channel, array( 'online', 'takeaway', 'dine_in', 'delivery' ), true ) ? $channel : 'takeaway';
 	$dine_in  = 'dine_in' === $channel;
 	$computed = Ordering\recompute( (array) $request->get_param( 'items' ) );
+	$bad      = Ordering\options_error( $computed );
+	if ( $bad ) {
+		return $bad;
+	}
 	// A dine-in tab may be opened empty (items added as the meal goes); every
 	// other channel needs at least one line.
 	if ( empty( $computed['items'] ) && ! $dine_in ) {
@@ -607,8 +616,9 @@ function update_order( $request ) {
 			Ordering\release_or_refund( $id );
 			// Cash / non-Stripe payment has nothing to call an API for — record the
 			// manual refund so the order + books reflect it.
-			if ( '' === (string) get_post_meta( $id, 'dinekit_order_pi', true ) && 'paid' === (string) get_post_meta( $id, 'dinekit_order_payment', true ) ) {
+			if ( '' === (string) get_post_meta( $id, 'dinekit_order_pi', true ) && in_array( (string) get_post_meta( $id, 'dinekit_order_payment', true ), array( 'paid', 'part_refunded' ), true ) ) {
 				update_post_meta( $id, 'dinekit_order_payment', 'refunded' );
+				Ordering\ledger_manual_refund( $id, max( 0, Ordering\grand_total( $id ) - (float) get_post_meta( $id, 'dinekit_order_refunded', true ) ) );
 			}
 			Ordering\log_event( $id, __( 'Refunded', 'dinekit' ) );
 			/* translators: %d: order number. */
@@ -747,7 +757,8 @@ function update_order( $request ) {
 			}
 		}
 		$amt = round( (float) $request->get_param( 'amount' ), 2 );
-		Ordering\add_tender( $id, $ttype, $amt, '', sanitize_text_field( (string) $request->get_param( 'ref' ) ) );
+		require_once DINEKIT_DIR . 'includes/ledger.php';
+		Ordering\add_tender( $id, $ttype, $amt, '', sanitize_text_field( (string) $request->get_param( 'ref' ) ), \DineKit\Ledger\clean_taken_at( (string) $request->get_param( 'takenAt' ) ) );
 		require_once DINEKIT_DIR . 'includes/settings.php';
 		$sym = isset( \DineKit\Settings\get()['currency'] ) ? \DineKit\Settings\get()['currency'] : '£';
 		/* translators: 1: order number, 2: currency symbol, 3: amount, 4: tender type. */
@@ -774,6 +785,19 @@ function update_order( $request ) {
 			update_post_meta( $id, 'dinekit_order_tenders', wp_slash( wp_json_encode( $tenders ) ) );
 			/* translators: 1: tender type, 2: amount. */
 			Ordering\log_event( $id, sprintf( __( 'Payment removed by manager: %1$s %2$s', 'dinekit' ), Ordering\tender_word( $t['type'] ), number_format( (float) $t['amount'], 2 ) ) );
+			// The bill forgets the payment; the ledger keeps it and adds a void.
+			require_once DINEKIT_DIR . 'includes/ledger.php';
+			\DineKit\Ledger\record(
+				array(
+					'order'    => $id,
+					'kind'     => 'void',
+					'method'   => (string) $t['type'],
+					'amount'   => (float) $t['amount'],
+					'via'      => 'manager',
+					'links_to' => (int) ( $t['pid'] ?? 0 ),
+					'reason'   => sanitize_text_field( (string) $request->get_param( 'reason' ) ),
+				)
+			);
 			$paid = 0.0;
 			foreach ( $tenders as $x ) {
 				$paid += (float) $x['amount'];
@@ -842,6 +866,21 @@ function update_order( $request ) {
 				update_post_meta( $id, 'dinekit_order_tenders', wp_slash( wp_json_encode( $tenders ) ) );
 				/* translators: 1: old tender type, 2: new tender type, 3: amount. */
 				Ordering\log_event( $id, sprintf( __( 'Payment method changed by manager: %1$s → %2$s (%3$s)', 'dinekit' ), Ordering\tender_word( $t['type'] ), Ordering\tender_word( $new ), number_format( (float) $t['amount'], 2 ) ) );
+				// No money moved: a correction that points at the original record.
+				require_once DINEKIT_DIR . 'includes/ledger.php';
+				\DineKit\Ledger\record(
+					array(
+						'order'       => $id,
+						'kind'        => 'correction',
+						'method'      => $new,
+						'amount'      => (float) $t['amount'],
+						'via'         => 'manager',
+						'links_to'    => (int) ( $t['pid'] ?? 0 ),
+						'from_method' => (string) $t['type'],
+						'to_method'   => $new,
+						'reason'      => sanitize_text_field( (string) $request->get_param( 'reason' ) ),
+					)
+				);
 			}
 		}
 	} elseif ( 'reopen' === $action ) {
@@ -1059,6 +1098,10 @@ function add_lines( $request ) {
 		return merged_error( $merged_into );
 	}
 	$computed = Ordering\recompute( (array) $request->get_param( 'items' ) );
+	$bad      = Ordering\options_error( $computed );
+	if ( $bad ) {
+		return $bad;
+	}
 	if ( empty( $computed['items'] ) ) {
 		return new \WP_Error( 'dinekit_order_empty', __( 'Add at least one item.', 'dinekit' ), array( 'status' => 400 ) );
 	}
@@ -1208,6 +1251,10 @@ function place_order( $request ) {
 
 	// Recompute the order authoritatively.
 	$computed = Ordering\recompute( (array) $request->get_param( 'items' ) );
+	$bad      = Ordering\options_error( $computed );
+	if ( $bad ) {
+		return $bad;
+	}
 	if ( empty( $computed['items'] ) ) {
 		return new \WP_Error( 'dinekit_order_empty', __( 'Your basket is empty.', 'dinekit' ), array( 'status' => 400 ) );
 	}

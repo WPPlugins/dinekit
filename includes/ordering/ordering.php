@@ -1201,6 +1201,7 @@ function capture_payment( $id ) {
 		if ( ! is_wp_error( $intent ) && isset( $intent['status'] ) && 'succeeded' === $intent['status'] ) {
 			update_post_meta( $id, 'dinekit_order_payment', 'paid' );
 			log_event( $id, __( 'Card captured — payment taken', 'dinekit' ) );
+			ledger_card( $id, 'payment', $pi, $intent );
 			return true;
 		}
 		log_event( $id, sprintf( /* translators: %s: error message. */ __( 'Card capture failed: %s', 'dinekit' ), $res->get_error_message() ) );
@@ -1208,7 +1209,96 @@ function capture_payment( $id ) {
 	}
 	update_post_meta( $id, 'dinekit_order_payment', 'paid' );
 	log_event( $id, __( 'Card captured — payment taken', 'dinekit' ) );
+	ledger_card( $id, 'payment', $pi, $res );
 	return true;
+}
+
+/**
+ * Write a card payment or refund to the payment ledger from a Stripe response.
+ * The amount and currency come from Stripe's own object when it has them (what
+ * the card was actually charged or refunded), else from the order.
+ *
+ * @param int                 $id       Order id.
+ * @param string              $kind     'payment' or 'refund'.
+ * @param string              $pi       PaymentIntent id the money belongs to.
+ * @param mixed               $obj      Stripe PaymentIntent or Refund object (array), if any.
+ * @param float               $fallback Amount to use when Stripe's object has none (0 = grand total).
+ * @param string              $reason   Why (refunds).
+ * @return void
+ */
+function ledger_card( $id, $kind, $pi, $obj, $fallback = 0.0, $reason = '' ) {
+	require_once DINEKIT_DIR . 'includes/ledger.php';
+	require_once DINEKIT_DIR . 'includes/payments.php';
+	$obj      = is_array( $obj ) ? $obj : array();
+	$currency = (string) ( $obj['currency'] ?? '' );
+	if ( 'refund' === $kind && isset( $obj['amount'] ) ) {
+		$units = (int) $obj['amount'];
+	} elseif ( isset( $obj['amount_received'] ) && (int) $obj['amount_received'] > 0 ) {
+		$units = (int) $obj['amount_received'];
+	} else {
+		$units = null;
+	}
+	if ( null !== $units && '' !== $currency ) {
+		$amount = \DineKit\Payments\display_amount( $units, $currency );
+	} else {
+		$amount = $fallback > 0 ? $fallback : grand_total( $id );
+	}
+	$is_refund = 'refund' === $kind;
+	\DineKit\Ledger\record(
+		array(
+			'order'        => $id,
+			'kind'         => $kind,
+			'method'       => 'card',
+			'amount'       => $amount,
+			'via'          => 'online',
+			'currency'     => $currency,
+			// A refund's own ID when Stripe gave one; a payment is keyed by its intent.
+			'provider_ref' => $is_refund ? (string) ( $obj['id'] ?? '' ) : $pi,
+			'links_to'     => $is_refund ? \DineKit\Ledger\payment_for( $id, $pi ) : 0,
+			'reason'       => $reason,
+		)
+	);
+}
+
+/**
+ * Write a refund of an in-person payment (no card processor) to the ledger. The
+ * method is the one the bill was paid with, cash if it can't be told.
+ *
+ * @param int    $id     Order id.
+ * @param float  $amount Amount refunded.
+ * @param string $reason Why.
+ * @return void
+ */
+function ledger_manual_refund( $id, $amount, $reason = '' ) {
+	if ( $amount <= 0 ) {
+		return;
+	}
+	require_once DINEKIT_DIR . 'includes/ledger.php';
+	// The payments still standing, with any method change applied: a removed
+	// payment can't be refunded, and "voucher, corrected to cash" was cash.
+	$standing = array();
+	foreach ( \DineKit\Ledger\for_order( $id ) as $r ) {
+		if ( 'payment' === $r['kind'] && $r['received'] ) {
+			$standing[ $r['id'] ] = $r['method'];
+		} elseif ( 'void' === $r['kind'] ) {
+			unset( $standing[ $r['links_to'] ] );
+		} elseif ( 'correction' === $r['kind'] && isset( $standing[ $r['links_to'] ] ) ) {
+			$standing[ $r['links_to'] ] = $r['to_method'];
+		}
+	}
+	$method   = $standing ? (string) end( $standing ) : 'cash';
+	$links_to = $standing ? (int) key( $standing ) : 0;
+	\DineKit\Ledger\record(
+		array(
+			'order'    => $id,
+			'kind'     => 'refund',
+			'method'   => $method,
+			'amount'   => $amount,
+			'via'      => 'manager',
+			'links_to' => $links_to,
+			'reason'   => $reason,
+		)
+	);
 }
 
 /**
@@ -1238,12 +1328,15 @@ function release_or_refund( $id ) {
 		return;
 	}
 
-	if ( 'paid' === $pay ) {
+	// 'part_refunded': some lines went back already; refund what is left.
+	if ( 'paid' === $pay || 'part_refunded' === $pay ) {
 		$res = \DineKit\Payments\stripe_post( 'refunds', array( 'payment_intent' => $pi ) );
 		if ( ! is_wp_error( $res ) ) {
 			update_post_meta( $id, 'dinekit_order_payment', 'refunded' );
 			update_post_meta( $id, 'dinekit_order_refund_due', 0 );
 			log_event( $id, __( 'Refunded — please let the customer know', 'dinekit' ) );
+			// Stripe refunds what is left on the intent; mirror that figure.
+			ledger_card( $id, 'refund', $pi, $res, max( 0, grand_total( $id ) - (float) get_post_meta( $id, 'dinekit_order_refunded', true ) ) );
 		} else {
 			update_post_meta( $id, 'dinekit_order_refund_due', 1 );
 			log_event( $id, sprintf( /* translators: %s: error message. */ __( 'Refund failed (needs manual action): %s', 'dinekit' ), $res->get_error_message() ) );
@@ -1287,7 +1380,12 @@ function refund_lines( $id, $indexes ) {
 	$pi  = (string) get_post_meta( $id, 'dinekit_order_pi', true );
 	$pay = (string) get_post_meta( $id, 'dinekit_order_payment', true );
 	$ok  = true;
-	if ( '' !== $pi && 'paid' === $pay ) {
+	$res = null;
+	$why = implode( ', ', $labels );
+	// A second partial refund finds the order already 'part_refunded' — the card
+	// must still be refunded, not just noted.
+	$card = '' !== $pi && in_array( $pay, array( 'paid', 'part_refunded' ), true );
+	if ( $card ) {
 		require_once DINEKIT_DIR . 'includes/payments.php';
 		$cur = \DineKit\Payments\charge_currency();
 		$res = \DineKit\Payments\stripe_post(
@@ -1316,6 +1414,11 @@ function refund_lines( $id, $indexes ) {
 	}
 	if ( $ok ) {
 		update_post_meta( $id, 'dinekit_order_payment', $all_refunded ? 'refunded' : 'part_refunded' );
+		if ( $card ) {
+			ledger_card( $id, 'refund', $pi, $res, $amount, $why );
+		} else {
+			ledger_manual_refund( $id, $amount, $why );
+		}
 	}
 	log_event(
 		$id,
@@ -1432,8 +1535,9 @@ function line_uid( $uid ) {
  * @return array{items:array<int,array<string,mixed>>,total:float}
  */
 function recompute( $lines ) {
-	$items = array();
-	$total = 0.0;
+	$items   = array();
+	$total   = 0.0;
+	$invalid = array();
 
 	foreach ( (array) $lines as $line ) {
 		$item_id = isset( $line['itemId'] ) ? (int) $line['itemId'] : 0;
@@ -1462,6 +1566,9 @@ function recompute( $lines ) {
 		$mods    = \DineKit\Meta\resolved_modifiers( $item_id );
 		$chosen  = array();
 		$removed = array();
+		$picked  = array();
+		$parts   = array();
+		$base    = $unit;
 
 		if ( isset( $line['choices'] ) && is_array( $line['choices'] ) ) {
 			foreach ( $line['choices'] as $gi => $opt_idxs ) {
@@ -1469,10 +1576,17 @@ function recompute( $lines ) {
 				if ( ! isset( $mods[ $gi ] ) || 'choose' !== $mods[ $gi ]['type'] ) {
 					continue;
 				}
-				foreach ( (array) $opt_idxs as $oi ) {
-					$opt = $mods[ $gi ]['options'][ (int) $oi ] ?? null;
+				// Each option counts once: [1,1,1] must not charge an extra three times.
+				foreach ( array_unique( array_map( 'intval', (array) $opt_idxs ) ) as $oi ) {
+					$opt = $mods[ $gi ]['options'][ $oi ] ?? null;
 					if ( $opt ) {
+						$picked[ $gi ] = ( $picked[ $gi ] ?? 0 ) + 1;
+
 						$unit    += (float) $opt['price'];
+						$parts[]  = array(
+							'price' => (float) $opt['price'],
+							'tax'   => (string) ( $opt['tax'] ?? '' ) !== '' ? (string) $opt['tax'] : (string) ( $mods[ $gi ]['tax'] ?? '' ),
+						);
 						$chosen[] = array(
 							'group' => $mods[ $gi ]['name'],
 							'label' => $opt['label'],
@@ -1488,12 +1602,35 @@ function recompute( $lines ) {
 				if ( ! isset( $mods[ $gi ] ) || 'remove' !== $mods[ $gi ]['type'] ) {
 					continue;
 				}
-				foreach ( (array) $opt_idxs as $oi ) {
-					$opt = $mods[ $gi ]['options'][ (int) $oi ] ?? null;
+				foreach ( array_unique( array_map( 'intval', (array) $opt_idxs ) ) as $oi ) {
+					$opt = $mods[ $gi ]['options'][ $oi ] ?? null;
 					if ( $opt ) {
 						$removed[] = $opt['label'];
 					}
 				}
+			}
+		}
+
+		// The same rules the order pages and the till enforce: a required group
+		// needs its minimum, and no group may go over its maximum. Checked here
+		// too so a request sent straight to the REST API can't skip them.
+		foreach ( $mods as $gi => $group ) {
+			if ( 'choose' !== ( $group['type'] ?? '' ) ) {
+				continue;
+			}
+			$n_opts = count( (array) ( $group['options'] ?? array() ) );
+			$need   = min( (int) ( $group['min'] ?? 0 ), $n_opts );
+			$cap    = (int) ( $group['max'] ?? 0 );
+			$got    = $picked[ $gi ] ?? 0;
+			if ( $got < $need || ( $cap > 0 && $got > $cap ) ) {
+				$invalid[] = array(
+					'itemId' => $item_id,
+					'title'  => $post->post_title,
+					'group'  => (string) ( $group['name'] ?? '' ),
+					'min'    => $need,
+					'max'    => $cap,
+					'got'    => $got,
+				);
 			}
 		}
 
@@ -1519,11 +1656,48 @@ function recompute( $lines ) {
 			// offline-queued void refers to the same id its queued add created.
 			'uid'        => line_uid( isset( $line['uid'] ) ? (string) $line['uid'] : '' ),
 		);
+		// The tax inside this line, fixed at the moment it was sold. Only when the
+		// restaurant has set up tax rates; otherwise the line is unchanged.
+		require_once DINEKIT_DIR . 'includes/tax.php';
+		$split = \DineKit\Tax\line_split( $item_id, $base, $parts );
+		if ( $split ) {
+			$items[ count( $items ) - 1 ]['tax'] = $split;
+		}
 	}
 
 	return array(
-		'items' => $items,
-		'total' => round( $total, 2 ),
+		'items'   => $items,
+		'total'   => round( $total, 2 ),
+		'invalid' => $invalid,
+	);
+}
+
+/**
+ * The error every order route returns when recompute() found a dish whose
+ * options break the group's minimum or maximum. Null when all lines are fine.
+ *
+ * @param array<string,mixed> $computed recompute() result.
+ * @return \WP_Error|null
+ */
+function options_error( $computed ) {
+	if ( empty( $computed['invalid'] ) ) {
+		return null;
+	}
+	$bad = $computed['invalid'][0];
+	if ( $bad['got'] < $bad['min'] ) {
+		/* translators: 1: dish name, 2: option group name, 3: how many must be chosen. */
+		$msg = sprintf( _n( '%1$s: please choose %3$d option from %2$s.', '%1$s: please choose at least %3$d options from %2$s.', $bad['min'], 'dinekit' ), $bad['title'], $bad['group'], $bad['min'] );
+	} else {
+		/* translators: 1: dish name, 2: option group name, 3: the most that can be chosen. */
+		$msg = sprintf( _n( '%1$s: only %3$d option can be chosen from %2$s.', '%1$s: no more than %3$d options can be chosen from %2$s.', $bad['max'], 'dinekit' ), $bad['title'], $bad['group'], $bad['max'] );
+	}
+	return new \WP_Error(
+		'dinekit_order_options',
+		$msg,
+		array(
+			'status'  => 400,
+			'invalid' => $computed['invalid'],
+		)
 	);
 }
 
@@ -1551,9 +1725,11 @@ function grand_total( $order_id ) {
  * @param string $type     Tender type (cash|card|voucher|comp|account).
  * @param float  $amount   Amount.
  * @param string $via      Optional channel note (e.g. 'qr').
+ * @param string $ref      Stable reference (offline queue ref or card processor ID); a repeat is ignored.
+ * @param string $taken_at UTC Y-m-d H:i:s when the money was really taken ('' = now).
  * @return void
  */
-function add_tender( $order_id, $type, $amount, $via = '', $ref = '' ) {
+function add_tender( $order_id, $type, $amount, $via = '', $ref = '', $taken_at = '' ) {
 	$amount = round( (float) $amount, 2 );
 	if ( $amount <= 0 ) {
 		return;
@@ -1562,7 +1738,7 @@ function add_tender( $order_id, $type, $amount, $via = '', $ref = '' ) {
 	// pay link) belongs to the bill that now holds its food.
 	$merged_into = (int) get_post_meta( $order_id, 'dinekit_order_merged_into', true );
 	if ( $merged_into ) {
-		namespace\add_tender( $merged_into, $type, $amount, $via, $ref );
+		namespace\add_tender( $merged_into, $type, $amount, $via, $ref, $taken_at );
 		return;
 	}
 	$tenders = json_decode( (string) get_post_meta( $order_id, 'dinekit_order_tenders', true ), true );
@@ -1588,8 +1764,30 @@ function add_tender( $order_id, $type, $amount, $via = '', $ref = '' ) {
 	if ( '' !== $ref ) {
 		$tender['ref'] = $ref;
 	}
+	// The permanent ledger record; its ID rides on the tender so a later removal
+	// or method change can point back at it.
+	require_once DINEKIT_DIR . 'includes/ledger.php';
+	$pid = \DineKit\Ledger\record(
+		array(
+			'order'        => $order_id,
+			'kind'         => 'payment',
+			'method'       => $type,
+			'amount'       => $amount,
+			'taken_at'     => $taken_at,
+			'via'          => '' !== $via ? $via : 'pos',
+			'ref'          => 'qr' === $via ? '' : $ref,
+			'provider_ref' => 'qr' === $via ? $ref : '',
+		),
+		false
+	);
+	if ( $pid ) {
+		$tender['pid'] = $pid;
+	}
 	$tenders[] = $tender;
 	update_post_meta( $order_id, 'dinekit_order_tenders', wp_slash( wp_json_encode( $tenders ) ) );
+	if ( $pid ) {
+		\DineKit\Ledger\fire( $pid );
+	}
 	/* translators: 1: tender type, 2: amount. */
 	log_event( $order_id, sprintf( __( 'Payment taken: %1$s %2$s', 'dinekit' ), tender_word( $type ), number_format( $amount, 2 ) ) );
 

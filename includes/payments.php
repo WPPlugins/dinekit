@@ -468,9 +468,26 @@ function handle_webhook( $request ) {
 				$obj = $event['data']['object'];
 				$got = isset( $obj['amount_received'] ) ? (int) $obj['amount_received'] : (int) ( $obj['amount'] ?? 0 );
 				require_once DINEKIT_DIR . 'includes/ordering/ordering.php';
-				\DineKit\Ordering\add_tender( $order_id, 'card', display_amount( $got, (string) ( $obj['currency'] ?? '' ) ), 'qr' );
+				\DineKit\Ordering\add_tender( $order_id, 'card', display_amount( $got, (string) ( $obj['currency'] ?? '' ) ), 'qr', sanitize_text_field( (string) ( $obj['id'] ?? '' ) ) );
 			} else {
 				update_post_meta( $order_id, 'dinekit_order_payment', 'paid' );
+				// Upfront card payment (online, table QR). A held card is recorded
+				// when it is captured; capture_payment() and this event share the
+				// PaymentIntent ID, so the ledger keeps one record either way.
+				$obj = $event['data']['object'];
+				$got = isset( $obj['amount_received'] ) ? (int) $obj['amount_received'] : (int) ( $obj['amount'] ?? 0 );
+				require_once DINEKIT_DIR . 'includes/ledger.php';
+				\DineKit\Ledger\record(
+					array(
+						'order'        => $order_id,
+						'kind'         => 'payment',
+						'method'       => 'card',
+						'amount'       => display_amount( $got, (string) ( $obj['currency'] ?? '' ) ),
+						'via'          => 'online',
+						'currency'     => (string) ( $obj['currency'] ?? '' ),
+						'provider_ref' => sanitize_text_field( (string) ( $obj['id'] ?? '' ) ),
+					)
+				);
 				// A table order paid upfront goes to the kitchen now the money is in.
 				if ( 'dine_in' === (string) get_post_meta( $order_id, 'dinekit_order_channel', true ) ) {
 					require_once DINEKIT_DIR . 'includes/ordering/ordering.php';

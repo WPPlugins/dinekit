@@ -79,7 +79,10 @@ export default function ReportsView( { businessType } ) {
 		const dishes = d.topDishes.length
 			? [ '', line( [ __( 'top dishes' ) ] ), line( [ __( 'dish' ), __( 'qty' ), __( 'revenue' ) ] ), ...d.topDishes.map( ( t ) => line( [ t.title, t.qty, t.revenue ] ) ) ]
 			: [];
-		const csv = [ head, ...rows, ...dishes ].join( '\n' );
+		const taxRows = ( d.tax || [] ).length
+			? [ '', line( [ __( 'tax by rate' ) ] ), line( [ __( 'rate' ), __( 'percent' ), __( 'net' ), __( 'tax' ), __( 'gross' ) ] ), ...d.tax.map( ( r ) => line( [ r.name, r.rate, r.net, r.tax, r.gross ] ) ) ]
+			: [];
+		const csv = [ head, ...rows, ...dishes, ...taxRows ].join( '\n' );
 		const a = document.createElement( 'a' );
 		a.href = URL.createObjectURL( new Blob( [ csv ], { type: 'text/csv' } ) );
 		a.download = `dinekit-report-${ d.from }-to-${ d.to }.csv`;
@@ -158,6 +161,28 @@ export default function ReportsView( { businessType } ) {
 						</Stack>
 						<AreaChart perDay={ d.perDay } metric={ isTakeaway && ! isDinein ? 'revenue' : metric } money={ money } />
 					</Card>
+
+					{ /* Tax by rate (only once orders carry tax) */ }
+					{ ( d.tax || [] ).length > 0 && (
+						<Panel title={ __( 'Tax by rate' ) } sx={ { mb: 3 } }>
+							<Box component="table" className="dinekit-report-tax" sx={ { width: '100%', borderCollapse: 'collapse', fontSize: 13.5, fontVariantNumeric: 'tabular-nums', '& td, & th': { py: 0.75, pl: 2, borderBottom: `1px solid ${ tokens.soft }` }, '& th': { textAlign: 'right', fontWeight: 600, color: tokens.muted, fontSize: 12 }, '& td': { textAlign: 'right' }, '& td:first-of-type, & th:first-of-type': { textAlign: 'left' } } }>
+								<thead>
+									<tr><th>{ __( 'Rate' ) }</th><th>{ __( 'Net' ) }</th><th>{ __( 'Tax' ) }</th><th>{ __( 'Gross' ) }</th></tr>
+								</thead>
+								<tbody>
+									{ d.tax.map( ( r, i ) => (
+										<tr key={ i }>
+											<td>{ r.name } { Number( r.rate ) }%</td>
+											<td>{ money( r.net ) }</td>
+											<td style={ { fontWeight: 600 } }>{ money( r.tax ) }</td>
+											<td>{ money( r.gross ) }</td>
+										</tr>
+									) ) }
+								</tbody>
+							</Box>
+							<Muted>{ __( 'From the tax stored on each order when it was sold, after refunds and discounts. Cancelled orders are left out.' ) }</Muted>
+						</Panel>
+					) }
 
 					<Stack direction={ { xs: 'column', lg: 'row' } } spacing={ 3 } alignItems="flex-start">
 						{ /* Top dishes */ }

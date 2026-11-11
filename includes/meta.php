@@ -201,6 +201,8 @@ function sanitize_group( $group ) {
 				// Optional per-option cost (private) + calories, for ingredient-level detail.
 				'cost'     => isset( $opt['cost'] ) ? preg_replace( '/[^0-9.]/', '', (string) $opt['cost'] ) : '',
 				'calories' => isset( $opt['calories'] ) ? preg_replace( '/[^0-9]/', '', (string) $opt['calories'] ) : '',
+				// Optional tax rate id for this option ('' = the group's, else the dish's).
+				'tax'      => isset( $opt['tax'] ) && preg_match( '/^tr_[a-z0-9]{4,20}$/', (string) $opt['tax'] ) ? (string) $opt['tax'] : '',
 			);
 		}
 	}
@@ -212,6 +214,7 @@ function sanitize_group( $group ) {
 		'type'    => $type,
 		'min'     => $min,
 		'max'     => $max,
+		'tax'     => isset( $group['tax'] ) && preg_match( '/^tr_[a-z0-9]{4,20}$/', (string) $group['tax'] ) ? (string) $group['tax'] : '',
 		'options' => $options,
 	);
 }

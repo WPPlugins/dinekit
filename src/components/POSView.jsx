@@ -23,6 +23,7 @@ import { useSyncRevision, useOnline } from '../lib/useSync';
 import { offlineQueue } from '../lib/offlineQueue';
 import { indexMenu, mirrorLine, localOrder, fold, isUnsynced } from '../lib/posOffline';
 import { printDoc, esc } from '../lib/print';
+import { receiptHeader, receiptTax } from '../lib/receiptTax';
 import Page from './ui/Page';
 import PageHeader from './ui/PageHeader';
 import Card from './ui/Card';
@@ -1783,7 +1784,7 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 		try {
 			let updated;
 			try {
-				updated = await api.updateOrder( order.id, { action: 'tender', tenderType: type, amount, ref } );
+				updated = await api.updateOrder( order.id, { action: 'tender', tenderType: type, amount, ref, takenAt: new Date().toISOString() } );
 			} catch ( e ) {
 				if ( ! isQueued( e ) ) {
 					throw e;
@@ -1928,8 +1929,10 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 		printDoc(
 			sprintf( __( 'Receipt #%s' ), o.number ),
 			'<style>body{font-family:monospace;font-size:12px;max-width:300px;margin:0 auto}h2{text-align:center;margin:4px 0}table{width:100%;border-collapse:collapse}td{padding:1px 0}.r{text-align:right}hr{border:none;border-top:1px dashed #000;margin:6px 0}.tot{font-weight:700;font-size:14px}</style>' +
+			receiptHeader( o, esc ) +
 			`<h2>${ esc( __( 'Receipt' ) ) }</h2><div style="text-align:center">${ esc( sprintf( __( 'Order #%s' ), o.number ) ) }${ o.table ? ' · ' + esc( o.table ) : '' }</div><hr>` +
 			`<table>${ rows }</table><hr><table>${ extra.join( '' ) }<tr class="tot"><td>${ esc( __( 'Total' ) ) }</td><td class="r">${ money( o.grandTotal ) }</td></tr></table>` +
+			receiptTax( o, esc, money ) +
 			( tenders ? `<hr><table>${ tenders }${ changeGiven ? `<tr><td>${ esc( __( 'Change' ) ) }</td><td class="r">${ money( changeGiven ) }</td></tr>` : '' }</table>` : '' ) + // wording-ignore
 			`<hr><div style="text-align:center">${ esc( __( 'Thank you!' ) ) }</div>`
 		);
@@ -1992,6 +1995,11 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 					{ Number( order.tip ) > 0 && <Row label={ __( 'Tip' ) } value={ money( order.tip ) } /> }
 					<Box sx={ { borderTop: `1px solid ${ tokens.soft }`, mt: 0.75, pt: 0.75 } }>
 						<Row label={ __( 'Total' ) } value={ money( grand ) } bold />
+						{ order.tax && Number( order.tax.tax ) > 0 && (
+							<Box className="dinekit-bill-tax">
+								<Row label={ __( 'Includes tax' ) } value={ money( order.tax.tax ) } />
+							</Box>
+						) }
 						{ Number( order.paid ) > 0 && <Row label={ __( 'Paid' ) } value={ money( order.paid ) } /> }
 						<Row label={ __( 'Balance' ) } value={ money( balance ) } bold accent />
 					</Box>

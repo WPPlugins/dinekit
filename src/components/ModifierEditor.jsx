@@ -23,6 +23,7 @@ import EditIcon from '@mui/icons-material/Edit';
 import { tokens } from '../theme';
 import { isMoneyish, isIntish } from '../lib/numbers';
 import { blankGroup } from '../lib/optionGroups';
+import { useTaxRates, rateLabel } from '../lib/taxRates';
 import SharedGroupDialog from './SharedGroupDialog';
 import { __, _n, sprintf } from '../lib/i18n';
 
@@ -76,6 +77,7 @@ export default function ModifierEditor( {
 			type: g.type,
 			min: g.min,
 			max: g.max,
+			tax: g.tax || '',
 			options: g.options || [],
 		} );
 		if ( created && created.id ) {
@@ -235,6 +237,7 @@ function SharedCard( { g, usedBy, onEdit, onCopy, onRemove } ) {
 // Type, min/max and the option rows of one group (shared by the dish editor
 // and the shared-group dialog).
 export function GroupFields( { g, onPatch } ) {
+	const rates = useTaxRates();
 	const setOpt = ( oi, patch ) => onPatch( { options: ( g.options || [] ).map( ( o, idx ) => ( idx === oi ? { ...o, ...patch } : o ) ) } );
 	const addOpt = () => onPatch( { options: [ ...( g.options || [] ), { label: '', price: '' } ] } );
 	const removeOpt = ( oi ) => onPatch( { options: ( g.options || [] ).filter( ( _, idx ) => idx !== oi ) } );
@@ -268,6 +271,22 @@ export function GroupFields( { g, onPatch } ) {
 							onChange={ ( e ) => onPatch( { max: Math.max( 0, parseInt( e.target.value, 10 ) || 0 ) } ) }
 							sx={ { width: 74 } }
 						/>
+						{ rates.length > 0 && (
+							<TextField
+								select
+								size="small"
+								label={ __( 'Tax' ) }
+								value={ g.tax || '' }
+								onChange={ ( e ) => onPatch( { tax: e.target.value } ) }
+								sx={ { minWidth: 160 } }
+								data-dk="group-tax"
+							>
+								<MenuItem value="">{ __( 'Same as the dish' ) }</MenuItem>
+								{ rates.map( ( r ) => (
+									<MenuItem key={ r.id } value={ r.id }>{ rateLabel( r ) }</MenuItem>
+								) ) }
+							</TextField>
+						) }
 					</>
 				) }
 			</Stack>
@@ -278,6 +297,7 @@ export function GroupFields( { g, onPatch } ) {
 						key={ oi }
 						g={ g }
 						o={ o }
+						rates={ rates }
 						onChange={ ( patch ) => setOpt( oi, patch ) }
 						onRemove={ () => removeOpt( oi ) }
 					/>
@@ -292,8 +312,9 @@ export function GroupFields( { g, onPatch } ) {
 
 // One option row, with an optional (collapsed by default) cost + calories detail
 // so ingredient-level pricing/nutrition stays subtle until you want it.
-function OptionRow( { g, o, onChange, onRemove } ) {
-	const [ open, setOpen ] = React.useState( !! ( o.cost || o.calories ) );
+function OptionRow( { g, o, rates = [], onChange, onRemove } ) {
+	const [ open, setOpen ] = React.useState( !! ( o.cost || o.calories || o.tax ) );
+	const taxable = g.type === 'choose' && rates.length > 0;
 	return (
 		<Box>
 			<Stack direction="row" spacing={ 1 } alignItems="center" flexWrap="wrap" useFlexGap sx={ { rowGap: 1 } }>
@@ -314,7 +335,7 @@ function OptionRow( { g, o, onChange, onRemove } ) {
 						sx={ { width: 84 } }
 					/>
 				) }
-				<IconButton size="small" title={ __( 'Cost & calories (optional)' ) } onClick={ () => setOpen( ( v ) => ! v ) } sx={ { color: open ? tokens.accent : tokens.muted2 } }>
+				<IconButton size="small" title={ taxable ? __( 'Cost, calories and tax (optional)' ) : __( 'Cost & calories (optional)' ) } onClick={ () => setOpen( ( v ) => ! v ) } sx={ { color: open ? tokens.accent : tokens.muted2 } }>
 					<TuneIcon sx={ { fontSize: 16 } } />
 				</IconButton>
 				<IconButton size="small" onClick={ onRemove } sx={ { color: tokens.muted2 } }>
@@ -325,6 +346,14 @@ function OptionRow( { g, o, onChange, onRemove } ) {
 				<Stack direction="row" spacing={ 1 } sx={ { mt: 0.75, pl: 0.5 } }>
 					<TextField size="small" placeholder={ __( 'Cost' ) } value={ o.cost || '' } error={ ! isMoneyish( o.cost ) } onChange={ ( e ) => onChange( { cost: e.target.value } ) } sx={ { width: 100 } } />
 					<TextField size="small" placeholder={ __( 'kcal' ) } value={ o.calories || '' } error={ ! isIntish( o.calories ) } onChange={ ( e ) => onChange( { calories: e.target.value } ) } sx={ { width: 100 } } />
+					{ taxable && (
+						<TextField select size="small" value={ o.tax || '' } onChange={ ( e ) => onChange( { tax: e.target.value } ) } sx={ { minWidth: 160 } } inputProps={ { 'aria-label': __( 'Tax for this option' ) } }>
+							<MenuItem value="">{ __( 'Same as the group' ) }</MenuItem>
+							{ rates.map( ( r ) => (
+								<MenuItem key={ r.id } value={ r.id }>{ rateLabel( r ) }</MenuItem>
+							) ) }
+						</TextField>
+					) }
 				</Stack>
 			) }
 		</Box>

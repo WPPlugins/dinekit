@@ -1130,6 +1130,7 @@ function item_response( $post ) {
 		'modifierSource'  => array_values( $modifier_source ),
 		'badge'           => (string) get_post_meta( $post->ID, 'dinekit_badge', true ),
 		'station'         => 'bar' === get_post_meta( $post->ID, 'dinekit_station', true ) ? 'bar' : 'kitchen',
+		'taxRate'         => (string) get_post_meta( $post->ID, 'dinekit_tax_rate', true ),
 		'available'       => 'out' !== (string) get_post_meta( $post->ID, 'dinekit_stock', true ),
 		'sections'        => $term_ids( 'dinekit_section' ),
 		'menus'           => $term_ids( 'dinekit_menu' ),
@@ -1557,6 +1558,15 @@ function apply_item_fields( $post_id, $request ) {
 	}
 	if ( null !== $request->get_param( 'station' ) ) {
 		update_post_meta( $post_id, 'dinekit_station', 'bar' === $request->get_param( 'station' ) ? 'bar' : 'kitchen' );
+	}
+	if ( null !== $request->get_param( 'taxRate' ) ) {
+		// '' = use the section's / menu's / default rate.
+		$tax_rate = (string) $request->get_param( 'taxRate' );
+		if ( preg_match( '/^tr_[a-z0-9]{4,20}$/', $tax_rate ) ) {
+			update_post_meta( $post_id, 'dinekit_tax_rate', $tax_rate );
+		} else {
+			delete_post_meta( $post_id, 'dinekit_tax_rate' );
+		}
 	}
 	if ( null !== $request->get_param( 'available' ) ) {
 		// Availability is stored as the 86 flag: '' = available, 'out' = 86'd.

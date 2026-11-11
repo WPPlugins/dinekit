@@ -16,6 +16,7 @@ import Page from './ui/Page';
 import PageHeader from './ui/PageHeader';
 import Card from './ui/Card';
 import { COUNTRIES, postcodeLabel, regionLabel } from '../lib/l10n';
+import TaxSettings from './TaxSettings';
 import { __, sprintf } from '../lib/i18n';
 
 // Venue categories — keys mirror includes/settings.php venue_types(), which
@@ -234,6 +235,8 @@ export default function SettingsView() {
 						</Stack>
 					</Stack>
 				</Card>
+
+				<TaxSettings />
 			</Stack>
 		</Page>
 	);

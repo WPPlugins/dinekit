@@ -15,7 +15,9 @@ import {
 	ToggleButton,
 	ToggleButtonGroup,
 	Collapse,
+	MenuItem,
 } from '../ui';
+import { useTaxRates, rateLabel } from '../lib/taxRates';
 import CloseIcon from '@mui/icons-material/Close';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
@@ -71,6 +73,7 @@ function Section( { title, subtitle, defaultOpen = false, children } ) {
 export default function ItemEditor( { item, store, onArchive, onClose } ) {
 	const { data } = store;
 	const [ form, setForm ] = useState( item );
+	const taxRates = useTaxRates();
 	const debounceRef = useRef( null );
 	// Changes awaiting the debounced save, tagged with the item they belong to so
 	// switching items mid-edit can't post one dish's text onto another.
@@ -436,6 +439,25 @@ export default function ItemEditor( { item, store, onArchive, onClose } ) {
 					</ToggleButtonGroup>
 					<Typography sx={ { fontSize: 12, color: tokens.muted2, mt: 0.5 } }>{ __( 'Which pass this prints to on order tickets.' ) }</Typography>
 				</Box>
+
+				{ taxRates.length > 0 && (
+					<Box>
+						<Typography sx={ labelSx }>{ __( 'Tax rate' ) }</Typography>
+						<TextField
+							select
+							value={ form.taxRate || '' }
+							onChange={ ( e ) => setNow( 'taxRate', e.target.value ) }
+							sx={ { minWidth: 240 } }
+							data-dk="item-tax"
+						>
+							<MenuItem value="">{ __( 'Automatic (from the section, menu or default)' ) }</MenuItem>
+							{ taxRates.map( ( r ) => (
+								<MenuItem key={ r.id } value={ r.id }>{ rateLabel( r ) }</MenuItem>
+							) ) }
+						</TextField>
+						<Typography sx={ { fontSize: 12, color: tokens.muted2, mt: 0.5 } }>{ __( 'Only needed when this dish is taxed differently from the rest of its section.' ) }</Typography>
+					</Box>
+				) }
 
 				<Box>
 					<Stack direction="row" alignItems="center" justifyContent="space-between" spacing={ 2 }>

@@ -112,6 +112,12 @@ final class Plugin {
 		if ( $this->load( 'cash.php' ) ) {
 			Cash\init();
 		}
+		if ( $this->load( 'ledger.php' ) ) {
+			Ledger\init();
+		}
+		if ( $this->load( 'tax.php' ) ) {
+			Tax\init();
+		}
 		if ( $this->load( 'terminal.php' ) ) {
 			Terminal\init();
 		}
