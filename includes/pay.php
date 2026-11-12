@@ -163,6 +163,11 @@ function rest_intent( $request ) {
 	if ( $amt <= 0 ) {
 		return new \WP_Error( 'dinekit_pay_settled', __( 'This bill is already paid.', 'dinekit' ), array( 'status' => 400 ) );
 	}
+	// Checked before the card is charged: the guest is told, not the kitchen.
+	require_once DINEKIT_DIR . 'includes/ordering/ordering.php';
+	if ( is_wp_error( \DineKit\Ordering\can_settle( $id, $amt ) ) ) {
+		return new \WP_Error( 'dinekit_unsent_items', __( 'Part of your order is still being sent to the kitchen. Please try again in a moment, or ask a member of staff.', 'dinekit' ), array( 'status' => 409 ) );
+	}
 	$params = \DineKit\Payments\intent_params(
 		$amt,
 		array(

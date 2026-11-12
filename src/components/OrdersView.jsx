@@ -497,7 +497,7 @@ export default function OrdersView() {
 		const line = ( li ) => {
 			let s = '<div class="dinekit-row"><span><strong>' + li.qty + '×</strong> ' + esc( li.title ) +
 				( li.priceLabel ? ' (' + esc( li.priceLabel ) + ')' : '' ) + '</span></div>';
-			const mods = li.chosen.map( ( c ) => c.label ).concat( ( li.removed || [] ).map( ( r ) => sprintf( __( 'no %s' ), r ) ) );
+			const mods = ( li.chosen || [] ).map( ( c ) => c.label ).concat( ( li.removed || [] ).map( ( r ) => sprintf( __( 'no %s' ), r ) ) );
 			if ( mods.length ) {
 				s += '<div style="font-size:13px;color:#64748b;padding:2px 0 6px 16px">' + esc( mods.join( ', ' ) ) + '</div>';
 			}
@@ -783,7 +783,7 @@ export default function OrdersView() {
 											<Typography sx={ { fontSize: 12.5, color: tokens.muted, lineHeight: 1.6 } }>
 												{ o.items.map( ( li ) => {
 													const extra = [ li.priceLabel ]
-														.concat( li.chosen.map( ( c ) => c.label ) )
+														.concat( ( li.chosen || [] ).map( ( c ) => c.label ) )
 														.concat( ( li.removed || [] ).map( ( r ) => sprintf( __( 'no %s' ), r ) ) )
 														.filter( Boolean );
 													return `${ li.qty }× ${ li.title }${ extra.length ? ` (${ extra.join( ', ' ) })` : '' }`;
@@ -1428,9 +1428,11 @@ function OrderDetail( { order, money, onTakePayment, onClose, onResend, onCancel
 					<Box data-dk="receipt-log" sx={ { mt: 0.5 } }>
 						{ order.receiptLog.slice( -5 ).map( ( e, i ) => (
 							<Typography key={ i } sx={ { fontSize: 12, color: tokens.muted } }>
-								{ new Date( e.at ).toLocaleString() } · { e.how === 'email' ? __( 'Emailed' ) : ( e.copy ? __( 'Printed (copy)' ) : __( 'Printed' ) ) }{ e.by ? ' · ' + e.by : '' }
+								{ new Date( e.at ).toLocaleString() } · { e.how === 'email' ? __( 'Email sent' ) : ( e.copy ? __( 'Sent to printer (copy)' ) : __( 'Sent to printer' ) ) }{ e.by ? ' · ' + e.by : '' }
 							</Typography>
 						) ) }
+						{ /* We can see the print being started, not paper coming out. */ }
+						<Typography sx={ { fontSize: 11.5, color: tokens.muted, fontStyle: 'italic' } }>{ __( 'Logged when a print is started. DineKit can’t see whether the printer actually printed it.' ) }</Typography>
 					</Box>
 				) }
 				{ canTakePayment( order ) && onTakePayment && (

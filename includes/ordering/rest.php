@@ -260,6 +260,10 @@ function order_response( $id ) {
 		'tenders'      => $tenders,
 		// Tax inside the bill, from the rates stored on the order (null when none).
 		'tax'          => \DineKit\Tax\summary( $id ),
+		// The original sale's tax, kept as it was when the bill was paid (refunds
+		// never change it; each refund's own tax is on its payment record). Null
+		// until the order is paid in full or refunded.
+		'taxSale'      => json_decode( (string) get_post_meta( $id, 'dinekit_order_tax_sale', true ), true ),
 		// The restaurant's legal details for receipts (only the filled-in ones).
 		'business'     => (object) \DineKit\Tax\business(),
 		'service'      => number_format( $service, 2, '.', '' ),
@@ -615,6 +619,10 @@ function update_order( $request ) {
 		$lines_in = $request->get_param( 'lines' );
 		if ( is_array( $lines_in ) && ! empty( $lines_in ) ) {
 			$amount = Ordering\refund_lines( $id, array_map( 'intval', $lines_in ) );
+			if ( is_wp_error( $amount ) ) {
+				forget_action_ref( $id, $action_ref ); // Nothing changed: a retry must run.
+				return $amount;
+			}
 			if ( $amount > 0 ) {
 				/* translators: 1: amount, 2: order number. */
 				\DineKit\Activity\log( 'refund', sprintf( __( 'Partially refunded %1$s on order #%2$d', 'dinekit' ), number_format( $amount, 2 ), $num ) );
@@ -626,7 +634,7 @@ function update_order( $request ) {
 			// manual refund so the order + books reflect it.
 			if ( '' === (string) get_post_meta( $id, 'dinekit_order_pi', true ) && in_array( (string) get_post_meta( $id, 'dinekit_order_payment', true ), array( 'paid', 'part_refunded' ), true ) ) {
 				update_post_meta( $id, 'dinekit_order_payment', 'refunded' );
-				Ordering\ledger_manual_refund( $id, max( 0, Ordering\grand_total( $id ) - (float) get_post_meta( $id, 'dinekit_order_refunded', true ) ) );
+				Ordering\ledger_manual_refund( $id, max( 0, Ordering\grand_total( $id ) - (float) get_post_meta( $id, 'dinekit_order_refunded', true ) ), '', Ordering\full_refund_extra( $id ) );
 			}
 			Ordering\log_event( $id, __( 'Refunded', 'dinekit' ) );
 			/* translators: %d: order number. */
@@ -649,6 +657,14 @@ function update_order( $request ) {
 		// Optional ticket note for THIS round ("no rush", "allergy at seat 2")
 		// — rides on the round's lines, shows on the KDS ticket and prints.
 		Ordering\fire_unfired( $id, sanitize_text_field( (string) $request->get_param( 'fireNote' ) ) );
+		// A tab paid in full while dishes were still unsent (a card or offline cash
+		// payment that arrived first) closes once the last of them is sent.
+		if ( 'paid' === (string) get_post_meta( $id, 'dinekit_order_payment', true )
+			&& 'dine_in' === (string) get_post_meta( $id, 'dinekit_order_channel', true )
+			&& 'completed' !== (string) get_post_meta( $id, 'dinekit_order_status', true )
+			&& 0 === Ordering\unsent_dine_in_lines( $id ) ) {
+			Ordering\close_settled_tab( $id );
+		}
 	} elseif ( 'kitchen_stage' === $action ) {
 		// Advance ONE fired round (identified by its firedAt) through the kitchen —
 		// new → preparing → ready → done — independently of the tab's other rounds.
@@ -768,8 +784,22 @@ function update_order( $request ) {
 			}
 		}
 		$amt = round( (float) $request->get_param( 'amount' ), 2 );
+		// Cash the till took while offline is replayed later: that money has
+		// already changed hands, so it is always recorded.
+		$replayed = (bool) $request->get_param( 'replayed' );
+		if ( ! $replayed ) {
+			$ok = Ordering\can_settle( $id, $amt );
+			if ( is_wp_error( $ok ) ) {
+				forget_action_ref( $id, $action_ref );
+				return $ok;
+			}
+		}
 		require_once DINEKIT_DIR . 'includes/ledger.php';
-		Ordering\add_tender( $id, $ttype, $amt, '', sanitize_text_field( (string) $request->get_param( 'ref' ) ), \DineKit\Ledger\clean_taken_at( (string) $request->get_param( 'takenAt' ) ) );
+		$saved = Ordering\add_tender( $id, $ttype, $amt, '', sanitize_text_field( (string) $request->get_param( 'ref' ) ), \DineKit\Ledger\clean_taken_at( (string) $request->get_param( 'takenAt' ) ), $replayed );
+		if ( is_wp_error( $saved ) ) {
+			forget_action_ref( $id, $action_ref );
+			return $saved;
+		}
 		require_once DINEKIT_DIR . 'includes/settings.php';
 		$sym = isset( \DineKit\Settings\get()['currency'] ) ? \DineKit\Settings\get()['currency'] : '£';
 		/* translators: 1: order number, 2: currency symbol, 3: amount, 4: tender type. */
@@ -956,6 +986,11 @@ function update_order( $request ) {
 			}
 		}
 	} elseif ( 'close' === $action ) {
+		$ok = Ordering\can_settle( $id );
+		if ( is_wp_error( $ok ) ) {
+			forget_action_ref( $id, $action_ref );
+			return $ok;
+		}
 		update_post_meta( $id, 'dinekit_order_status', 'completed' );
 		Ordering\log_event( $id, __( 'Tab closed', 'dinekit' ) );
 		// Shared with the settle path in add_tender() so the two can't drift.
@@ -974,6 +1009,13 @@ function update_order( $request ) {
 			return $accepted;
 		}
 		$status = '';
+	}
+	if ( 'completed' === $status ) {
+		$ok = Ordering\can_settle( $id );
+		if ( is_wp_error( $ok ) ) {
+			forget_action_ref( $id, $action_ref );
+			return $ok;
+		}
 	}
 	if ( '' !== $status && array_key_exists( $status, $statuses ) ) {
 		update_post_meta( $id, 'dinekit_order_status', $status );

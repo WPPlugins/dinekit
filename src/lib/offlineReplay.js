@@ -34,6 +34,11 @@ function emit( state ) {
 // Raw send — deliberately NOT api.request(), so a failure here can never be
 // re-queued into the queue we are currently draining.
 async function send( method, path, body ) {
+	// Cash taken while offline has already changed hands: the server must record
+	// it even if the bill has moved on since (it never refuses a replayed payment).
+	if ( body && 'tender' === body.action ) {
+		body = { ...body, replayed: true };
+	}
 	const res = await fetch( cfg.restUrl + path.replace( /^\//, '' ), {
 		method,
 		credentials: 'same-origin',

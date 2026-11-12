@@ -36,6 +36,9 @@ function init() {
 	// light today's floor. Real services forget things — the software tidies.
 	add_action( 'init', __NAMESPACE__ . '\\schedule_sweep' );
 	add_action( 'dinekit_daily_sweep', __NAMESPACE__ . '\\sweep_stale_service' );
+	// Payment records that could not be written when the money was taken.
+	add_action( 'dinekit_ledger_repair', __NAMESPACE__ . '\\repair_ledger' );
+	add_action( 'dinekit_daily_sweep', __NAMESPACE__ . '\\repair_ledger' );
 }
 
 /**
@@ -354,40 +357,42 @@ function register() {
 	);
 
 	$meta = array(
-		'dinekit_order_number'       => 'integer',
-		'dinekit_order_items'        => 'string',  // JSON of recomputed lines.
-		'dinekit_order_total'        => 'string',  // Decimal string.
-		'dinekit_order_status'       => 'string',
-		'dinekit_order_name'         => 'string',
-		'dinekit_order_email'        => 'string',
-		'dinekit_order_phone'        => 'string',
-		'dinekit_order_notes'        => 'string',
-		'dinekit_order_when'         => 'string',  // 'asap' or H:i.
-		'dinekit_order_when_date'    => 'string',  // Y-m-d when scheduled for a future day ('' = today).
-		'dinekit_order_checked'      => 'string',  // ISO time the floor last checked the table.
-		'dinekit_order_slot'         => 'string',  // Kitchen capacity slot key (Y-m-d H:i bucket).
-		'dinekit_order_payment'      => 'string',  // unpaid | pending | authorized | paid | refunded | released | on_collection.
-		'dinekit_order_source'       => 'string',
-		'dinekit_order_pi'           => 'string',  // Stripe PaymentIntent id.
-		'dinekit_order_archived'     => 'integer', // 1 = archived (never hard-deleted).
-		'dinekit_order_history'      => 'string',  // JSON: [{t:ISO, e:event}] audit trail.
-		'dinekit_order_refund_due'   => 'integer', // 1 = a refund is owed but failed automatically.
-		'dinekit_order_email_log'    => 'string',  // JSON: [{t,to,type,ok}] email sends.
-		'dinekit_order_printed'      => 'string',  // ISO time the ticket was last printed.
-		'dinekit_order_fulfilment'   => 'string',  // collection | delivery.
-		'dinekit_order_address'      => 'string',  // Delivery address (when delivery).
-		'dinekit_order_fee'          => 'string',  // Delivery fee (decimal string).
-		'dinekit_order_channel'      => 'string',  // online | takeaway | dine_in | delivery (POS).
-		'dinekit_order_table_id'     => 'integer', // Dine-in table (POS); reuses dinekit_table.
-		'dinekit_order_covers'       => 'integer', // Dine-in party size (POS).
-		'dinekit_order_tenders'      => 'string',  // JSON: [{type,amount,t}] payments taken (POS).
-		'dinekit_order_service'      => 'string',  // Service charge (decimal string).
-		'dinekit_order_tip'          => 'string',  // Tip (decimal string).
-		'dinekit_order_discount'     => 'string',  // Discount (decimal string).
-		'dinekit_order_pay_token'    => 'string',  // Public pay-by-QR token.
-		'dinekit_order_member'       => 'integer', // Loyalty member on the tab.
-		'dinekit_order_redeem'       => 'integer', // Points redeemed on this order.
-		'dinekit_order_loyalty_done' => 'integer', // 1 once points have been awarded.
+		'dinekit_order_number'         => 'integer',
+		'dinekit_order_items'          => 'string',  // JSON of recomputed lines.
+		'dinekit_order_total'          => 'string',  // Decimal string.
+		'dinekit_order_status'         => 'string',
+		'dinekit_order_name'           => 'string',
+		'dinekit_order_email'          => 'string',
+		'dinekit_order_phone'          => 'string',
+		'dinekit_order_notes'          => 'string',
+		'dinekit_order_when'           => 'string',  // 'asap' or H:i.
+		'dinekit_order_when_date'      => 'string',  // Y-m-d when scheduled for a future day ('' = today).
+		'dinekit_order_checked'        => 'string',  // ISO time the floor last checked the table.
+		'dinekit_order_slot'           => 'string',  // Kitchen capacity slot key (Y-m-d H:i bucket).
+		'dinekit_order_payment'        => 'string',  // unpaid | pending | authorized | paid | refunded | released | on_collection.
+		'dinekit_order_source'         => 'string',
+		'dinekit_order_pi'             => 'string',  // Stripe PaymentIntent id.
+		'dinekit_order_archived'       => 'integer', // 1 = archived (never hard-deleted).
+		'dinekit_order_history'        => 'string',  // JSON: [{t:ISO, e:event}] audit trail.
+		'dinekit_order_refund_due'     => 'integer', // 1 = a refund is owed but failed automatically.
+		'dinekit_order_tax_sale'       => 'string',  // JSON: the original sale's tax, written once, never changed.
+		'dinekit_order_ledger_missing' => 'integer', // 1 = a payment's record still has to be written (repair_ledger()).
+		'dinekit_order_email_log'      => 'string',  // JSON: [{t,to,type,ok}] email sends.
+		'dinekit_order_printed'        => 'string',  // ISO time the ticket was last printed.
+		'dinekit_order_fulfilment'     => 'string',  // collection | delivery.
+		'dinekit_order_address'        => 'string',  // Delivery address (when delivery).
+		'dinekit_order_fee'            => 'string',  // Delivery fee (decimal string).
+		'dinekit_order_channel'        => 'string',  // online | takeaway | dine_in | delivery (POS).
+		'dinekit_order_table_id'       => 'integer', // Dine-in table (POS); reuses dinekit_table.
+		'dinekit_order_covers'         => 'integer', // Dine-in party size (POS).
+		'dinekit_order_tenders'        => 'string',  // JSON: [{type,amount,t}] payments taken (POS).
+		'dinekit_order_service'        => 'string',  // Service charge (decimal string).
+		'dinekit_order_tip'            => 'string',  // Tip (decimal string).
+		'dinekit_order_discount'       => 'string',  // Discount (decimal string).
+		'dinekit_order_pay_token'      => 'string',  // Public pay-by-QR token.
+		'dinekit_order_member'         => 'integer', // Loyalty member on the tab.
+		'dinekit_order_redeem'         => 'integer', // Points redeemed on this order.
+		'dinekit_order_loyalty_done'   => 'integer', // 1 once points have been awarded.
 	);
 	foreach ( $meta as $key => $type ) {
 		register_post_meta(
@@ -1231,9 +1236,10 @@ function capture_payment( $id ) {
  * @param mixed               $obj      Stripe PaymentIntent or Refund object (array), if any.
  * @param float               $fallback Amount to use when Stripe's object has none (0 = grand total).
  * @param string              $reason   Why (refunds).
+ * @param array<string,mixed> $extra    Extra record fields (a refund's tax and lines).
  * @return void
  */
-function ledger_card( $id, $kind, $pi, $obj, $fallback = 0.0, $reason = '' ) {
+function ledger_card( $id, $kind, $pi, $obj, $fallback = 0.0, $reason = '', $extra = array() ) {
 	require_once DINEKIT_DIR . 'includes/ledger.php';
 	require_once DINEKIT_DIR . 'includes/payments.php';
 	$obj      = is_array( $obj ) ? $obj : array();
@@ -1263,6 +1269,8 @@ function ledger_card( $id, $kind, $pi, $obj, $fallback = 0.0, $reason = '' ) {
 			'provider_ref' => $is_refund ? (string) ( $obj['id'] ?? '' ) : $pi,
 			'links_to'     => $is_refund ? \DineKit\Ledger\payment_for( $id, $pi ) : 0,
 			'reason'       => $reason,
+			'tax'          => $extra['tax'] ?? null,
+			'lines'        => $extra['lines'] ?? null,
 		)
 	);
 }
@@ -1274,9 +1282,10 @@ function ledger_card( $id, $kind, $pi, $obj, $fallback = 0.0, $reason = '' ) {
  * @param int    $id     Order id.
  * @param float  $amount Amount refunded.
  * @param string $reason Why.
+ * @param array<string,mixed> $extra Extra record fields (the refund's tax and lines).
  * @return void
  */
-function ledger_manual_refund( $id, $amount, $reason = '' ) {
+function ledger_manual_refund( $id, $amount, $reason = '', $extra = array() ) {
 	if ( $amount <= 0 ) {
 		return;
 	}
@@ -1304,6 +1313,8 @@ function ledger_manual_refund( $id, $amount, $reason = '' ) {
 			'via'      => 'manager',
 			'links_to' => $links_to,
 			'reason'   => $reason,
+			'tax'      => $extra['tax'] ?? null,
+			'lines'    => $extra['lines'] ?? null,
 		)
 	);
 }
@@ -1343,7 +1354,7 @@ function release_or_refund( $id ) {
 			update_post_meta( $id, 'dinekit_order_refund_due', 0 );
 			log_event( $id, __( 'Refunded — please let the customer know', 'dinekit' ) );
 			// Stripe refunds what is left on the intent; mirror that figure.
-			ledger_card( $id, 'refund', $pi, $res, max( 0, grand_total( $id ) - (float) get_post_meta( $id, 'dinekit_order_refunded', true ) ) );
+			ledger_card( $id, 'refund', $pi, $res, max( 0, grand_total( $id ) - (float) get_post_meta( $id, 'dinekit_order_refunded', true ) ), '', namespace\full_refund_extra( $id ) );
 		} else {
 			update_post_meta( $id, 'dinekit_order_refund_due', 1 );
 			log_event( $id, sprintf( /* translators: %s: error message. */ __( 'Refund failed (needs manual action): %s', 'dinekit' ), $res->get_error_message() ) );
@@ -1371,13 +1382,13 @@ function refund_lines( $id, $indexes ) {
 	$amount = 0.0;
 	$labels = array();
 	$lines  = array();
-	foreach ( $indexes as $i ) {
-		$i = (int) $i;
+	$picked = array();
+	foreach ( array_unique( array_map( 'intval', (array) $indexes ) ) as $i ) {
 		if ( isset( $items[ $i ] ) && empty( $items[ $i ]['refunded'] ) ) {
-			$amount                 += (float) ( $items[ $i ]['lineTotal'] ?? 0 );
-			$lines[]                 = $items[ $i ];
-			$items[ $i ]['refunded'] = true;
-			$labels[]                = ( $items[ $i ]['qty'] ?? 1 ) . '× ' . ( $items[ $i ]['title'] ?? __( 'item', 'dinekit' ) );
+			$amount  += (float) ( $items[ $i ]['lineTotal'] ?? 0 );
+			$lines[]  = $items[ $i ];
+			$picked[] = $i;
+			$labels[] = ( $items[ $i ]['qty'] ?? 1 ) . '× ' . ( $items[ $i ]['title'] ?? __( 'item', 'dinekit' ) );
 		}
 	}
 	// When tax was added on top, the guest paid it on these lines too.
@@ -1386,17 +1397,24 @@ function refund_lines( $id, $indexes ) {
 	if ( $amount <= 0 ) {
 		return 0.0;
 	}
-	update_post_meta( $id, 'dinekit_order_items', wp_slash( wp_json_encode( $items ) ) );
 
-	$pi  = (string) get_post_meta( $id, 'dinekit_order_pi', true );
-	$pay = (string) get_post_meta( $id, 'dinekit_order_payment', true );
-	$ok  = true;
-	$res = null;
-	$why = implode( ', ', $labels );
+	$pi   = (string) get_post_meta( $id, 'dinekit_order_pi', true );
+	$pay  = (string) get_post_meta( $id, 'dinekit_order_payment', true );
+	$res  = null;
+	$why  = implode( ', ', $labels );
+	$keys = array();
+	foreach ( $picked as $i ) {
+		$keys[] = isset( $items[ $i ]['uid'] ) ? (string) $items[ $i ]['uid'] : 'i' . $i;
+	}
+	sort( $keys );
 	// A second partial refund finds the order already 'part_refunded' — the card
 	// must still be refunded, not just noted.
 	$card = '' !== $pi && in_array( $pay, array( 'paid', 'part_refunded' ), true );
 	if ( $card ) {
+		// The card is refunded FIRST. Nothing on the order changes unless Stripe
+		// confirms, so a refused refund leaves the lines refundable and the tax
+		// and totals untouched. The idempotency key makes a retry after a lost
+		// reply return the same refund rather than make a second one.
 		require_once DINEKIT_DIR . 'includes/payments.php';
 		$cur = \DineKit\Payments\charge_currency();
 		$res = \DineKit\Payments\stripe_post(
@@ -1404,15 +1422,23 @@ function refund_lines( $id, $indexes ) {
 			array(
 				'payment_intent' => $pi,
 				'amount'         => is_wp_error( $cur ) ? (int) round( $amount * 100 ) : \DineKit\Payments\minor_units( $amount, $cur ),
-			)
+			),
+			'dinekit-refund-' . $id . '-' . md5( implode( ',', $keys ) . '|' . number_format( $amount, 2, '.', '' ) )
 		);
-		$ok  = ! is_wp_error( $res );
-		if ( ! $ok ) {
-			update_post_meta( $id, 'dinekit_order_refund_due', 1 );
-			log_event( $id, sprintf( /* translators: %s: error message. */ __( 'Partial refund failed (needs manual action): %s', 'dinekit' ), $res->get_error_message() ) );
+		if ( is_wp_error( $res ) ) {
+			log_event( $id, sprintf( /* translators: %s: error message. */ __( 'Refund not made: Stripe declined it (%s). Nothing was changed; you can try again.', 'dinekit' ), $res->get_error_message() ) );
+			return new \WP_Error( 'dinekit_refund_declined', sprintf( /* translators: %s: error message. */ __( 'Stripe did not make the refund: %s. Nothing was changed on the order, so you can try again.', 'dinekit' ), $res->get_error_message() ), array( 'status' => 402 ) );
 		}
 	}
 
+	// The money has gone back (or there was no card): now record it.
+	namespace\snapshot_sale_tax( $id );
+	$before = \DineKit\Tax\summary( $id );
+	foreach ( $picked as $i ) {
+		$items[ $i ]['refunded'] = true;
+	}
+	update_post_meta( $id, 'dinekit_order_items', wp_slash( wp_json_encode( $items ) ) );
+	$after    = \DineKit\Tax\summary( $id );
 	$refunded = round( (float) get_post_meta( $id, 'dinekit_order_refunded', true ) + $amount, 2 );
 	update_post_meta( $id, 'dinekit_order_refunded', $refunded );
 
@@ -1423,13 +1449,15 @@ function refund_lines( $id, $indexes ) {
 			break;
 		}
 	}
-	if ( $ok ) {
-		update_post_meta( $id, 'dinekit_order_payment', $all_refunded ? 'refunded' : 'part_refunded' );
-		if ( $card ) {
-			ledger_card( $id, 'refund', $pi, $res, $amount, $why );
-		} else {
-			ledger_manual_refund( $id, $amount, $why );
-		}
+	update_post_meta( $id, 'dinekit_order_payment', $all_refunded ? 'refunded' : 'part_refunded' );
+	$extra = array(
+		'tax'   => namespace\tax_change( $before, $after ),
+		'lines' => namespace\refund_line_refs( $items, $picked ),
+	);
+	if ( $card ) {
+		ledger_card( $id, 'refund', $pi, $res, $amount, $why, $extra );
+	} else {
+		ledger_manual_refund( $id, $amount, $why, $extra );
 	}
 	log_event(
 		$id,
@@ -1441,6 +1469,147 @@ function refund_lines( $id, $indexes ) {
 		)
 	);
 	return $amount;
+}
+
+/**
+ * The tax a refund reverses, by rate: the summary before it minus the summary
+ * after it (positive amounts). Null when the order carries no tax.
+ *
+ * @param array<string,mixed>|null $before Tax summary before the refund.
+ * @param array<string,mixed>|null $after  Tax summary after it (null = nothing left).
+ * @return array<string,mixed>|null
+ */
+function tax_change( $before, $after ) {
+	if ( ! $before ) {
+		return null;
+	}
+	$left = array();
+	foreach ( $after ? $after['rows'] : array() as $r ) {
+		$left[ $r['id'] ] = $r;
+	}
+	$rows   = array();
+	$totals = array(
+		'gross' => 0.0,
+		'net'   => 0.0,
+		'tax'   => 0.0,
+	);
+	foreach ( $before['rows'] as $r ) {
+		$a   = $left[ $r['id'] ] ?? null;
+		$row = array(
+			'id'   => $r['id'],
+			'name' => $r['name'],
+			'rate' => $r['rate'],
+		);
+		$any = false;
+		foreach ( array( 'gross', 'net', 'tax' ) as $k ) {
+			$v             = round( (float) $r[ $k ] - ( $a ? (float) $a[ $k ] : 0 ), 2 );
+			$row[ $k ]     = number_format( $v, 2, '.', '' );
+			$any           = $any || 0.0 !== $v;
+			$totals[ $k ] += $v;
+		}
+		if ( $any ) {
+			$rows[] = $row;
+		}
+	}
+	return array(
+		'rows'      => $rows,
+		'exclusive' => ! empty( $before['exclusive'] ),
+		'gross'     => number_format( $totals['gross'], 2, '.', '' ),
+		'net'       => number_format( $totals['net'], 2, '.', '' ),
+		'tax'       => number_format( $totals['tax'], 2, '.', '' ),
+	);
+}
+
+/**
+ * The tax and lines for a refund of everything still standing on an order.
+ *
+ * @param int $id Order id.
+ * @return array<string,mixed>
+ */
+function full_refund_extra( $id ) {
+	require_once DINEKIT_DIR . 'includes/tax.php';
+	namespace\snapshot_sale_tax( $id );
+	$items  = json_decode( (string) get_post_meta( $id, 'dinekit_order_items', true ), true );
+	$items  = is_array( $items ) ? $items : array();
+	$picked = array();
+	foreach ( $items as $i => $li ) {
+		if ( empty( $li['refunded'] ) ) {
+			$picked[] = (int) $i;
+		}
+	}
+	return array(
+		'tax'   => namespace\tax_change( \DineKit\Tax\summary( $id ), null ),
+		'lines' => namespace\refund_line_refs( $items, $picked ),
+	);
+}
+
+/**
+ * Short references to the order lines a refund covers.
+ *
+ * @param array<int,array<string,mixed>> $items  Order lines.
+ * @param int[]                          $picked Line indexes.
+ * @return array<int,array<string,mixed>>
+ */
+function refund_line_refs( $items, $picked ) {
+	$out = array();
+	foreach ( $picked as $i ) {
+		if ( ! isset( $items[ $i ] ) ) {
+			continue;
+		}
+		$out[] = array(
+			'index'      => (int) $i,
+			'uid'        => (string) ( $items[ $i ]['uid'] ?? '' ),
+			'title'      => (string) ( $items[ $i ]['title'] ?? '' ),
+			'qty'        => (int) ( $items[ $i ]['qty'] ?? 1 ),
+			'line_total' => number_format( (float) ( $items[ $i ]['lineTotal'] ?? 0 ), 2, '.', '' ),
+		);
+	}
+	return $out;
+}
+
+/**
+ * Keep a permanent copy of the original sale's tax, the first time an order is
+ * paid in full or refunded: tax by rate (with food, charges and discount share),
+ * the lines sold and the charges. Never changed afterwards, so later refunds
+ * can't rewrite it. Orders paid before this existed get it rebuilt from their
+ * stored lines (refunded ones included) the first time it is needed.
+ *
+ * @param int $order_id Order id.
+ * @return void
+ */
+function snapshot_sale_tax( $order_id ) {
+	if ( '' !== (string) get_post_meta( $order_id, 'dinekit_order_tax_sale', true ) ) {
+		return;
+	}
+	require_once DINEKIT_DIR . 'includes/tax.php';
+	$sum = \DineKit\Tax\summary( $order_id, true );
+	if ( ! $sum ) {
+		return;
+	}
+	$items = json_decode( (string) get_post_meta( $order_id, 'dinekit_order_items', true ), true );
+	$lines = array();
+	foreach ( is_array( $items ) ? $items : array() as $i => $li ) {
+		$lines[] = array(
+			'index'      => (int) $i,
+			'uid'        => (string) ( $li['uid'] ?? '' ),
+			'title'      => (string) ( $li['title'] ?? '' ),
+			'qty'        => (int) ( $li['qty'] ?? 1 ),
+			'line_total' => number_format( (float) ( $li['lineTotal'] ?? 0 ), 2, '.', '' ),
+			'tax'        => isset( $li['tax'] ) && is_array( $li['tax'] ) ? $li['tax'] : array(),
+		);
+	}
+	$snap = array(
+		'taken_at'  => gmdate( 'Y-m-d\TH:i:s\Z' ),
+		'summary'   => $sum,
+		'lines'     => $lines,
+		'food'      => number_format( (float) get_post_meta( $order_id, 'dinekit_order_total', true ), 2, '.', '' ),
+		'service'   => number_format( (float) get_post_meta( $order_id, 'dinekit_order_service', true ), 2, '.', '' ),
+		'discount'  => number_format( (float) get_post_meta( $order_id, 'dinekit_order_discount', true ), 2, '.', '' ),
+		'tip'       => number_format( (float) get_post_meta( $order_id, 'dinekit_order_tip', true ), 2, '.', '' ),
+		'tax_added' => number_format( ! empty( $sum['exclusive'] ) ? (float) $sum['tax'] : 0, 2, '.', '' ),
+	);
+	// add_post_meta( unique ) can't overwrite: the first copy is the copy.
+	add_post_meta( $order_id, 'dinekit_order_tax_sale', wp_slash( wp_json_encode( $snap ) ), true );
 }
 
 /**
@@ -1740,20 +1909,25 @@ function grand_total( $order_id ) {
  * @param float  $amount   Amount.
  * @param string $via      Optional channel note (e.g. 'qr').
  * @param string $ref      Stable reference (offline queue ref or card processor ID); a repeat is ignored.
- * @param string $taken_at UTC Y-m-d H:i:s when the money was really taken ('' = now).
- * @return void
+ * @param string    $taken_at      UTC Y-m-d H:i:s when the money was really taken ('' = now).
+ * @param bool|null $already_taken True when the money has already changed hands (card
+ *                                 confirmed by Stripe, cash taken offline): it is then
+ *                                 always kept, even if its payment record must wait.
+ *                                 Null = work it out (pay-by-QR / card webhook).
+ * @return true|\WP_Error
  */
-function add_tender( $order_id, $type, $amount, $via = '', $ref = '', $taken_at = '' ) {
+function add_tender( $order_id, $type, $amount, $via = '', $ref = '', $taken_at = '', $already_taken = null ) {
 	$amount = round( (float) $amount, 2 );
 	if ( $amount <= 0 ) {
-		return;
+		return true;
 	}
+	// Card payments arrive here after Stripe has taken the money.
+	$already_taken = null === $already_taken ? ( 'qr' === $via ) : (bool) $already_taken;
 	// A payment already under way when this bill was merged (a card reader, an open
 	// pay link) belongs to the bill that now holds its food.
 	$merged_into = (int) get_post_meta( $order_id, 'dinekit_order_merged_into', true );
 	if ( $merged_into ) {
-		namespace\add_tender( $merged_into, $type, $amount, $via, $ref, $taken_at );
-		return;
+		return namespace\add_tender( $merged_into, $type, $amount, $via, $ref, $taken_at, $already_taken );
 	}
 	$tenders = json_decode( (string) get_post_meta( $order_id, 'dinekit_order_tenders', true ), true );
 	$tenders = is_array( $tenders ) ? $tenders : array();
@@ -1763,7 +1937,7 @@ function add_tender( $order_id, $type, $amount, $via = '', $ref = '', $taken_at 
 	if ( '' !== $ref ) {
 		foreach ( $tenders as $t ) {
 			if ( isset( $t['ref'] ) && $t['ref'] === $ref ) {
-				return;
+				return true;
 			}
 		}
 	}
@@ -1781,21 +1955,38 @@ function add_tender( $order_id, $type, $amount, $via = '', $ref = '', $taken_at 
 	// The permanent ledger record; its ID rides on the tender so a later removal
 	// or method change can point back at it.
 	require_once DINEKIT_DIR . 'includes/ledger.php';
-	$pid = \DineKit\Ledger\record(
-		array(
-			'order'        => $order_id,
-			'kind'         => 'payment',
-			'method'       => $type,
-			'amount'       => $amount,
-			'taken_at'     => $taken_at,
-			'via'          => '' !== $via ? $via : 'pos',
-			'ref'          => 'qr' === $via ? '' : $ref,
-			'provider_ref' => 'qr' === $via ? $ref : '',
-		),
-		false
+	$args = array(
+		'order'        => $order_id,
+		'kind'         => 'payment',
+		'method'       => $type,
+		'amount'       => $amount,
+		'taken_at'     => $taken_at,
+		'via'          => '' !== $via ? $via : 'pos',
+		'ref'          => 'qr' === $via ? '' : $ref,
+		'provider_ref' => 'qr' === $via ? $ref : '',
 	);
+	$pid  = \DineKit\Ledger\record( $args, false );
+	if ( ! $pid ) {
+		$pid = \DineKit\Ledger\record( $args, false ); // One retry: a passing database hiccup.
+	}
 	if ( $pid ) {
 		$tender['pid'] = $pid;
+	} elseif ( ! $already_taken ) {
+		// Money not yet taken: refuse, so the payment record and the bill can
+		// never disagree. Nothing has been saved; staff simply try again.
+		return new \WP_Error( 'dinekit_ledger_failed', __( 'The payment could not be saved, so nothing was recorded. Please try again.', 'dinekit' ), array( 'status' => 503 ) );
+	} else {
+		// Money already taken (a card payment Stripe confirmed, or cash taken
+		// offline): keep it on the bill no matter what, and write its payment
+		// record as soon as the database lets us.
+		$tender['ledger'] = array(
+			'args' => array_merge( $args, array( 'taken_at' => '' !== $taken_at ? $taken_at : gmdate( 'Y-m-d H:i:s' ) ) ),
+		);
+		update_post_meta( $order_id, 'dinekit_order_ledger_missing', 1 );
+		if ( ! wp_next_scheduled( 'dinekit_ledger_repair' ) ) {
+			wp_schedule_single_event( time() + 300, 'dinekit_ledger_repair' );
+		}
+		log_event( $order_id, __( 'Payment saved. Its payment record could not be written yet; DineKit will retry automatically.', 'dinekit' ) );
 	}
 	$tenders[] = $tender;
 	update_post_meta( $order_id, 'dinekit_order_tenders', wp_slash( wp_json_encode( $tenders ) ) );
@@ -1811,6 +2002,7 @@ function add_tender( $order_id, $type, $amount, $via = '', $ref = '', $taken_at 
 	}
 	if ( round( $paid - grand_total( $order_id ), 2 ) >= 0 ) {
 		update_post_meta( $order_id, 'dinekit_order_payment', 'paid' );
+		namespace\snapshot_sale_tax( $order_id );
 		$channel = (string) get_post_meta( $order_id, 'dinekit_order_channel', true );
 		$status  = (string) get_post_meta( $order_id, 'dinekit_order_status', true );
 		// A counter order paid before anyone pressed Send still has to be cooked:
@@ -1818,26 +2010,92 @@ function add_tender( $order_id, $type, $amount, $via = '', $ref = '', $taken_at 
 		if ( 'takeaway' === $channel && in_array( $status, array( 'open', 'sent' ), true ) ) {
 			namespace\fire_unfired( $order_id );
 		}
-		$items = json_decode( (string) get_post_meta( $order_id, 'dinekit_order_items', true ), true );
-		// Tabs and sent counter orders close here; the Kitchen Display follows each
-		// line's own stage, so the food stays on the board until the kitchen is done.
-		// Other orders (online, phone) are driven through the kitchen by their status,
-		// so payment must leave that status alone.
-		if ( 'dine_in' === $channel || namespace\has_fired_lines( $items ) ) {
-			update_post_meta( $order_id, 'dinekit_order_status', 'completed' );
-			log_event( $order_id, __( 'Tab settled & closed', 'dinekit' ) );
-		} else {
-			log_event( $order_id, __( 'Paid in full', 'dinekit' ) );
-		}
+		$items  = json_decode( (string) get_post_meta( $order_id, 'dinekit_order_items', true ), true );
+		$unsent = namespace\unsent_dine_in_lines( $order_id );
 		// Award loyalty points to any member on the tab.
 		$member = (int) get_post_meta( $order_id, 'dinekit_order_member', true );
 		if ( $member ) {
 			require_once DINEKIT_DIR . 'includes/loyalty.php';
 			\DineKit\Loyalty\award( $order_id, $member );
 		}
-		flag_table_for_bussing( $order_id );
-		complete_linked_booking( $order_id );
+		// Tabs and sent counter orders close here; the Kitchen Display follows each
+		// line's own stage, so the food stays on the board until the kitchen is done.
+		// Other orders (online, phone) are driven through the kitchen by their status,
+		// so payment must leave that status alone. A dine-in tab with dishes still
+		// unsent stays open (paid) until they are sent: see the 'fire' action.
+		if ( $unsent ) {
+			/* translators: %d: number of dishes. */
+			log_event( $order_id, sprintf( _n( 'Paid in full. %d dish still has to be sent to the kitchen before the table closes.', 'Paid in full. %d dishes still have to be sent to the kitchen before the table closes.', $unsent, 'dinekit' ), $unsent ) );
+		} elseif ( 'dine_in' === $channel || namespace\has_fired_lines( $items ) ) {
+			namespace\close_settled_tab( $order_id );
+		} else {
+			log_event( $order_id, __( 'Paid in full', 'dinekit' ) );
+			flag_table_for_bussing( $order_id );
+			complete_linked_booking( $order_id );
+		}
 	}
+	return true;
+}
+
+/**
+ * Write the payment records that could not be saved when the money was taken
+ * (see add_tender()). Runs from WP-Cron until every one is written.
+ *
+ * @return int How many records were written.
+ */
+function repair_ledger() {
+	require_once DINEKIT_DIR . 'includes/ledger.php';
+	$orders  = get_posts(
+		array(
+			'post_type'   => 'dinekit_order',
+			'post_status' => 'any',
+			'numberposts' => 50,
+			'fields'      => 'ids',
+			// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key, WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+			'meta_key'    => 'dinekit_order_ledger_missing',
+			// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+			'meta_value'  => '1',
+		)
+	);
+	$written = 0;
+	$left    = false;
+	foreach ( $orders as $order_id ) {
+		$tenders = json_decode( (string) get_post_meta( $order_id, 'dinekit_order_tenders', true ), true );
+		$tenders = is_array( $tenders ) ? $tenders : array();
+		$fire    = array();
+		$missing = false;
+		foreach ( $tenders as &$t ) {
+			if ( empty( $t['ledger']['args'] ) || ! empty( $t['pid'] ) ) {
+				continue;
+			}
+			$pid = \DineKit\Ledger\record( (array) $t['ledger']['args'], false );
+			if ( $pid ) {
+				$t['pid'] = $pid;
+				unset( $t['ledger'] );
+				$fire[] = $pid;
+				++$written;
+			} else {
+				$missing = true;
+			}
+		}
+		unset( $t );
+		update_post_meta( $order_id, 'dinekit_order_tenders', wp_slash( wp_json_encode( $tenders ) ) );
+		foreach ( $fire as $pid ) {
+			\DineKit\Ledger\fire( $pid );
+		}
+		if ( $fire ) {
+			log_event( $order_id, __( 'Missing payment record written', 'dinekit' ) );
+		}
+		if ( $missing ) {
+			$left = true;
+		} else {
+			delete_post_meta( $order_id, 'dinekit_order_ledger_missing' );
+		}
+	}
+	if ( ( $left || count( $orders ) >= 50 ) && ! wp_next_scheduled( 'dinekit_ledger_repair' ) ) {
+		wp_schedule_single_event( time() + HOUR_IN_SECONDS, 'dinekit_ledger_repair' );
+	}
+	return $written;
 }
 
 /**
@@ -1853,6 +2111,94 @@ function has_fired_lines( $items ) {
 		}
 	}
 	return false;
+}
+
+/**
+ * How many dishes on a dine-in tab have not been sent to the kitchen yet
+ * (refunded lines don't count). Always 0 for other kinds of order: counter
+ * orders send themselves when paid, QR and online orders have their own flow.
+ *
+ * @param int $order_id Order id.
+ * @return int
+ */
+function unsent_dine_in_lines( $order_id ) {
+	if ( 'dine_in' !== (string) get_post_meta( $order_id, 'dinekit_order_channel', true ) ) {
+		return 0;
+	}
+	$items = json_decode( (string) get_post_meta( $order_id, 'dinekit_order_items', true ), true );
+	$n     = 0;
+	foreach ( is_array( $items ) ? $items : array() as $li ) {
+		if ( empty( $li['fired'] ) && empty( $li['refunded'] ) ) {
+			$n += max( 1, (int) ( $li['qty'] ?? 1 ) ); // "2 × Soup" is two dishes.
+		}
+	}
+	return $n;
+}
+
+/**
+ * Total of the payments recorded on an order.
+ *
+ * @param int $order_id Order id.
+ * @return float
+ */
+function paid_so_far( $order_id ) {
+	$tenders = json_decode( (string) get_post_meta( $order_id, 'dinekit_order_tenders', true ), true );
+	$paid    = 0.0;
+	foreach ( is_array( $tenders ) ? $tenders : array() as $t ) {
+		$paid += (float) ( $t['amount'] ?? 0 );
+	}
+	return round( $paid, 2 );
+}
+
+/**
+ * Refuse the payment that would settle a dine-in tab while dishes are still
+ * waiting to be sent to the kitchen. Part payments are fine. Used before staff
+ * take money and before a card reader or pay-by-QR charge is started; money
+ * that has already been taken is never refused (see add_tender()).
+ *
+ * @param int   $order_id Order id.
+ * @param float $amount   The payment about to be taken (0 = closing with no payment).
+ * @return true|\WP_Error
+ */
+function can_settle( $order_id, $amount = 0.0 ) {
+	$unsent = namespace\unsent_dine_in_lines( $order_id );
+	if ( ! $unsent ) {
+		return true;
+	}
+	$after = namespace\paid_so_far( $order_id ) + round( (float) $amount, 2 );
+	if ( $amount > 0 && round( $after - grand_total( $order_id ), 2 ) < 0 ) {
+		return true; // A part payment leaves the tab open.
+	}
+	return new \WP_Error(
+		'dinekit_unsent_items',
+		sprintf(
+			/* translators: %d: number of dishes. */
+			_n(
+				'%d dish on this bill has not been sent to the kitchen. Send it, or remove it if it is no longer wanted, then take the final payment.',
+				'%d dishes on this bill have not been sent to the kitchen. Send them, or remove the ones no longer wanted, then take the final payment.',
+				$unsent,
+				'dinekit'
+			),
+			$unsent
+		),
+		array(
+			'status' => 409,
+			'unsent' => $unsent,
+		)
+	);
+}
+
+/**
+ * Close a settled tab: status, log, table to clear, booking completed.
+ *
+ * @param int $order_id Order id.
+ * @return void
+ */
+function close_settled_tab( $order_id ) {
+	update_post_meta( $order_id, 'dinekit_order_status', 'completed' );
+	log_event( $order_id, __( 'Tab settled & closed', 'dinekit' ) );
+	flag_table_for_bussing( $order_id );
+	complete_linked_booking( $order_id );
 }
 
 /**

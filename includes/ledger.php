@@ -202,6 +202,13 @@ function record( $args, $fire = true ) {
 		'dinekit_pay_to_method'    => sanitize_key( (string) ( $args['to_method'] ?? '' ) ),
 		'dinekit_pay_user'         => get_current_user_id(),
 	);
+	// A refund keeps the tax it reverses, by rate, and the order lines it covers.
+	if ( ! empty( $args['tax'] ) && is_array( $args['tax'] ) ) {
+		$meta['dinekit_pay_tax'] = wp_slash( wp_json_encode( $args['tax'] ) );
+	}
+	if ( ! empty( $args['lines'] ) && is_array( $args['lines'] ) ) {
+		$meta['dinekit_pay_lines'] = wp_slash( wp_json_encode( $args['lines'] ) );
+	}
 
 	$id = wp_insert_post(
 		array(
@@ -359,6 +366,10 @@ function get( $id ) {
 		'from_method'   => (string) $m( 'from_method' ),
 		'to_method'     => (string) $m( 'to_method' ),
 		'user_id'       => (int) $m( 'user' ),
+		// Refunds: the tax reversed, by rate (positive amounts), or null when the
+		// order carries no tax. Lines: the order lines the refund covers.
+		'tax'           => json_decode( (string) $m( 'tax' ), true ),
+		'lines'         => (array) ( json_decode( (string) $m( 'lines' ), true ) ?? array() ),
 	);
 }
 

@@ -25,6 +25,13 @@ wp_clear_scheduled_hook( 'dinekit_support_cron' );
 wp_clear_scheduled_hook( 'dinekit_welcome_email' );
 delete_option( 'dinekit_welcome_email' );
 wp_clear_scheduled_hook( 'dinekit_daily_sweep' );
+wp_unschedule_hook( 'dinekit_ledger_repair' );
+wp_unschedule_hook( 'dinekit_webhook_sweep' );
+wp_unschedule_hook( 'dinekit_webhook_retry' );
+wp_unschedule_hook( 'dinekit_receipt_retry' );
+// What's new: per-person "last seen" and the version the site updated from.
+delete_option( 'dinekit_updated_from' );
+delete_metadata( 'user', 0, 'dinekit_seen_version', '', true );
 delete_option( 'dinekit_support_unread_count' );
 delete_option( 'dinekit_support_seen_at' );
 
@@ -48,6 +55,12 @@ delete_option( 'dinekit_webhooks' );
 delete_option( 'dinekit_webhooks_log' );
 delete_option( 'dinekit_receipt_counter' );
 wp_unschedule_hook( 'dinekit_webhook_retry' );
+delete_option( 'dinekit_wording' );
+delete_option( 'dinekit_wording_ai' );
+delete_option( 'dinekit_wording_ai_made' );
+delete_option( 'dinekit_terminal' );
+delete_option( 'dinekit_archived_repaired' );
+delete_option( 'dinekit_kitchen_repaired' );
 delete_option( 'dinekit_events_page' );
 delete_option( 'dinekit_order_settings' );
 delete_option( 'dinekit_order_counter' );

@@ -20,6 +20,7 @@ import Page from './ui/Page';
 import PageHeader from './ui/PageHeader';
 import StatTile from './ui/StatTile';
 import Card from './ui/Card';
+import WhatsNew from './WhatsNew';
 import { TilesSkeleton, ListSkeleton } from './ui/Skeletons';
 import { __, _n, sprintf } from '../lib/i18n';
 
@@ -146,6 +147,9 @@ export default function DashboardView( { navigate } ) {
 					)
 				}
 			/>
+
+			{ /* What changed since this person last opened DineKit (after an update). */ }
+			<WhatsNew navigate={ navigate } />
 
 			{ /* One-time review ask — earned by their first real win, always dismissible. */ }
 			{ review && review.show && (

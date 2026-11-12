@@ -5,8 +5,11 @@
  * Off until the restaurant enters a web address. Then every record written to
  * the payment ledger (payment, refund, void, correction) is sent there as a
  * signed JSON POST, straight after the page that caused it has finished. A
- * delivery that fails is tried again later (5 min, 30 min, 2 h, 6 h). Nothing
- * is ever sent anywhere else.
+ * delivery that fails is tried again later (5 min, 30 min, 2 h, 6 h). Each
+ * delivery is saved on its ledger record the moment it is queued, so a request
+ * that ends early loses nothing: a sweep sends whatever is still pending. A
+ * delivery that fails every retry is marked failed and can be resent from the
+ * settings screen. Nothing is ever sent anywhere else.
  *
  * Body:
  *   { "id": "<delivery id>", "event": "payment.recorded", "created_at": "<ISO 8601 UTC>",
@@ -33,6 +36,11 @@ const OPTION     = 'dinekit_webhooks';
 const LOG_OPTION = 'dinekit_webhooks_log';
 const RETRY_HOOK = 'dinekit_webhook_retry';
 const LOG_SIZE   = 25;
+const SWEEP_HOOK = 'dinekit_webhook_sweep';
+// Delivery state on each ledger record: JSON details, and a plain status
+// (pending | sent | failed) that can be queried.
+const STATE_META  = 'dinekit_pay_webhook';
+const STATUS_META = 'dinekit_pay_webhook_status';
 
 /**
  * Seconds to wait before each retry (after attempt 1, 2, 3, 4).
@@ -61,6 +69,8 @@ function init() {
 		);
 	}
 	add_action( RETRY_HOOK, __NAMESPACE__ . '\\retry', 10, 4 );
+	add_action( SWEEP_HOOK, __NAMESPACE__ . '\\sweep' );
+	add_action( 'dinekit_daily_sweep', __NAMESPACE__ . '\\sweep' );
 }
 
 /**
@@ -209,16 +219,55 @@ function &pending() {
 }
 
 /**
- * Queue a ledger record for delivery once the current request has finished,
- * so a slow endpoint never slows down the till or the checkout.
+ * Delivery state saved on a ledger record, or null when it was never queued.
+ *
+ * @param int $id Ledger record id.
+ * @return array<string,mixed>|null
+ */
+function state( $id ) {
+	$st = json_decode( (string) get_post_meta( (int) $id, STATE_META, true ), true );
+	return is_array( $st ) ? $st : null;
+}
+
+/**
+ * Save a record's delivery state (JSON details + a plain status for queries).
+ *
+ * @param int                 $id Ledger record id.
+ * @param array<string,mixed> $st State.
+ * @return void
+ */
+function save_state( $id, $st ) {
+	update_post_meta( (int) $id, STATE_META, wp_slash( wp_json_encode( $st ) ) );
+	update_post_meta( (int) $id, STATUS_META, (string) $st['status'] );
+}
+
+/**
+ * Queue a ledger record for delivery. The delivery is written to the database
+ * straight away (so nothing is lost if the request dies), then sent once the
+ * current request has finished, so a slow endpoint never slows down the till
+ * or the checkout. A sweep picks up anything that was never sent.
  *
  * @param string $event Event name.
  * @param int    $id    Ledger record id.
  * @return void
  */
 function queue( $event, $id ) {
-	if ( '' === settings()['url'] ) {
+	if ( '' === settings()['url'] || null !== state( $id ) ) {
 		return;
+	}
+	$delivery = wp_generate_uuid4();
+	save_state(
+		$id,
+		array(
+			'status'   => 'pending',
+			'event'    => $event,
+			'delivery' => $delivery,
+			'attempts' => 0,
+			'next_at'  => time(),
+		)
+	);
+	if ( ! wp_next_scheduled( SWEEP_HOOK ) ) {
+		wp_schedule_single_event( time() + 10 * MINUTE_IN_SECONDS, SWEEP_HOOK );
 	}
 	$queue =& pending();
 	if ( empty( $queue ) ) {
@@ -227,7 +276,7 @@ function queue( $event, $id ) {
 	$queue[] = array(
 		'event'    => $event,
 		'id'       => $id,
-		'delivery' => wp_generate_uuid4(),
+		'delivery' => $delivery,
 	);
 }
 
@@ -248,36 +297,192 @@ function flush() {
 		fastcgi_finish_request();
 	}
 	foreach ( $queue as $q ) {
-		deliver( $q['event'], $q['id'], $q['delivery'], 1 );
+		send_record( (int) $q['id'] );
 	}
 }
 
 /**
- * Cron retry.
+ * Cron retry (scheduled by an earlier failed attempt).
  *
  * @param string $event    Event.
  * @param int    $id       Ledger record id.
- * @param string $delivery Delivery id.
- * @param int    $attempt  Attempt number.
+ * @param string $delivery Delivery id (retries scheduled before 1.2.31 only).
+ * @param int    $attempt  Attempt number (retries scheduled before 1.2.31 only).
  * @return void
  */
-function retry( $event, $id, $delivery, $attempt ) {
-	deliver( (string) $event, (int) $id, (string) $delivery, (int) $attempt );
+function retry( $event, $id, $delivery = '', $attempt = 0 ) {
+	// A retry scheduled by 1.2.30 carries its own delivery id and attempt.
+	if ( null === state( $id ) && '' !== (string) $delivery ) {
+		save_state(
+			(int) $id,
+			array(
+				'status'   => 'pending',
+				'event'    => (string) $event,
+				'delivery' => (string) $delivery,
+				'attempts' => max( 0, (int) $attempt - 1 ),
+				'next_at'  => time(),
+			)
+		);
+	}
+	send_record( (int) $id );
 }
 
 /**
- * Send one delivery now, log it, and schedule a retry when it fails.
+ * Send every delivery that is due and still pending: a safety net for a
+ * request that ended before it could send, or a retry that cron missed.
+ *
+ * @return int How many were attempted.
+ */
+function sweep() {
+	if ( '' === settings()['url'] ) {
+		return 0;
+	}
+	require_once DINEKIT_DIR . 'includes/ledger.php';
+	$ids = get_posts(
+		array(
+			'post_type'   => \DineKit\Ledger\POST_TYPE,
+			'post_status' => 'publish',
+			'numberposts' => 50,
+			'fields'      => 'ids',
+			'orderby'     => 'ID',
+			'order'       => 'ASC',
+			// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key, WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+			'meta_key'    => STATUS_META,
+			// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+			'meta_value'  => 'pending',
+		)
+	);
+	$n   = 0;
+	foreach ( $ids as $id ) {
+		$st = state( $id );
+		if ( $st && (int) ( $st['next_at'] ?? 0 ) <= time() ) {
+			send_record( (int) $id );
+			++$n;
+		}
+	}
+	if ( count( $ids ) >= 50 && ! wp_next_scheduled( SWEEP_HOOK ) ) {
+		wp_schedule_single_event( time() + MINUTE_IN_SECONDS, SWEEP_HOOK );
+	}
+	return $n;
+}
+
+/**
+ * Attempt the delivery saved on a ledger record and save the outcome:
+ * sent, pending again (with the next try scheduled) or failed for good
+ * after the last retry. Failed deliveries can be resent from the settings
+ * screen (POST /webhooks/resend).
+ *
+ * @param int $id Ledger record id.
+ * @return bool Delivered.
+ */
+function send_record( $id ) {
+	$st = state( $id );
+	if ( ! $st || 'pending' !== $st['status'] ) {
+		return false; // Already sent, failed for good, or never queued.
+	}
+	$attempt = (int) $st['attempts'] + 1;
+	$res     = deliver( (string) $st['event'], (int) $id, (string) $st['delivery'], $attempt );
+	$wait    = retry_delays();
+	$st      = array_merge(
+		$st,
+		array(
+			'attempts'  => $attempt,
+			'last_code' => $res['code'],
+			'last_at'   => time(),
+		)
+	);
+	if ( $res['ok'] ) {
+		$st['status'] = 'sent';
+		unset( $st['next_at'] );
+	} elseif ( isset( $wait[ $attempt - 1 ] ) ) {
+		$st['status']  = 'pending';
+		$st['next_at'] = time() + $wait[ $attempt - 1 ];
+		wp_schedule_single_event( $st['next_at'], RETRY_HOOK, array( (string) $st['event'], (int) $id ) );
+	} else {
+		$st['status'] = 'failed';
+		unset( $st['next_at'] );
+	}
+	save_state( $id, $st );
+	return $res['ok'];
+}
+
+/**
+ * Put failed deliveries back in line and send them now (same delivery id, so
+ * the receiver can still de-duplicate). Empty $ids = every failed delivery.
+ *
+ * @param int[] $ids Ledger record ids.
+ * @return int How many were delivered.
+ */
+function resend( $ids = array() ) {
+	$ids = $ids ? array_map( 'intval', $ids ) : wp_list_pluck( failed(), 'payment' );
+	$ok  = 0;
+	foreach ( $ids as $id ) {
+		$st = state( $id );
+		if ( ! $st || 'failed' !== $st['status'] ) {
+			continue;
+		}
+		$st['status']   = 'pending';
+		$st['attempts'] = 0;
+		$st['next_at']  = time();
+		save_state( $id, $st );
+		$ok += send_record( $id ) ? 1 : 0;
+	}
+	return $ok;
+}
+
+/**
+ * Deliveries that gave up after every retry, newest first (most recent 50).
+ *
+ * @return array<int,array<string,mixed>>
+ */
+function failed() {
+	require_once DINEKIT_DIR . 'includes/ledger.php';
+	$ids = get_posts(
+		array(
+			'post_type'   => \DineKit\Ledger\POST_TYPE,
+			'post_status' => 'publish',
+			'numberposts' => 50,
+			'fields'      => 'ids',
+			'orderby'     => 'ID',
+			'order'       => 'DESC',
+			// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key, WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+			'meta_key'    => STATUS_META,
+			// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+			'meta_value'  => 'failed',
+		)
+	);
+	$out = array();
+	foreach ( $ids as $id ) {
+		$st    = state( $id );
+		$out[] = array(
+			'payment'  => (int) $id,
+			'order'    => (int) get_post_meta( $id, 'dinekit_pay_order_number', true ),
+			'event'    => (string) ( $st['event'] ?? '' ),
+			'delivery' => (string) ( $st['delivery'] ?? '' ),
+			'attempts' => (int) ( $st['attempts'] ?? 0 ),
+			'code'     => (int) ( $st['last_code'] ?? 0 ),
+			'at'       => ! empty( $st['last_at'] ) ? gmdate( 'Y-m-d\TH:i:s\Z', (int) $st['last_at'] ) : '',
+		);
+	}
+	return $out;
+}
+
+/**
+ * Send one delivery now and log it. Retrying is send_record()'s job.
  *
  * @param string $event    Event name.
  * @param int    $id       Ledger record id (0 for ping).
  * @param string $delivery Delivery id.
  * @param int    $attempt  Attempt number (1 = first try).
- * @return bool Delivered (2xx).
+ * @return array{ok:bool,code:int}
  */
 function deliver( $event, $id, $delivery, $attempt ) {
 	$s = settings();
 	if ( '' === $s['url'] ) {
-		return false;
+		return array(
+			'ok'   => false,
+			'code' => 0,
+		);
 	}
 	if ( 'ping' === $event ) {
 		$data = array( 'message' => 'DineKit test delivery' );
@@ -285,7 +490,10 @@ function deliver( $event, $id, $delivery, $attempt ) {
 		require_once DINEKIT_DIR . 'includes/ledger.php';
 		$data = \DineKit\Ledger\get( $id );
 		if ( ! $data ) {
-			return false;
+			return array(
+				'ok'   => false,
+				'code' => 0,
+			);
 		}
 	}
 	$msg  = build( $event, $data, $delivery, $s['secret'] );
@@ -301,12 +509,8 @@ function deliver( $event, $id, $delivery, $attempt ) {
 	);
 	$code = is_wp_error( $res ) ? 0 : (int) wp_remote_retrieve_response_code( $res );
 	$ok   = $code >= 200 && $code < 300;
-	$next = 0;
 	$wait = retry_delays();
-	if ( ! $ok && 'ping' !== $event && isset( $wait[ $attempt - 1 ] ) ) {
-		$next = time() + $wait[ $attempt - 1 ];
-		wp_schedule_single_event( $next, RETRY_HOOK, array( $event, $id, $delivery, $attempt + 1 ) );
-	}
+	$next = ( ! $ok && 'ping' !== $event && isset( $wait[ $attempt - 1 ] ) ) ? time() + $wait[ $attempt - 1 ] : 0;
 	log_delivery(
 		array(
 			'delivery' => $delivery,
@@ -318,9 +522,13 @@ function deliver( $event, $id, $delivery, $attempt ) {
 			'error'    => is_wp_error( $res ) ? substr( $res->get_error_message(), 0, 160 ) : '',
 			'at'       => gmdate( 'Y-m-d\TH:i:s\Z' ),
 			'retry_at' => $next ? gmdate( 'Y-m-d\TH:i:s\Z', $next ) : '',
+			'gave_up'  => ! $ok && 'ping' !== $event && ! $next,
 		)
 	);
-	return $ok;
+	return array(
+		'ok'   => $ok,
+		'code' => $code,
+	);
 }
 
 /**
@@ -380,6 +588,15 @@ function register_routes() {
 	);
 	register_rest_route(
 		'dinekit/v1',
+		'/webhooks/resend',
+		array(
+			'methods'             => \WP_REST_Server::CREATABLE,
+			'callback'            => __NAMESPACE__ . '\\rest_resend',
+			'permission_callback' => __NAMESPACE__ . '\\can_manage',
+		)
+	);
+	register_rest_route(
+		'dinekit/v1',
 		'/webhooks/test',
 		array(
 			'methods'             => \WP_REST_Server::CREATABLE,
@@ -398,6 +615,7 @@ function payload() {
 	return settings() + array(
 		'events' => array_values( events() ),
 		'log'    => recent(),
+		'failed' => failed(),
 	);
 }
 
@@ -442,6 +660,22 @@ function rest_test() {
 	if ( '' === settings()['url'] ) {
 		return new \WP_Error( 'dinekit_webhook_none', __( 'Add a web address first.', 'dinekit' ), array( 'status' => 400 ) );
 	}
-	$ok = deliver( 'ping', 0, wp_generate_uuid4(), 1 );
-	return rest_ensure_response( array( 'ok' => $ok ) + payload() );
+	$res = deliver( 'ping', 0, wp_generate_uuid4(), 1 );
+	return rest_ensure_response( array( 'ok' => $res['ok'] ) + payload() );
+}
+
+/**
+ * POST /webhooks/resend — send failed deliveries again. Body: payment (one
+ * ledger record id) or nothing for every failed delivery.
+ *
+ * @param \WP_REST_Request $request Request.
+ * @return \WP_REST_Response|\WP_Error
+ */
+function rest_resend( $request ) {
+	if ( '' === settings()['url'] ) {
+		return new \WP_Error( 'dinekit_webhook_none', __( 'Add a web address first.', 'dinekit' ), array( 'status' => 400 ) );
+	}
+	$one = (int) $request->get_param( 'payment' );
+	$ok  = resend( $one ? array( $one ) : array() );
+	return rest_ensure_response( array( 'delivered' => $ok ) + payload() );
 }

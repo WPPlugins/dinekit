@@ -152,23 +152,30 @@ function intent_params( $amount, $extra, $context, $post_id ) {
 /**
  * POST to the Stripe API with the merchant's secret key (form-encoded).
  *
- * @param string              $path Endpoint path, e.g. 'payment_intents'.
- * @param array<string,mixed> $body Form fields (supports one nested level via bracket keys).
+ * @param string              $path            Endpoint path, e.g. 'payment_intents'.
+ * @param array<string,mixed> $body            Form fields (supports one nested level via bracket keys).
+ * @param string              $idempotency_key Optional Stripe Idempotency-Key.
  * @return array<string,mixed>|\WP_Error Decoded JSON, or WP_Error.
  */
-function stripe_post( $path, $body ) {
+function stripe_post( $path, $body, $idempotency_key = '' ) {
 	require_once DINEKIT_DIR . 'includes/integrations.php';
 	$sk = \DineKit\Integrations\active_secret();
 	if ( '' === $sk ) {
 		return new \WP_Error( 'dinekit_pay_nokey', __( 'Stripe is not connected.', 'dinekit' ), array( 'status' => 400 ) );
 	}
+	$headers = array(
+		'Authorization' => 'Bearer ' . $sk,
+		'Content-Type'  => 'application/x-www-form-urlencoded',
+	);
+	// Stripe answers a repeated key with the first result instead of acting
+	// twice, so a retry after a lost reply can never refund twice.
+	if ( '' !== $idempotency_key ) {
+		$headers['Idempotency-Key'] = $idempotency_key;
+	}
 	$res = wp_remote_post(
 		'https://api.stripe.com/v1/' . $path,
 		array(
-			'headers' => array(
-				'Authorization' => 'Bearer ' . $sk,
-				'Content-Type'  => 'application/x-www-form-urlencoded',
-			),
+			'headers' => $headers,
 			'timeout' => 20,
 			'body'    => $body,
 		)

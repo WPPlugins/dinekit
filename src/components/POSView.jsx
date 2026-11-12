@@ -1753,6 +1753,28 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 		? round2( Math.min( sel.length ? selSubtotal : balance, balance ) )
 		: round2( Math.min( shares > 1 ? balance / Math.max( 1, shares - sharesPaid ) : balance, balance ) );
 	const change = cashN > charge ? round2( cashN - charge ) : 0;
+	// Dishes on a dine-in tab not yet sent to the kitchen. Part payments are
+	// fine, but the payment that settles the bill waits until they're sent
+	// (the server enforces the same rule).
+	const unsent = 'dine_in' === order.channel ? lines.filter( ( l ) => ! l.fired && ! l.refunded ).reduce( ( n, l ) => n + Math.max( 1, Number( l.qty ) || 1 ), 0 ) : 0;
+	const settles = ( amt ) => round2( amt ) >= round2( balance );
+	const finalHeld = unsent > 0 && settles( charge );
+	const sendUnsent = async () => {
+		setBusy( true );
+		try {
+			try {
+				onUpdate( await api.updateOrder( order.id, { action: 'fire', ref: offlineQueue.newRef() } ) );
+			} catch ( e ) {
+				if ( ! isQueued( e ) ) {
+					throw e;
+				}
+				onUpdate( fold.fire( order ) );
+			}
+			setReaderMsg( '' );
+		} catch ( e ) {
+			setReaderMsg( e.message );
+		} finally { setBusy( false ); }
+	};
 
 	const setCharges = async ( patch ) => {
 		setBusy( true );
@@ -1777,6 +1799,10 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 		// authorisation, so it must fail loudly rather than be deferred.
 		if ( ! online && 'cash' !== type ) {
 			setReaderMsg( __( 'Offline — only cash can be taken until the connection is back.' ) );
+			return;
+		}
+		if ( unsent > 0 && settles( amount ) ) {
+			setReaderMsg( __( 'Send the remaining dishes to the kitchen (or remove them) before taking the final payment.' ) );
 			return;
 		}
 		setBusy( true );
@@ -2068,6 +2094,16 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 
 				{ /* Payment */ }
 				<Typography sx={ { fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: tokens.muted, mb: 1 } }>{ __( 'Take payment' ) }</Typography>
+				{ unsent > 0 && (
+					<Stack direction="row" alignItems="center" spacing={ 1.5 } flexWrap="wrap" useFlexGap data-dk="bill-unsent" sx={ { mb: 1.5, p: 1.25, borderRadius: '10px', bgcolor: tokens.amberSoft, border: `1px solid ${ tokens.amber }` } }>
+						<Typography sx={ { flex: 1, minWidth: 200, fontSize: 13.5, color: tokens.ink } }>
+							{ sprintf( _n( '%d dish hasn’t been sent to the kitchen. Send it (or remove it from the tab) before the final payment. Part payments are fine.', '%d dishes haven’t been sent to the kitchen. Send them (or remove them from the tab) before the final payment. Part payments are fine.', unsent ), unsent ) }
+						</Typography>
+						<Button variant="contained" startIcon={ <LocalFireDepartmentIcon /> } disabled={ busy } onClick={ sendUnsent } data-dk="bill-send-unsent">
+							{ sprintf( __( 'Send %d to kitchen' ), unsent ) }
+						</Button>
+					</Stack>
+				) }
 				<Stack direction="row" spacing={ 1 } sx={ { mb: 1.5 } }>
 					<Chip label={ __( 'Even split' ) } onClick={ () => { setMode( 'even' ); setSel( [] ); } } sx={ { cursor: 'pointer', fontWeight: 600, bgcolor: 'even' === mode ? tokens.accentSoft : tokens.soft, color: 'even' === mode ? tokens.accentDark : tokens.ink2 } } />
 					<Chip label={ __( 'By item' ) } onClick={ () => setMode( 'item' ) } sx={ { cursor: 'pointer', fontWeight: 600, bgcolor: 'item' === mode ? tokens.accentSoft : tokens.soft, color: 'item' === mode ? tokens.accentDark : tokens.ink2 } } />
@@ -2107,18 +2143,18 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 				<Stack direction="row" spacing={ 1 } alignItems="center" sx={ { mb: 1.5 } } flexWrap="wrap" useFlexGap>
 					<Box component="input" type="number" inputMode="decimal" placeholder={ charge < balance ? sprintf( __( 'Cash for %s' ), money( charge ) ) : __( 'Cash received' ) } value={ cash } onChange={ ( e ) => setCash( e.target.value ) }
 						sx={ { width: 160, px: 1.25, py: 1, border: `1px solid ${ tokens.border2 }`, borderRadius: '9px', fontFamily: 'inherit', fontSize: 14, boxShadow: 'none', outline: 'none' } } />
-					<Button variant="contained" disabled={ busy || balance <= 0 } onClick={ takeCash }>{ __( 'Take cash' ) }</Button>
+					<Button variant="contained" disabled={ busy || balance <= 0 || ( unsent > 0 && settles( cashN > 0 && cashN < charge ? cashN : charge ) ) } onClick={ takeCash } data-dk="bill-take-cash">{ __( 'Take cash' ) }</Button>
 					{ change > 0 && <Typography sx={ { fontWeight: 700, color: tokens.green } }>{ sprintf( __( 'Change %s' ), money( change ) ) }</Typography> }
 				</Stack>
 				{ /* Every non-cash tender needs a live authorisation, so they're all
 				     off while we're down — deliberately disabled rather than queued. */ }
 				<Stack direction="row" spacing={ 1 } flexWrap="wrap" useFlexGap>
-					<Button variant="outlined" disabled={ busy || balance <= 0 || ! online } onClick={ () => tender( 'card', charge ) }>{ sprintf( __( 'Card · %s' ), money( charge ) ) }</Button>
-					<Button variant="outlined" disabled={ busy || balance <= 0 || ! online } onClick={ () => tender( 'voucher', charge ) }>{ __( 'Voucher' ) }</Button>
-					<Button variant="outlined" disabled={ busy || balance <= 0 || ! caps.refunds || ! online } onClick={ () => tender( 'comp', balance ) }>{ __( 'Comp' ) }</Button>
-					<Button variant="outlined" startIcon={ <QrCode2Icon /> } disabled={ busy || balance <= 0 || ! online } onClick={ showQr }>{ __( 'Pay by QR' ) }</Button>
+					<Button variant="outlined" disabled={ busy || balance <= 0 || ! online || finalHeld } onClick={ () => tender( 'card', charge ) }>{ sprintf( __( 'Card · %s' ), money( charge ) ) }</Button>
+					<Button variant="outlined" disabled={ busy || balance <= 0 || ! online || finalHeld } onClick={ () => tender( 'voucher', charge ) }>{ __( 'Voucher' ) }</Button>
+					<Button variant="outlined" disabled={ busy || balance <= 0 || ! caps.refunds || ! online || unsent > 0 } onClick={ () => tender( 'comp', balance ) }>{ __( 'Comp' ) }</Button>
+					<Button variant="outlined" startIcon={ <QrCode2Icon /> } disabled={ busy || balance <= 0 || ! online || finalHeld } onClick={ showQr }>{ __( 'Pay by QR' ) }</Button>
 					{ term && term.paired && term.ready && (
-						<Button variant="outlined" startIcon={ <PointOfSaleIcon /> } disabled={ busy || balance <= 0 || ! online } onClick={ payReader }>{ sprintf( __( 'Card reader · %s' ), money( charge ) ) }</Button>
+						<Button variant="outlined" startIcon={ <PointOfSaleIcon /> } disabled={ busy || balance <= 0 || ! online || finalHeld } onClick={ payReader }>{ sprintf( __( 'Card reader · %s' ), money( charge ) ) }</Button>
 					) }
 					<Box sx={ { flex: 1 } } />
 					<Button variant="text" onClick={ () => printReceipt( order, 0 ) }>{ __( 'Print receipt' ) }</Button>

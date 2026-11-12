@@ -227,6 +227,11 @@ function rest_charge( $request ) {
 	if ( $amt <= 0 ) {
 		return new \WP_Error( 'dinekit_term_amount', __( 'Nothing left to pay.', 'dinekit' ), array( 'status' => 400 ) );
 	}
+	// Before the reader is asked to charge anything.
+	$ok = \DineKit\Ordering\can_settle( $order_id, $amt );
+	if ( is_wp_error( $ok ) ) {
+		return $ok;
+	}
 
 	$params = \DineKit\Payments\intent_params(
 		$amt,

@@ -231,7 +231,8 @@ export const fold = {
 		const firedAt = new Date().toISOString();
 		return recalc( {
 			...order,
-			status: 'sent',
+			// A tab already paid in full closes once its last dishes are sent (server 'fire').
+			status: 'dine_in' === order.channel && 'paid' === order.payment ? 'completed' : 'sent',
 			items: ( order.items || [] ).map( ( li ) =>
 				( li.fired ? li : { ...li, fired: true, firedAt, kstage: 'new', ...( note ? { fnote: note } : {} ) } )
 			),
@@ -258,7 +259,9 @@ export const fold = {
 				const firedAt = new Date().toISOString();
 				next.items = next.items.map( ( li ) => ( li.fired ? li : { ...li, fired: true, firedAt, kstage: 'new' } ) );
 			}
-			if ( 'dine_in' === next.channel || next.items.some( ( li ) => li.fired ) ) {
+			// Mirrors add_tender(): a dine-in tab with dishes still unsent stays open.
+			const unsent = 'dine_in' === next.channel && next.items.some( ( li ) => ! li.fired && ! li.refunded );
+			if ( ! unsent && ( 'dine_in' === next.channel || next.items.some( ( li ) => li.fired ) ) ) {
 				next.status = 'completed';
 			}
 		}

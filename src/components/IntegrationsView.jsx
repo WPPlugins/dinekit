@@ -663,7 +663,7 @@ function WebhooksCard() {
 						<Button size="small" disabled={ busy } onClick={ () => run( api.saveWebhooks( { regenerate: true } ), __( 'New secret made. Update your system with it.' ) ) }>{ __( 'Make a new secret' ) }</Button>
 					</Stack>
 					<Typography sx={ { fontSize: 12, color: tokens.muted, mt: 0.75 } }>
-						{ __( 'Each delivery carries an X-DineKit-Signature header: t=<time>,v1=<HMAC-SHA256 of "<time>.<body>">. Failed deliveries are retried after 5 minutes, 30 minutes, 2 hours and 6 hours. Anything missed can be caught up from the payments API (GET /wp-json/dinekit/v1/payments?after=<last id>).' ) }
+						{ __( 'Each delivery carries an X-DineKit-Signature header: t=<time>,v1=<HMAC-SHA256 of "<time>.<body>">. Failed deliveries are retried after 5 minutes, 30 minutes, 2 hours and 6 hours, then listed here to send again. Anything missed can be caught up from the payments API (GET /wp-json/dinekit/v1/payments?after=<last id>).' ) }
 					</Typography>
 					{ ( cfg.log || [] ).length > 0 && (
 						<Box sx={ { mt: 1.5 } } data-dk="webhook-log">
@@ -676,7 +676,29 @@ function WebhooksCard() {
 									<Box sx={ { color: tokens.muted } }>
 										{ r.ok ? sprintf( __( 'Delivered (%d)' ), r.code ) : ( r.code ? sprintf( __( 'Failed (%d)' ), r.code ) : sprintf( __( 'Failed: %s' ), r.error || __( 'no answer' ) ) ) }
 										{ r.retry_at ? ' · ' + sprintf( __( 'retrying %s' ), fmtTime( r.retry_at ) ) : '' }
+										{ r.gave_up ? ' · ' + __( 'gave up' ) : '' }
 									</Box>
+								</Stack>
+							) ) }
+						</Box>
+					) }
+					{ ( cfg.failed || [] ).length > 0 && (
+						<Box sx={ { mt: 1.5, p: 1.5, borderRadius: '10px', bgcolor: tokens.redSoft } } data-dk="webhook-failed">
+							<Stack direction="row" alignItems="center" spacing={ 1 } flexWrap="wrap" useFlexGap sx={ { mb: 0.75 } }>
+								<Typography sx={ { flex: 1, fontSize: 13, fontWeight: 650 } }>
+									{ sprintf( _n( '%d payment could not be delivered after every retry', '%d payments could not be delivered after every retry', cfg.failed.length ), cfg.failed.length ) }
+								</Typography>
+								<Button size="small" variant="contained" disabled={ busy } onClick={ () => run( api.resendWebhooks(), __( 'Sent again. See the latest deliveries above.' ) ) } data-dk="webhook-resend-all">
+									{ __( 'Send all again' ) }
+								</Button>
+							</Stack>
+							{ cfg.failed.slice( 0, 10 ).map( ( f ) => (
+								<Stack key={ f.payment } direction="row" spacing={ 1 } alignItems="center" sx={ { fontSize: 12.5, py: 0.25 } }>
+									<Box sx={ { minWidth: 140 } }>{ fmtTime( f.at ) }</Box>
+									<Box sx={ { flex: 1 } }>{ f.event } #{ f.payment }{ f.order ? ' · ' + sprintf( __( 'order #%d' ), f.order ) : '' }</Box>
+									<Button size="small" disabled={ busy } onClick={ () => run( api.resendWebhooks( f.payment ), __( 'Sent again. See the latest deliveries above.' ) ) } data-dk="webhook-resend-one">
+										{ __( 'Send again' ) }
+									</Button>
 								</Stack>
 							) ) }
 						</Box>

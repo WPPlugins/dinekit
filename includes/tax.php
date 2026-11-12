@@ -439,32 +439,41 @@ function split_gross( $gross, $rate ) {
  * Null when the order holds no tax information (made before rates were set
  * up, or on a site without tax).
  *
- * @param int $order_id Order id.
+ * Each row also says where its amount came from: food (food), service charge
+ * and delivery (charges) and its share of the discount (discount), so the
+ * allocation can be reconstructed later.
+ *
+ * @param int  $order_id         Order id.
+ * @param bool $include_refunded True = the original sale, refunded lines included.
  * @return array<string,mixed>|null
  */
-function summary( $order_id ) {
+function summary( $order_id, $include_refunded = false ) {
 	$items = json_decode( (string) get_post_meta( $order_id, 'dinekit_order_items', true ), true );
 	$items = is_array( $items ) ? $items : array();
 	$rows  = array();
 	$found = false;
 	$food  = 0.0;
-	$put   = function ( $r, $amount ) use ( &$rows ) {
+	$put   = function ( $r, $amount, $part = 'food' ) use ( &$rows ) {
 		$key = (string) $r['id'];
 		if ( ! isset( $rows[ $key ] ) ) {
 			$rows[ $key ] = array(
-				'id'    => $key,
-				'name'  => (string) $r['name'],
-				'rate'  => (float) $r['rate'],
-				'gross' => 0.0,
+				'id'       => $key,
+				'name'     => (string) $r['name'],
+				'rate'     => (float) $r['rate'],
+				'gross'    => 0.0,
+				'food'     => 0.0,
+				'charges'  => 0.0,
+				'discount' => 0.0,
 			);
 		}
 		$rows[ $key ]['gross'] += $amount;
+		$rows[ $key ][ $part ] += $amount;
 	};
 	foreach ( $items as $li ) {
 		$line_total = (float) ( $li['lineTotal'] ?? 0 );
 		$food      += $line_total;
 		if ( empty( $li['tax'] ) || ! is_array( $li['tax'] ) ) {
-			if ( empty( $li['refunded'] ) && $line_total > 0 ) {
+			if ( ( $include_refunded || empty( $li['refunded'] ) ) && $line_total > 0 ) {
 				$put(
 					array(
 						'id'   => 'none',
@@ -477,7 +486,7 @@ function summary( $order_id ) {
 			continue;
 		}
 		$found = true;
-		if ( ! empty( $li['refunded'] ) ) {
+		if ( ! $include_refunded && ! empty( $li['refunded'] ) ) {
 			continue;
 		}
 		$sum = 0.0;
@@ -506,7 +515,7 @@ function summary( $order_id ) {
 	}
 	$charges = max( 0, (float) get_post_meta( $order_id, 'dinekit_order_total', true ) - $food ) + (float) get_post_meta( $order_id, 'dinekit_order_service', true );
 	if ( $charges > 0 ) {
-		$put( $charge_rate, $charges );
+		$put( $charge_rate, $charges, 'charges' );
 	}
 
 	// Discount, shared out in proportion.
@@ -519,10 +528,11 @@ function summary( $order_id ) {
 		$left = min( $discount, $gross );
 		$keys = array_keys( $rows );
 		foreach ( $keys as $i => $k ) {
-			$share                = ( count( $keys ) - 1 === $i ) ? $left : round( $discount * $rows[ $k ]['gross'] / $gross, 2 );
-			$share                = min( $share, $rows[ $k ]['gross'], $left );
-			$rows[ $k ]['gross'] -= $share;
-			$left                -= $share;
+			$share                   = ( count( $keys ) - 1 === $i ) ? $left : round( $discount * $rows[ $k ]['gross'] / $gross, 2 );
+			$share                   = min( $share, $rows[ $k ]['gross'], $left );
+			$rows[ $k ]['gross']    -= $share;
+			$rows[ $k ]['discount'] += $share;
+			$left                   -= $share;
 		}
 	}
 
@@ -547,12 +557,15 @@ function summary( $order_id ) {
 			$split = split_gross( $g, $r['rate'] );
 		}
 		$out[]            = array(
-			'id'    => $r['id'],
-			'name'  => $r['name'],
-			'rate'  => $r['rate'],
-			'gross' => number_format( $g, 2, '.', '' ),
-			'net'   => number_format( $split['net'], 2, '.', '' ),
-			'tax'   => number_format( $split['tax'], 2, '.', '' ),
+			'id'       => $r['id'],
+			'name'     => $r['name'],
+			'rate'     => $r['rate'],
+			'gross'    => number_format( $g, 2, '.', '' ),
+			'net'      => number_format( $split['net'], 2, '.', '' ),
+			'tax'      => number_format( $split['tax'], 2, '.', '' ),
+			'food'     => number_format( $r['food'], 2, '.', '' ),
+			'charges'  => number_format( $r['charges'], 2, '.', '' ),
+			'discount' => number_format( $r['discount'], 2, '.', '' ),
 		);
 		$totals['gross'] += $g;
 		$totals['net']   += $split['net'];

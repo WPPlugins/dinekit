@@ -56,6 +56,168 @@ function bookings_between( $from, $to ) {
 }
 
 /**
+ * The tax on an order's original sale. Uses the copy kept when it was paid
+ * (or rebuilt from its lines). An order refunded before 1.2.31, whose refunds
+ * carry no tax of their own, keeps the old after-refunds figure so nothing is
+ * taken off twice.
+ *
+ * @param int $order_id Order id.
+ * @return array<string,mixed>|null
+ */
+function sale_tax( $order_id ) {
+	require_once DINEKIT_DIR . 'includes/tax.php';
+	$refunded = (float) get_post_meta( $order_id, 'dinekit_order_refunded', true ) > 0
+		|| in_array( (string) get_post_meta( $order_id, 'dinekit_order_payment', true ), array( 'refunded', 'part_refunded' ), true );
+	if ( ! $refunded ) {
+		return \DineKit\Tax\summary( $order_id );
+	}
+	require_once DINEKIT_DIR . 'includes/ledger.php';
+	foreach ( \DineKit\Ledger\for_order( $order_id ) as $r ) {
+		if ( 'refund' === $r['kind'] && ! is_array( $r['tax'] ) ) {
+			return \DineKit\Tax\summary( $order_id ); // Older refund: no tax record.
+		}
+	}
+	$snap = json_decode( (string) get_post_meta( $order_id, 'dinekit_order_tax_sale', true ), true );
+	return is_array( $snap ) && ! empty( $snap['summary'] ) ? $snap['summary'] : \DineKit\Tax\summary( $order_id, true );
+}
+
+/**
+ * Add tax summary rows into a by-rate map.
+ *
+ * @param array<string,array<string,mixed>> $map  Map, by reference.
+ * @param array<int,array<string,mixed>>    $rows Rows (gross, net, tax).
+ * @return void
+ */
+function add_tax_rows( &$map, $rows ) {
+	foreach ( (array) $rows as $row ) {
+		$key = $row['id'] . '|' . $row['rate'];
+		if ( ! isset( $map[ $key ] ) ) {
+			$map[ $key ] = array(
+				'name'  => $row['name'],
+				'rate'  => (float) $row['rate'],
+				'gross' => 0.0,
+				'net'   => 0.0,
+				'tax'   => 0.0,
+			);
+		}
+		$map[ $key ]['gross'] += (float) $row['gross'];
+		$map[ $key ]['net']   += (float) $row['net'];
+		$map[ $key ]['tax']   += (float) $row['tax'];
+	}
+}
+
+/**
+ * A by-rate map as output rows, lowest rate first.
+ *
+ * @param array<string,array<string,mixed>> $map Map.
+ * @return array<int,array<string,mixed>>
+ */
+function tax_rows_out( $map ) {
+	$out = array();
+	foreach ( $map as $row ) {
+		$out[] = array(
+			'name'  => $row['name'],
+			'rate'  => $row['rate'],
+			'gross' => number_format( $row['gross'], 2, '.', '' ),
+			'net'   => number_format( $row['net'], 2, '.', '' ),
+			'tax'   => number_format( $row['tax'], 2, '.', '' ),
+		);
+	}
+	usort(
+		$out,
+		static function ( $a, $b ) {
+			return $a['rate'] <=> $b['rate'];
+		}
+	);
+	return $out;
+}
+
+/**
+ * Money taken and refunded between two dates (site time, inclusive), from
+ * the payment ledger: a payment counts on the day it was taken, a refund or
+ * removal on the day it was made. Also fills the tax taken back by refunds.
+ *
+ * @param string                            $from       Y-m-d.
+ * @param string                            $to         Y-m-d.
+ * @param array<string,array<string,mixed>> $refund_map By-rate refund tax, by reference.
+ * @return array<string,mixed>
+ */
+function money_between( $from, $to, &$refund_map ) {
+	require_once DINEKIT_DIR . 'includes/ledger.php';
+	$ids  = get_posts(
+		array(
+			'post_type'   => \DineKit\Ledger\POST_TYPE,
+			'post_status' => 'publish',
+			'numberposts' => 5000, // phpcs:ignore WordPress.WP.PostsPerPage.posts_per_page_numberposts -- a report needs every record in its dates (ids only).
+			'fields'      => 'ids',
+			// Offline cash can be recorded a little after it was taken.
+			'date_query'  => array(
+				array(
+					'after'     => gmdate( 'Y-m-d', strtotime( $from ) - 2 * DAY_IN_SECONDS ),
+					'before'    => gmdate( 'Y-m-d 23:59:59', strtotime( $to ) + 2 * DAY_IN_SECONDS ),
+					'inclusive' => true,
+				),
+			),
+		)
+	);
+	$recs = array();
+	foreach ( $ids as $id ) {
+		$r = \DineKit\Ledger\get( $id );
+		if ( $r ) {
+			$recs[ $r['id'] ] = $r;
+		}
+	}
+	$local = static function ( $iso ) {
+		return '' === $iso ? '' : get_date_from_gmt( str_replace( array( 'T', 'Z' ), array( ' ', '' ), $iso ), 'Y-m-d' );
+	};
+	$out   = array(
+		'taken'      => 0.0,
+		'refunds'    => 0.0,
+		'net'        => 0.0,
+		'unreceived' => 0.0,
+		'methods'    => array(),
+	);
+	foreach ( $recs as $r ) {
+		$day = 'payment' === $r['kind'] ? $local( $r['taken_at'] ) : $local( $r['recorded_at'] );
+		if ( $day < $from || $day > $to ) {
+			continue;
+		}
+		$amt = (float) $r['amount'];
+		if ( 'payment' === $r['kind'] ) {
+			if ( $r['received'] ) {
+				$out['taken']                  += $amt;
+				$out['methods'][ $r['method'] ] = ( $out['methods'][ $r['method'] ] ?? 0 ) + $amt;
+			} else {
+				$out['unreceived'] += $amt;
+			}
+		} elseif ( 'void' === $r['kind'] ) {
+			// A removed payment: off the day it was removed. Its original may be
+			// outside the range, so look it up.
+			$orig = $recs[ $r['links_to'] ] ?? \DineKit\Ledger\get( (int) $r['links_to'] );
+			if ( $orig && $orig['received'] ) {
+				$out['taken']                     -= $amt;
+				$out['methods'][ $orig['method'] ] = ( $out['methods'][ $orig['method'] ] ?? 0 ) - $amt;
+			} elseif ( $orig ) {
+				$out['unreceived'] -= $amt;
+			}
+		} elseif ( 'refund' === $r['kind'] ) {
+			$out['refunds'] += $amt;
+			if ( is_array( $r['tax'] ) ) {
+				add_tax_rows( $refund_map, $r['tax']['rows'] ?? array() );
+			}
+		}
+	}
+	$out['net'] = $out['taken'] - $out['refunds'];
+	foreach ( array( 'taken', 'refunds', 'net', 'unreceived' ) as $k ) {
+		$out[ $k ] = number_format( $out[ $k ], 2, '.', '' );
+	}
+	foreach ( $out['methods'] as $m => $v ) {
+		$out['methods'][ $m ] = number_format( $v, 2, '.', '' );
+	}
+	return $out;
+}
+
+/**
  * Analytics aggregate for a date range.
  *
  * @param string $from      Y-m-d.
@@ -131,6 +293,11 @@ function range_data( $from, $to, $with_prev = true ) {
 	$orders_n    = 0;
 	$dish_map    = array();
 	$tax_map     = array();
+	$charges     = array(
+		'service'  => 0.0,
+		'tips'     => 0.0,
+		'discount' => 0.0,
+	);
 	$order_posts = get_posts(
 		array(
 			'post_type'      => 'dinekit_order',
@@ -154,24 +321,14 @@ function range_data( $from, $to, $with_prev = true ) {
 			$per_day[ $date ]['revenue'] += $total;
 			$per_day[ $date ]['orders']  += 1;
 		}
-		// Tax by rate, from the figures stored on each order when it was sold.
+		// Tax on the original sale, by rate, on the order's date. Refunds are
+		// taken off on the day they were made (below).
 		if ( $with_prev ) {
-			$summary = \DineKit\Tax\summary( $post->ID );
-			foreach ( $summary ? $summary['rows'] : array() as $row ) {
-				$key = $row['id'] . '|' . $row['rate'];
-				if ( ! isset( $tax_map[ $key ] ) ) {
-					$tax_map[ $key ] = array(
-						'name'  => $row['name'],
-						'rate'  => (float) $row['rate'],
-						'gross' => 0.0,
-						'net'   => 0.0,
-						'tax'   => 0.0,
-					);
-				}
-				$tax_map[ $key ]['gross'] += (float) $row['gross'];
-				$tax_map[ $key ]['net']   += (float) $row['net'];
-				$tax_map[ $key ]['tax']   += (float) $row['tax'];
-			}
+			$summary = sale_tax( $post->ID );
+			add_tax_rows( $tax_map, $summary ? $summary['rows'] : array() );
+			$charges['service']  += (float) get_post_meta( $post->ID, 'dinekit_order_service', true );
+			$charges['tips']     += (float) get_post_meta( $post->ID, 'dinekit_order_tip', true );
+			$charges['discount'] += (float) get_post_meta( $post->ID, 'dinekit_order_discount', true );
 		}
 		$lines = json_decode( (string) get_post_meta( $post->ID, 'dinekit_order_items', true ), true );
 		foreach ( (array) $lines as $line ) {
@@ -204,23 +361,29 @@ function range_data( $from, $to, $with_prev = true ) {
 	}
 	unset( $d );
 
-	// Tax by rate, lowest rate first. Empty when no order in the range carries tax.
-	$tax_rows = array();
-	foreach ( $tax_map as $row ) {
-		$tax_rows[] = array(
-			'name'  => $row['name'],
-			'rate'  => $row['rate'],
-			'gross' => number_format( $row['gross'], 2, '.', '' ),
-			'net'   => number_format( $row['net'], 2, '.', '' ),
-			'tax'   => number_format( $row['tax'], 2, '.', '' ),
-		);
+	// Money actually taken and refunded, on the day it happened (payment ledger),
+	// and the tax each refund in the range took back.
+	$money      = null;
+	$refund_map = array();
+	if ( $with_prev ) {
+		$money = money_between( $from, $to, $refund_map );
 	}
-	usort(
-		$tax_rows,
-		static function ( $a, $b ) {
-			return $a['rate'] <=> $b['rate'];
+	$net_map = $tax_map;
+	foreach ( $refund_map as $key => $row ) {
+		if ( ! isset( $net_map[ $key ] ) ) {
+			$net_map[ $key ]          = $row;
+			$net_map[ $key ]['gross'] = 0.0;
+			$net_map[ $key ]['net']   = 0.0;
+			$net_map[ $key ]['tax']   = 0.0;
 		}
-	);
+		foreach ( array( 'gross', 'net', 'tax' ) as $k ) {
+			$net_map[ $key ][ $k ] -= $row[ $k ];
+		}
+	}
+	// Tax by rate, lowest rate first. Empty when no order in the range carries tax.
+	$tax_rows     = tax_rows_out( $tax_map );
+	$tax_refunds  = tax_rows_out( $refund_map );
+	$tax_net_rows = $tax_refunds ? tax_rows_out( $net_map ) : $tax_rows;
 
 	// Shape per-day for the client (ordered array).
 	$days = array();
@@ -286,7 +449,20 @@ function range_data( $from, $to, $with_prev = true ) {
 			'coversPerDay' => round( $covers / $span_days, 1 ),
 			'perDay'       => $days,
 			'topDishes'    => $top_dishes,
+			// Tax on sales (orders dated in the range, as sold), tax taken back by
+			// refunds made in the range, and what is left.
 			'tax'          => $tax_rows,
+			'taxRefunds'   => $tax_refunds,
+			'taxNet'       => $tax_net_rows,
+			// Orders dated in the range: service charges, tips and discounts.
+			'charges'      => array_map(
+				static function ( $v ) {
+					return number_format( $v, 2, '.', '' );
+				},
+				$charges
+			),
+			// Money taken and refunded in the range, from the payment ledger.
+			'money'        => $money,
 			'sources'      => $sources,
 			'byWeekday'    => array_values( $by_weekday ),
 			'busiestHour'  => $busiest_hour,

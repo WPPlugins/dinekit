@@ -124,6 +124,9 @@ final class Plugin {
 		if ( $this->load( 'receipts.php' ) ) {
 			Receipts\init();
 		}
+		if ( $this->load( 'whats-new.php' ) ) {
+			WhatsNew\init();
+		}
 		if ( $this->load( 'terminal.php' ) ) {
 			Terminal\init();
 		}
@@ -285,6 +288,9 @@ final class Plugin {
 		try {
 			PostTypes\seed_allergens();
 			PostTypes\seed_dietary();
+			// So people see what changed since this version (What's new on Home).
+			require_once DINEKIT_DIR . 'includes/whats-new.php';
+			WhatsNew\note_update( (string) $stored );
 			update_option( 'dinekit_version', DINEKIT_VERSION );
 		} catch ( \Throwable $e ) {
 			if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
