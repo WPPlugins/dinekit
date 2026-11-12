@@ -45,6 +45,7 @@ import { BillSheet, ModifierSheet, canTakePayment, counterOrderDue } from './POS
 import { useSyncRevision } from '../lib/useSync';
 import { useToast } from './Toast';
 import { printDoc, esc } from '../lib/print';
+import { printReceipt } from '../lib/printReceipt';
 import Page from './ui/Page';
 import PageHeader from './ui/PageHeader';
 import EmptyState from './ui/EmptyState';
@@ -724,7 +725,7 @@ export default function OrdersView() {
 													<Chip label={ o.table ? sprintf( __( 'Dine-in · %s' ), o.table ) : __( 'Dine-in' ) } size="small" sx={ { height: 20, fontSize: 11, fontWeight: 700, color: tokens.accentDark, bgcolor: tokens.accentSoft } } />
 												) }
 												<Box sx={ { flex: 1 } } />
-												<Typography sx={ { fontWeight: 650, fontVariantNumeric: 'tabular-nums', textAlign: 'right' } }>{ money( o.total ) }</Typography>
+												<Typography sx={ { fontWeight: 650, fontVariantNumeric: 'tabular-nums', textAlign: 'right' } }>{ money( Number( o.total ) + ( Number( o.taxAdded ) || 0 ) ) }</Typography>
 												{ tab !== 'archived' && (
 													<Select
 														value={ o.status }
@@ -1400,8 +1401,13 @@ function OrderDetail( { order, money, onTakePayment, onClose, onResend, onCancel
 						);
 					} ) }
 					<Divider sx={ { my: 0.5 } } />
+					{ Number( order.taxAdded ) > 0 && (
+						<Stack direction="row" justifyContent="space-between" sx={ { fontSize: 13.5 } }>
+							<span>{ __( 'Tax' ) }</span><span>{ money( order.taxAdded ) }</span>
+						</Stack>
+					) }
 					<Stack direction="row" justifyContent="space-between" sx={ { fontWeight: 700 } }>
-						<span>{ __( 'Total' ) }</span><span>{ money( order.total ) }</span>
+						<span>{ __( 'Total' ) }</span><span>{ money( Number( order.total ) + ( Number( order.taxAdded ) || 0 ) ) }</span>
 					</Stack>
 				</Stack>
 			</DSection>
@@ -1414,6 +1420,19 @@ function OrderDetail( { order, money, onTakePayment, onClose, onResend, onCancel
 
 			<DSection title={ __( 'Payment' ) }>
 				<DRow label={ __( 'Status' ) } value={ pay ? pay.label : ( order.payment || '—' ) } />
+				{ order.receiptNo && <DRow label={ __( 'Receipt no.' ) } value={ order.receiptNo } /> }
+				{ ( order.tenders || [] ).length > 0 && (
+					<Button size="small" variant="outlined" onClick={ () => printReceipt( order, 0, money ) } sx={ { mt: 1, mr: 1 } } data-dk="drawer-print-receipt">{ __( 'Print receipt' ) }</Button>
+				) }
+				{ ( order.receiptLog || [] ).length > 0 && (
+					<Box data-dk="receipt-log" sx={ { mt: 0.5 } }>
+						{ order.receiptLog.slice( -5 ).map( ( e, i ) => (
+							<Typography key={ i } sx={ { fontSize: 12, color: tokens.muted } }>
+								{ new Date( e.at ).toLocaleString() } · { e.how === 'email' ? __( 'Emailed' ) : ( e.copy ? __( 'Printed (copy)' ) : __( 'Printed' ) ) }{ e.by ? ' · ' + e.by : '' }
+							</Typography>
+						) ) }
+					</Box>
+				) }
 				{ canTakePayment( order ) && onTakePayment && (
 					<Button size="small" variant="contained" onClick={ onTakePayment } sx={ { mt: 1 } }>{ __( 'Take payment' ) }</Button>
 				) }

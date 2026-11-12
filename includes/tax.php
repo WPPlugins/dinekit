@@ -4,8 +4,10 @@
  * receipts.
  *
  * Rates are the restaurant's own: a name and a percentage, nothing hard-coded
- * for any country. Menu prices include tax; DineKit works out the tax inside
- * each price. Nothing changes for a restaurant that hasn't added a rate.
+ * for any country. By default menu prices include tax and DineKit works out
+ * the tax inside each price. A restaurant can instead have tax added on top
+ * (North American style); each order remembers which way it was made. Nothing
+ * changes for a restaurant that hasn't added a rate.
  *
  * Which rate a dish uses: its own rate, else its section's, else that
  * section's menu's, else the default rate. A paid option uses its own rate,
@@ -44,15 +46,18 @@ function init() {
  */
 function defaults() {
 	return array(
-		'rates'        => array(), // Each rate has an id, a name and a percentage.
-		'default_rate' => '',      // Rate id used when nothing more specific is set.
-		'charge_rate'  => '',      // Rate id for service charge + delivery fee ('' = default rate).
-		'legal_name'   => '',
-		'company_no'   => '',
-		'tax_no'       => '',
-		'reg_address'  => '',
-		'phone'        => '',
-		'email'        => '',
+		'rates'           => array(), // Each rate has an id, a name and a percentage.
+		'default_rate'    => '',      // Rate id used when nothing more specific is set.
+		'charge_rate'     => '',      // Rate id for service charge + delivery fee ('' = default rate).
+		'prices'          => 'inclusive', // 'inclusive' = menu prices include tax; 'exclusive' = tax is added on top.
+		'receipt_numbers' => false,    // Give each paid order a receipt number (see includes/receipts.php).
+		'receipt_prefix'  => '',       // Printed before the number, e.g. "R-".
+		'legal_name'      => '',
+		'company_no'      => '',
+		'tax_no'          => '',
+		'reg_address'     => '',
+		'phone'           => '',
+		'email'           => '',
 	);
 }
 
@@ -106,6 +111,115 @@ function active() {
 }
 
 /**
+ * True when tax is added on top of menu prices (and a rate exists). Only
+ * decides how NEW orders are made: each order keeps the way it was made.
+ *
+ * @return bool
+ */
+function exclusive() {
+	return active() && 'exclusive' === settings()['prices'];
+}
+
+/**
+ * True when this order was made with tax added on top of its prices.
+ *
+ * @param int $order_id Order id.
+ * @return bool
+ */
+function order_exclusive( $order_id ) {
+	return 'exclusive' === (string) get_post_meta( (int) $order_id, 'dinekit_order_tax_mode', true );
+}
+
+/**
+ * What a browser needs to show the tax that will be added on top of prices
+ * (rate percentages + the rate for service charge and delivery fee), or null
+ * when prices include tax. Display only: the server always decides.
+ *
+ * @return array{rates:array<string,float>,charge:string}|null
+ */
+function client_config() {
+	if ( ! exclusive() ) {
+		return null;
+	}
+	$s     = settings();
+	$rates = array();
+	foreach ( rates() as $id => $r ) {
+		$rates[ $id ] = $r['rate'];
+	}
+	return array(
+		'rates'  => $rates,
+		'charge' => '' !== $s['charge_rate'] ? (string) $s['charge_rate'] : (string) $s['default_rate'],
+	);
+}
+
+/**
+ * The rate fixed on an order for its service charge and delivery fee.
+ *
+ * @param int $order_id Order id.
+ * @return array{id:string,name:string,rate:float}
+ */
+function charge_rate( $order_id ) {
+	$r = json_decode( (string) get_post_meta( (int) $order_id, 'dinekit_order_charge_tax', true ), true );
+	if ( ! is_array( $r ) || empty( $r['id'] ) || 'none' === $r['id'] ) {
+		return array(
+			'id'   => 'none',
+			'name' => __( 'No tax', 'dinekit' ),
+			'rate' => 0.0,
+		);
+	}
+	return array(
+		'id'   => (string) $r['id'],
+		'name' => (string) ( $r['name'] ?? '' ),
+		'rate' => (float) ( $r['rate'] ?? 0 ),
+	);
+}
+
+/**
+ * The tax added on top of an order's prices: 0 for an order whose prices
+ * include tax (every order made before this setting existed).
+ *
+ * @param int $order_id Order id.
+ * @return float
+ */
+function added( $order_id ) {
+	if ( ! order_exclusive( $order_id ) ) {
+		return 0.0;
+	}
+	$t = summary( $order_id );
+	return $t ? (float) $t['tax'] : 0.0;
+}
+
+/**
+ * The tax added on top of some of an order's lines (for a partial refund),
+ * at the rates stored on those lines. 0 for a tax-inclusive order.
+ *
+ * @param int                             $order_id Order id.
+ * @param array<int,array<string,mixed>>  $lines    Order lines.
+ * @return float
+ */
+function lines_added( $order_id, $lines ) {
+	if ( ! order_exclusive( $order_id ) ) {
+		return 0.0;
+	}
+	$tax = 0.0;
+	foreach ( $lines as $li ) {
+		if ( empty( $li['tax'] ) || ! is_array( $li['tax'] ) ) {
+			continue;
+		}
+		$sum = 0.0;
+		foreach ( $li['tax'] as $part ) {
+			$sum += (float) $part['unit'];
+		}
+		$qty   = max( 1, (int) ( $li['qty'] ?? 1 ) );
+		$scale = $sum > 0 ? (float) ( $li['lineTotal'] ?? 0 ) / ( $sum * $qty ) : 0;
+		foreach ( $li['tax'] as $part ) {
+			$tax += (float) $part['unit'] * $qty * $scale * (float) $part['rate'] / 100;
+		}
+	}
+	return round( $tax, 2 );
+}
+
+/**
  * Sanitize + save (patch semantics: only keys sent change).
  *
  * @param array<string,mixed> $input Raw.
@@ -121,6 +235,15 @@ function save( $input ) {
 	}
 	if ( isset( $input['email'] ) ) {
 		$s['email'] = sanitize_email( (string) $input['email'] );
+	}
+	if ( isset( $input['prices'] ) ) {
+		$s['prices'] = 'exclusive' === $input['prices'] ? 'exclusive' : 'inclusive';
+	}
+	if ( isset( $input['receipt_numbers'] ) ) {
+		$s['receipt_numbers'] = rest_sanitize_boolean( $input['receipt_numbers'] );
+	}
+	if ( isset( $input['receipt_prefix'] ) ) {
+		$s['receipt_prefix'] = substr( preg_replace( '/[^A-Za-z0-9\-\/_.]/', '', (string) $input['receipt_prefix'] ), 0, 12 );
 	}
 	if ( isset( $input['reg_address'] ) ) {
 		$s['reg_address'] = substr( sanitize_textarea_field( (string) $input['reg_address'] ), 0, 300 );
@@ -284,7 +407,10 @@ function stamp_order( $post_id, $post, $update ) {
 	if ( $update || ! active() || '' !== (string) get_post_meta( $post_id, 'dinekit_order_charge_tax', true ) ) {
 		return;
 	}
-	$s   = settings();
+	$s = settings();
+	if ( 'exclusive' === $s['prices'] ) {
+		update_post_meta( $post_id, 'dinekit_order_tax_mode', 'exclusive' );
+	}
 	$row = rate( '' !== $s['charge_rate'] ? $s['charge_rate'] : $s['default_rate'] );
 	update_post_meta( $post_id, 'dinekit_order_charge_tax', wp_slash( wp_json_encode( $row ? $row : array( 'id' => 'none' ) ) ) );
 }
@@ -400,15 +526,26 @@ function summary( $order_id ) {
 		}
 	}
 
-	$out    = array();
-	$totals = array(
+	$exclusive = order_exclusive( $order_id );
+	$out       = array();
+	$totals    = array(
 		'gross' => 0.0,
 		'net'   => 0.0,
 		'tax'   => 0.0,
 	);
 	foreach ( $rows as $r ) {
-		$g                = round( $r['gross'], 2 );
-		$split            = split_gross( $g, $r['rate'] );
+		$g = round( $r['gross'], 2 );
+		if ( $exclusive ) {
+			// The amounts are before tax: tax goes on top, per rate.
+			$tax   = round( $g * $r['rate'] / 100, 2 );
+			$split = array(
+				'net' => $g,
+				'tax' => $tax,
+			);
+			$g     = round( $g + $tax, 2 );
+		} else {
+			$split = split_gross( $g, $r['rate'] );
+		}
 		$out[]            = array(
 			'id'    => $r['id'],
 			'name'  => $r['name'],
@@ -428,10 +565,11 @@ function summary( $order_id ) {
 		}
 	);
 	return array(
-		'rows'  => $out,
-		'gross' => number_format( $totals['gross'], 2, '.', '' ),
-		'net'   => number_format( $totals['net'], 2, '.', '' ),
-		'tax'   => number_format( $totals['tax'], 2, '.', '' ),
+		'rows'      => $out,
+		'exclusive' => $exclusive,
+		'gross'     => number_format( $totals['gross'], 2, '.', '' ),
+		'net'       => number_format( $totals['net'], 2, '.', '' ),
+		'tax'       => number_format( $totals['tax'], 2, '.', '' ),
 	);
 }
 

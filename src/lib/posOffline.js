@@ -39,6 +39,17 @@ export function mirrorLine( menuIndex, line ) {
 	const mods = item.modifiers || [];
 	const chosen = [];
 	const removed = [];
+	// Tax parts per unit by rate id, like Tax\line_split(). Only present when
+	// the venue adds tax on top of prices (the menu then carries `tax` ids).
+	const taxParts = {};
+	const taxed = undefined !== item.tax;
+	const putTax = ( rid, amount ) => {
+		const key = rid || 'none';
+		taxParts[ key ] = ( taxParts[ key ] || 0 ) + amount;
+	};
+	if ( taxed ) {
+		putTax( item.tax, unit );
+	}
 
 	Object.keys( line.choices || {} ).forEach( ( gi ) => {
 		const group = mods[ Number( gi ) ];
@@ -49,6 +60,9 @@ export function mirrorLine( menuIndex, line ) {
 			const opt = ( group.options || [] )[ Number( oi ) ];
 			if ( opt ) {
 				unit += Number( opt.price ) || 0;
+				if ( taxed && Number( opt.price ) ) {
+					putTax( opt.tax || group.tax || item.tax, Number( opt.price ) );
+				}
 				chosen.push( { group: group.name, label: opt.label, price: Number( opt.price ) || 0 } );
 			}
 		} );
@@ -81,7 +95,65 @@ export function mirrorLine( menuIndex, line ) {
 		fired: !! line.fired,
 		uid: line.uid || '',
 		unsynced: true,
+		...( taxed ? { tax: Object.keys( taxParts ).map( ( id ) => ( { id, unit: taxParts[ id ] } ) ) } : {} ),
 	};
+}
+
+// Tax added on top of prices, mirroring Tax\summary() for an order made that
+// way (0 otherwise): lines grouped by rate, service charge at the order's
+// charge rate, any discount shared out in proportion, tax rounded per rate.
+export function taxOnTop( order ) {
+	if ( 'exclusive' !== order.taxMode ) {
+		return 0;
+	}
+	const rates = order.taxRates || {};
+	const pct = ( part ) => ( undefined !== part.rate ? Number( part.rate ) : Number( rates[ part.id ] ) ) || 0;
+	const rows = {};
+	const put = ( id, rate, amount ) => {
+		if ( ! rows[ id ] ) {
+			rows[ id ] = { rate, gross: 0 };
+		}
+		rows[ id ].gross += amount;
+	};
+	let found = false;
+	( order.items || [] ).forEach( ( li ) => {
+		const lineTotal = Number( li.lineTotal ) || 0;
+		if ( ! Array.isArray( li.tax ) || ! li.tax.length ) {
+			if ( ! li.refunded && lineTotal > 0 ) {
+				put( 'none', 0, lineTotal );
+			}
+			return;
+		}
+		found = true;
+		if ( li.refunded ) {
+			return;
+		}
+		const qty = Math.max( 1, Number( li.qty ) || 1 );
+		const sum = li.tax.reduce( ( s, p ) => s + ( Number( p.unit ) || 0 ), 0 );
+		const scale = sum > 0 ? lineTotal / ( sum * qty ) : 0;
+		li.tax.forEach( ( p ) => put( p.id || 'none', pct( p ), ( Number( p.unit ) || 0 ) * qty * scale ) );
+	} );
+	if ( ! found ) {
+		return 0;
+	}
+	const service = Number( order.service ) || 0;
+	if ( service > 0 ) {
+		const c = order.taxCharge || { id: 'none', rate: 0 };
+		put( c.id || 'none', Number( c.rate ) || 0, service );
+	}
+	const discount = Number( order.discount ) || 0;
+	const keys = Object.keys( rows );
+	const gross = keys.reduce( ( s, k ) => s + rows[ k ].gross, 0 );
+	if ( discount > 0 && gross > 0 ) {
+		let left = Math.min( discount, gross );
+		keys.forEach( ( k, i ) => {
+			let share = keys.length - 1 === i ? left : round2( ( discount * rows[ k ].gross ) / gross );
+			share = Math.min( share, rows[ k ].gross, left );
+			rows[ k ].gross -= share;
+			left -= share;
+		} );
+	}
+	return round2( keys.reduce( ( s, k ) => s + Math.round( round2( rows[ k ].gross ) * rows[ k ].rate + 1e-7 ) / 100, 0 ) );
 }
 
 // Recompute the derived money fields after a local change, exactly as
@@ -91,7 +163,8 @@ export function recalc( order ) {
 	const service = Number( order.service ) || 0;
 	const tip = Number( order.tip ) || 0;
 	const discount = Number( order.discount ) || 0;
-	const grand = round2( food + service + tip - discount );
+	const taxAdded = taxOnTop( order );
+	const grand = round2( food + service + tip - discount + taxAdded );
 	const paid = ( order.tenders || [] ).reduce( ( sum, t ) => sum + ( Number( t.amount ) || 0 ), 0 );
 	return {
 		...order,
@@ -99,6 +172,7 @@ export function recalc( order ) {
 		service: fixed2( service ),
 		tip: fixed2( tip ),
 		discount: fixed2( discount ),
+		taxAdded: fixed2( taxAdded ),
 		grandTotal: fixed2( grand ),
 		paid: fixed2( paid ),
 		balance: fixed2( grand - paid ),

@@ -47,5 +47,5 @@ export function receiptTax( o, esc, money ) {
 		`<tr><td>${ esc( r.name ) } ${ esc( String( Number( r.rate ) ) ) }%</td><td class="r">${ money( r.net ) }</td><td class="r">${ money( r.tax ) }</td><td class="r">${ money( r.gross ) }</td></tr>`
 	).join( '' );
 	const total = `<tr style="font-weight:700"><td>${ esc( __( 'Total tax' ) ) }</td><td class="r">${ money( t.net ) }</td><td class="r">${ money( t.tax ) }</td><td class="r">${ money( t.gross ) }</td></tr>`;
-	return `<hr><table class="dinekit-receipt-tax" style="font-size:11px">${ head }${ rows }${ total }</table><div style="font-size:11px">${ esc( __( 'Prices include tax.' ) ) }</div>`;
+	return `<hr><table class="dinekit-receipt-tax" style="font-size:11px">${ head }${ rows }${ total }</table><div style="font-size:11px">${ esc( t.exclusive ? __( 'Tax added to prices.' ) : __( 'Prices include tax.' ) ) }</div>`;
 }

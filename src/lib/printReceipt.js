@@ -1,0 +1,45 @@
+import { printDoc, esc } from './print';
+import { receiptHeader, receiptTax } from './receiptTax';
+import { tenderLabel } from './orderLabels';
+import { api } from '../api/client';
+import { __, sprintf } from './i18n';
+
+// Prints already made in this browser tab, on top of the order's saved receipt
+// log, so a second press prints COPY straight away (the log is saved in the
+// background and the screen may not have reloaded the order yet).
+const printedHere = {};
+
+// The customer receipt, from the till's Bill & pay or the Orders screen. Logs
+// each print on the order (receipt log); a reprint is marked COPY. `money`
+// formats an amount in the restaurant's currency.
+export function printReceipt( o, changeGiven, money ) {
+	const saved = ( o.receiptLog || [] ).filter( ( e ) => e.how === 'print' ).length;
+	const isCopy = saved + ( printedHere[ o.id ] || 0 ) > 0;
+	printedHere[ o.id ] = ( printedHere[ o.id ] || 0 ) + 1;
+	if ( o.id > 0 ) {
+		api.logReceipt( o.id, 'print' ).catch( () => {} ); // The log never blocks printing.
+	}
+	const receiptLine = [
+		o.receiptNo ? sprintf( __( 'Receipt no. %s' ), o.receiptNo ) : '',
+		isCopy ? __( 'COPY' ) : '',
+	].filter( Boolean ).map( ( s ) => esc( s ) ).join( ' · ' );
+	const rows = ( o.items || [] ).map( ( l ) =>
+		`<tr><td>${ l.qty }× ${ esc( l.title ) }${ l.priceLabel ? ' (' + esc( l.priceLabel ) + ')' : '' }</td><td class="r">${ money( l.lineTotal ) }</td></tr>`
+	).join( '' );
+	const extra = [];
+	if ( Number( o.service ) ) extra.push( `<tr><td>${ esc( __( 'Service' ) ) }</td><td class="r">${ money( o.service ) }</td></tr>` );
+	if ( Number( o.tip ) ) extra.push( `<tr><td>${ esc( __( 'Tip' ) ) }</td><td class="r">${ money( o.tip ) }</td></tr>` );
+	if ( Number( o.discount ) ) extra.push( `<tr><td>${ esc( __( 'Discount' ) ) }</td><td class="r">−${ money( o.discount ) }</td></tr>` );
+	if ( Number( o.taxAdded ) ) extra.push( `<tr><td>${ esc( __( 'Tax' ) ) }</td><td class="r">${ money( o.taxAdded ) }</td></tr>` );
+	const tenders = ( o.tenders || [] ).map( ( t ) => `<tr><td>${ esc( tenderLabel( t.type ) ) }</td><td class="r">${ money( t.amount ) }</td></tr>` ).join( '' );
+	printDoc(
+		sprintf( __( 'Receipt #%s' ), o.number ),
+		'<style>body{font-family:monospace;font-size:12px;max-width:300px;margin:0 auto}h2{text-align:center;margin:4px 0}table{width:100%;border-collapse:collapse}td{padding:1px 0}.r{text-align:right}hr{border:none;border-top:1px dashed #000;margin:6px 0}.tot{font-weight:700;font-size:14px}</style>' +
+		receiptHeader( o, esc ) +
+		`<h2>${ esc( __( 'Receipt' ) ) }</h2>${ receiptLine ? `<div class="dinekit-receipt-no" style="text-align:center;font-weight:700">${ receiptLine }</div>` : '' }<div style="text-align:center">${ esc( sprintf( __( 'Order #%s' ), o.number ) ) }${ o.table ? ' · ' + esc( o.table ) : '' }</div><hr>` + // wording-ignore
+		`<table>${ rows }</table><hr><table>${ extra.join( '' ) }<tr class="tot"><td>${ esc( __( 'Total' ) ) }</td><td class="r">${ money( o.grandTotal ) }</td></tr></table>` +
+		receiptTax( o, esc, money ) +
+		( tenders ? `<hr><table>${ tenders }${ changeGiven ? `<tr><td>${ esc( __( 'Change' ) ) }</td><td class="r">${ money( changeGiven ) }</td></tr>` : '' }</table>` : '' ) + // wording-ignore
+		`<hr><div style="text-align:center">${ esc( __( 'Thank you!' ) ) }</div>`
+	);
+}

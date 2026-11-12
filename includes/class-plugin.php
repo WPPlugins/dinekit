@@ -118,6 +118,12 @@ final class Plugin {
 		if ( $this->load( 'tax.php' ) ) {
 			Tax\init();
 		}
+		if ( $this->load( 'webhooks.php' ) ) {
+			Webhooks\init();
+		}
+		if ( $this->load( 'receipts.php' ) ) {
+			Receipts\init();
+		}
 		if ( $this->load( 'terminal.php' ) ) {
 			Terminal\init();
 		}

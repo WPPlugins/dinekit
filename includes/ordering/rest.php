@@ -216,6 +216,7 @@ function checkout_slots( $request ) {
  */
 function order_response( $id ) {
 	require_once DINEKIT_DIR . 'includes/tax.php';
+	require_once DINEKIT_DIR . 'includes/receipts.php';
 	$items     = json_decode( (string) get_post_meta( $id, 'dinekit_order_items', true ), true );
 	$history   = json_decode( (string) get_post_meta( $id, 'dinekit_order_history', true ), true );
 	$emaillog  = json_decode( (string) get_post_meta( $id, 'dinekit_order_email_log', true ), true );
@@ -229,7 +230,8 @@ function order_response( $id ) {
 	$service   = (float) get_post_meta( $id, 'dinekit_order_service', true );
 	$tip       = (float) get_post_meta( $id, 'dinekit_order_tip', true );
 	$discount  = (float) get_post_meta( $id, 'dinekit_order_discount', true );
-	$grand     = round( $food + $service + $tip - $discount, 2 );
+	$tax_added = \DineKit\Tax\added( $id );
+	$grand     = round( $food + $service + $tip - $discount + $tax_added, 2 );
 	$paid      = 0.0;
 	foreach ( $tenders as $t ) {
 		$paid += (float) $t['amount'];
@@ -263,6 +265,12 @@ function order_response( $id ) {
 		'service'      => number_format( $service, 2, '.', '' ),
 		'tip'          => number_format( $tip, 2, '.', '' ),
 		'discount'     => number_format( $discount, 2, '.', '' ),
+		// Tax added on top of the prices ('0.00' when prices include tax).
+		'taxAdded'     => number_format( $tax_added, 2, '.', '' ),
+		'taxMode'      => \DineKit\Tax\order_exclusive( $id ) ? 'exclusive' : 'inclusive',
+		// So the till can keep the tax right while it is offline (see posOffline.js).
+		'taxRates'     => \DineKit\Tax\order_exclusive( $id ) ? (object) wp_list_pluck( \DineKit\Tax\rates(), 'rate' ) : null,
+		'taxCharge'    => \DineKit\Tax\order_exclusive( $id ) ? \DineKit\Tax\charge_rate( $id ) : null,
 		'grandTotal'   => number_format( $grand, 2, '.', '' ),
 		'paid'         => number_format( $paid, 2, '.', '' ),
 		'balance'      => number_format( round( $grand - $paid, 2 ), 2, '.', '' ),
@@ -279,7 +287,7 @@ function order_response( $id ) {
 		'emailLog'     => is_array( $emaillog ) ? $emaillog : array(),
 		'placed'       => (string) get_post_time( 'c', false, $id ),
 		'checkedAt'    => (string) get_post_meta( $id, 'dinekit_order_checked', true ),
-	);
+	) + \DineKit\Receipts\response_fields( $id );
 }
 
 /**
@@ -628,6 +636,9 @@ function update_order( $request ) {
 		require_once DINEKIT_DIR . 'includes/ordering/emails.php';
 		$sent = Ordering\Emails\resend_confirmation( $id );
 		Ordering\log_event( $id, $sent ? __( 'Receipt re-sent to customer', 'dinekit' ) : __( 'Receipt resend failed', 'dinekit' ) );
+		if ( $sent ) {
+			\DineKit\Receipts\log_receipt( $id, 'email' );
+		}
 	} elseif ( 'printed' === $action ) {
 		update_post_meta( $id, 'dinekit_order_printed', current_time( 'c' ) );
 		$station = sanitize_key( (string) $request->get_param( 'station' ) );
@@ -903,6 +914,7 @@ function update_order( $request ) {
 		if ( is_email( $to ) ) {
 			Ordering\Emails\receipt( $id, $to );
 			Ordering\log_event( $id, __( 'Receipt emailed', 'dinekit' ) );
+			\DineKit\Receipts\log_receipt( $id, 'email' );
 		}
 	} elseif ( 'transfer' === $action ) {
 		// Moving to a free table takes the booking along. Moving onto another bill
@@ -1360,6 +1372,9 @@ function place_order( $request ) {
 		}
 	}
 	Ordering\log_event( $post_id, __( 'Order received online', 'dinekit' ) );
+	// Tax added on top of the prices (0 when prices include tax).
+	require_once DINEKIT_DIR . 'includes/tax.php';
+	$grand = round( $grand + \DineKit\Tax\added( $post_id ), 2 );
 	if ( $auto ) {
 		Ordering\log_event( $post_id, __( 'Auto-accepted', 'dinekit' ) );
 	}
@@ -1414,6 +1429,8 @@ function place_order( $request ) {
 			'held'    => $held,
 			'number'  => $number,
 			'total'   => number_format( $grand, 2, '.', '' ),
+			// Tax added on top of the prices, included in total ('0.00' when included).
+			'tax'     => number_format( \DineKit\Tax\added( $post_id ), 2, '.', '' ),
 			'message' => $message,
 		)
 	);

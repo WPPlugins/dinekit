@@ -59,11 +59,14 @@ function money( $n ) {
  */
 function order_data( $id ) {
 	$items = json_decode( (string) get_post_meta( $id, 'dinekit_order_items', true ), true );
+	require_once DINEKIT_DIR . 'includes/tax.php';
+	$tax_added = \DineKit\Tax\added( $id ); // Tax on top of the prices (0 when included).
 	return array(
 		'id'         => (int) $id,
 		'number'     => (int) get_post_meta( $id, 'dinekit_order_number', true ),
 		'items'      => is_array( $items ) ? $items : array(),
-		'total'      => (float) get_post_meta( $id, 'dinekit_order_total', true ),
+		'total'      => round( (float) get_post_meta( $id, 'dinekit_order_total', true ) + $tax_added, 2 ),
+		'tax_added'  => $tax_added,
 		'name'       => (string) get_post_meta( $id, 'dinekit_order_name', true ),
 		'email'      => (string) get_post_meta( $id, 'dinekit_order_email', true ),
 		'phone'      => (string) get_post_meta( $id, 'dinekit_order_phone', true ),
@@ -99,7 +102,13 @@ function order_data( $id ) {
 function order_inner( $d ) {
 	$when = 'asap' === $d['when'] ? __( 'As soon as possible', 'dinekit' ) : $d['when'];
 	/* translators: %d: order number. */
-	$html  = '<p style="font-size:14px;color:#64748b;margin:0 0 12px">' . esc_html( sprintf( __( 'Order #%d', 'dinekit' ), $d['number'] ) ) . '</p>';
+	$head = sprintf( __( 'Order #%d', 'dinekit' ), $d['number'] );
+	$rno  = ! empty( $d['id'] ) ? (string) get_post_meta( (int) $d['id'], 'dinekit_order_receipt_no', true ) : '';
+	if ( '' !== $rno ) {
+		/* translators: %s: receipt number. */
+		$head .= ' · ' . sprintf( __( 'Receipt no. %s', 'dinekit' ), $rno );
+	}
+	$html  = '<p style="font-size:14px;color:#64748b;margin:0 0 12px">' . esc_html( $head ) . '</p>';
 	$html .= '<table style="width:100%;border-collapse:collapse;font-size:14px">';
 	foreach ( $d['items'] as $line ) {
 		$mods = array();
@@ -114,6 +123,9 @@ function order_inner( $d ) {
 			'<strong>' . esc_html( $name ) . '</strong>' .
 			( $mods ? '<br><span style="color:#64748b;font-size:13px">' . esc_html( implode( ', ', $mods ) ) . '</span>' : '' ) .
 			'</td><td style="padding:6px 10px;border-bottom:1px solid #e2e8f0;text-align:right;white-space:nowrap">' . esc_html( money( $line['lineTotal'] ) ) . '</td></tr>';
+	}
+	if ( ! empty( $d['tax_added'] ) ) {
+		$html .= '<tr><td style="padding:4px 10px;color:#64748b">' . esc_html__( 'Tax', 'dinekit' ) . '</td><td style="padding:4px 10px;text-align:right;color:#64748b">' . esc_html( money( $d['tax_added'] ) ) . '</td></tr>';
 	}
 	$html .= '<tr><td style="padding:8px 10px;font-weight:800">' . esc_html__( 'Total', 'dinekit' ) . '</td>' .
 		'<td style="padding:8px 10px;text-align:right;font-weight:800">' . esc_html( money( $d['total'] ) ) . '</td></tr>';
@@ -155,7 +167,8 @@ function tax_html( $id ) {
 		$html .= '<tr><td style="' . $cell . '">' . esc_html( $r['name'] . ' ' . ( 0 + $r['rate'] ) . '%' ) . '</td><td style="' . $num . '">' . esc_html( money( $r['net'] ) ) . '</td><td style="' . $num . '">' . esc_html( money( $r['tax'] ) ) . '</td><td style="' . $num . '">' . esc_html( money( $r['gross'] ) ) . '</td></tr>';
 	}
 	$html .= '<tr><td style="' . $cell . ';font-weight:700">' . esc_html__( 'Total tax', 'dinekit' ) . '</td><td style="' . $num . '">' . esc_html( money( $t['net'] ) ) . '</td><td style="' . $num . ';font-weight:700">' . esc_html( money( $t['tax'] ) ) . '</td><td style="' . $num . '">' . esc_html( money( $t['gross'] ) ) . '</td></tr>';
-	$html .= '</table><p style="font-size:12px;color:#64748b;margin:4px 0 0">' . esc_html__( 'Prices include tax.', 'dinekit' ) . '</p>';
+	$note  = empty( $t['exclusive'] ) ? __( 'Prices include tax.', 'dinekit' ) : __( 'Tax added to prices.', 'dinekit' );
+	$html .= '</table><p style="font-size:12px;color:#64748b;margin:4px 0 0">' . esc_html( $note ) . '</p>';
 	return $html;
 }
 
@@ -350,6 +363,9 @@ function printer_ticket( $id ) {
 		}
 	}
 	$lines[] = $rule;
+	if ( ! empty( $d['tax_added'] ) ) {
+		$lines[] = __( 'Tax', 'dinekit' ) . ' ' . money( $d['tax_added'] );
+	}
 	$lines[] = __( 'TOTAL', 'dinekit' ) . ' ' . money( $d['total'] );
 	if ( $d['notes'] ) {
 		$lines[] = '';

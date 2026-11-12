@@ -203,6 +203,8 @@ function orderable_menu( $menu_id = 0 ) {
 	$allergen_map = \DineKit\Render\allergen_map();
 	$sections     = array();
 	$unsectioned  = array();
+	require_once DINEKIT_DIR . 'includes/tax.php';
+	$tax_on_top = \DineKit\Tax\exclusive();
 	foreach ( $query->posts as $post ) {
 		$prices = get_post_meta( $post->ID, 'dinekit_prices', true );
 		$prices = is_array( $prices ) ? array_values( $prices ) : array();
@@ -222,6 +224,11 @@ function orderable_menu( $menu_id = 0 ) {
 			// filters these out before rendering the order page.
 			'available' => 'out' !== (string) get_post_meta( $post->ID, 'dinekit_stock', true ),
 		);
+		// The dish's tax rate, so the order page and the till can show the tax
+		// that will be added on top. Only when prices are before tax.
+		if ( $tax_on_top ) {
+			$item['tax'] = \DineKit\Tax\item_rate_id( $post->ID );
+		}
 		// Allergens and dietary tags, worded exactly as on the menu, so a diner
 		// can check a dish before paying (FSA: available before ordering).
 		$item += namespace\item_allergen_info( $post, $allergen_map );
@@ -1363,15 +1370,19 @@ function refund_lines( $id, $indexes ) {
 	}
 	$amount = 0.0;
 	$labels = array();
+	$lines  = array();
 	foreach ( $indexes as $i ) {
 		$i = (int) $i;
 		if ( isset( $items[ $i ] ) && empty( $items[ $i ]['refunded'] ) ) {
 			$amount                 += (float) ( $items[ $i ]['lineTotal'] ?? 0 );
+			$lines[]                 = $items[ $i ];
 			$items[ $i ]['refunded'] = true;
 			$labels[]                = ( $items[ $i ]['qty'] ?? 1 ) . '× ' . ( $items[ $i ]['title'] ?? __( 'item', 'dinekit' ) );
 		}
 	}
-	$amount = round( $amount, 2 );
+	// When tax was added on top, the guest paid it on these lines too.
+	require_once DINEKIT_DIR . 'includes/tax.php';
+	$amount = round( $amount + \DineKit\Tax\lines_added( $id, $lines ), 2 );
 	if ( $amount <= 0 ) {
 		return 0.0;
 	}
@@ -1702,17 +1713,20 @@ function options_error( $computed ) {
 }
 
 /**
- * Grand total of an order = food subtotal + service + tip − discount.
+ * Grand total of an order = food subtotal + service + tip − discount, plus
+ * the tax when this order's prices are before tax.
  *
  * @param int $order_id Order id.
  * @return float
  */
 function grand_total( $order_id ) {
+	require_once DINEKIT_DIR . 'includes/tax.php';
 	return round(
 		(float) get_post_meta( $order_id, 'dinekit_order_total', true )
 		+ (float) get_post_meta( $order_id, 'dinekit_order_service', true )
 		+ (float) get_post_meta( $order_id, 'dinekit_order_tip', true )
-		- (float) get_post_meta( $order_id, 'dinekit_order_discount', true ),
+		- (float) get_post_meta( $order_id, 'dinekit_order_discount', true )
+		+ \DineKit\Tax\added( $order_id ), // Tax on top (0 when prices include it).
 		2
 	);
 }

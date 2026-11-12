@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Box, Stack, Typography, TextField, MenuItem, Button, IconButton } from '../ui';
+import { Box, Stack, Typography, TextField, MenuItem, Button, IconButton, Switch } from '../ui';
 import AddIcon from '@mui/icons-material/Add';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import { tokens } from '../theme';
@@ -7,7 +7,7 @@ import { api } from '../api/client';
 import { useToast } from './Toast';
 import Card from './ui/Card';
 import { setTaxRates, rateLabel } from '../lib/taxRates';
-import { __ } from '../lib/i18n';
+import { __, sprintf } from '../lib/i18n';
 
 const small = { fontSize: 12, color: tokens.muted, mb: 0.5 };
 const help = { fontSize: 12, color: tokens.muted2, mt: 0.5 };
@@ -90,10 +90,23 @@ export default function TaxSettings() {
 		<Card>
 			<Typography sx={ { fontWeight: 650, fontSize: 15 } }>{ __( 'Tax and receipts' ) }</Typography>
 			<Typography sx={ { fontSize: 13, color: tokens.muted, mt: 0.25, mb: 2 } }>
-				{ __( 'Your menu prices include tax. Add the tax rates you charge and DineKit works out the tax inside every price, keeps it with each order, and shows it on receipts. Leave this empty if you don’t need tax on receipts.' ) }
+				{ __( 'Add the tax rates you charge and DineKit works out the tax on every order, keeps it with the order, and shows it on receipts. Leave this empty if you don’t need tax on receipts.' ) }
 			</Typography>
 
 			<Stack spacing={ 2.5 }>
+				<Box data-dk="tax-prices">
+					<Typography sx={ small }>{ __( 'Your menu prices' ) }</Typography>
+					<TextField select size="small" value={ s.prices === 'exclusive' ? 'exclusive' : 'inclusive' } onChange={ ( e ) => setSetting( { prices: e.target.value } ) } sx={ { minWidth: 320 } } data-dk="tax-prices-select">
+						<MenuItem value="inclusive">{ __( 'Include tax (the price on the menu is what guests pay)' ) }</MenuItem>
+						<MenuItem value="exclusive">{ __( 'Are before tax (tax is added at checkout)' ) }</MenuItem>
+					</TextField>
+					<Typography sx={ help }>
+						{ s.prices === 'exclusive'
+							? __( 'Guests see the tax added on the order page, the bill and the receipt, and card payments include it. Orders already open keep the way they were made.' )
+							: __( 'Most of Europe and the UK work this way. Choose “before tax” if, like in the US and Canada, tax is added on top.' ) }
+					</Typography>
+				</Box>
+
 				<Box>
 					<Typography sx={ small }>{ __( 'Tax rates' ) }</Typography>
 					<Stack spacing={ 1 }>
@@ -218,6 +231,23 @@ export default function TaxSettings() {
 							<Typography sx={ help }>{ __( 'Only if your registered office is not the restaurant.' ) }</Typography>
 						</Box>
 					</Box>
+				</Box>
+
+				<Box data-dk="receipt-numbers">
+					<Stack direction="row" alignItems="center" spacing={ 1 }>
+						<Switch checked={ !! s.receipt_numbers } onChange={ ( e ) => setSetting( { receipt_numbers: e.target.checked } ) } aria-label={ __( 'Number my receipts' ) } data-dk="receipt-numbers-switch" />
+						<Typography sx={ { fontWeight: 600, fontSize: 13.5 } }>{ __( 'Number my receipts' ) }</Typography>
+					</Stack>
+					<Typography sx={ { ...help, mt: 0 } }>
+						{ __( 'Each order gets the next receipt number when it is fully paid. Numbers never repeat or skip back. Every print and email of a receipt is logged on the order, and a reprint says COPY.' ) }
+					</Typography>
+					{ s.receipt_numbers && (
+						<Box sx={ { mt: 1 } }>
+							<Typography sx={ small }>{ __( 'Number starts with (optional)' ) }</Typography>
+							<TextField size="small" placeholder="R-" value={ s.receipt_prefix || '' } onChange={ ( e ) => setSetting( { receipt_prefix: e.target.value } ) } sx={ { width: 140 } } inputProps={ { maxLength: 12, 'data-dk': 'receipt-prefix' } } />
+							<Typography sx={ help }>{ sprintf( __( 'Example: %s' ), ( s.receipt_prefix || '' ) + '000123' ) }</Typography>
+						</Box>
+					) }
 				</Box>
 			</Stack>
 		</Card>

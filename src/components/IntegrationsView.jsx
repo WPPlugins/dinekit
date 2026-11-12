@@ -508,6 +508,7 @@ export default function IntegrationsView() {
 			</Card>
 
 			<SmsCard />
+			<WebhooksCard />
 
 			{ /* Coming soon: third-party integrations */ }
 			<Typography variant="subtitle2" sx={ { color: tokens.ink2, mt: 4, mb: 1.5 } }>
@@ -582,6 +583,110 @@ export default function IntegrationsView() {
 }
 
 // ---- SMS via the venue's own Twilio account (BYO — no middleman, no markup).
+// Payment webhooks: one web address of the restaurant's own system that hears
+// about every payment, refund, void and correction (see includes/webhooks.php).
+function WebhooksCard() {
+	const [ cfg, setCfg ] = useState( null );
+	const [ url, setUrl ] = useState( '' );
+	const [ busy, setBusy ] = useState( false );
+	const [ msg, setMsg ] = useState( null ); // { ok, text }
+	const [ showSecret, setShowSecret ] = useState( false );
+
+	useEffect( () => {
+		api.getWebhooks().then( ( d ) => {
+			setCfg( d );
+			setUrl( d.url || '' );
+		} ).catch( () => setCfg( null ) );
+	}, [] );
+	if ( ! cfg ) {
+		return null;
+	}
+	const run = ( p, okText ) => {
+		setBusy( true );
+		setMsg( null );
+		return p.then( ( d ) => {
+			setCfg( d );
+			setUrl( d.url || '' );
+			if ( okText ) {
+				setMsg( { ok: d.ok !== false, text: d.ok === false ? __( 'Your system did not answer with a success code. See the latest delivery below.' ) : okText } );
+			}
+		} ).catch( ( e ) => setMsg( { ok: false, text: e.message } ) ).finally( () => setBusy( false ) );
+	};
+	const dirty = url.trim() !== ( cfg.url || '' );
+	const fmtTime = ( iso ) => {
+		const d = new Date( iso );
+		return isNaN( d ) ? iso : d.toLocaleString();
+	};
+
+	return (
+		<Card sx={ { p: 2.5, mt: 2 } } data-dk="webhooks-card">
+			<Stack direction="row" alignItems="center" spacing={ 1.25 } sx={ { mb: 0.5 } }>
+				<Typography sx={ { fontWeight: 700, fontSize: 16 } }>{ __( 'Payment webhooks' ) }</Typography>
+				{ cfg.url ? (
+					<Chip icon={ <CheckCircleIcon sx={ { fontSize: 15 } } /> } label={ __( 'On' ) } size="small" sx={ { bgcolor: tokens.greenSoft, color: tokens.green, fontWeight: 700 } } />
+				) : (
+					<Chip label={ __( 'Off' ) } size="small" sx={ { bgcolor: tokens.soft, color: tokens.muted, fontWeight: 600 } } />
+				) }
+			</Stack>
+			<Typography sx={ { fontSize: 13, color: tokens.muted, mb: 2 } }>
+				{ __( 'For your accountant’s or developer’s system. DineKit sends every payment, refund, removed payment and payment-method change to this web address the moment it happens, signed with your secret. Leave it empty if you don’t need it.' ) }
+			</Typography>
+			<Stack direction={ { xs: 'column', sm: 'row' } } spacing={ 1 } alignItems={ { sm: 'center' } }>
+				<TextField
+					size="small"
+					placeholder="https://" // wording-ignore
+					value={ url }
+					onChange={ ( e ) => setUrl( e.target.value ) }
+					sx={ { flex: 1, maxWidth: 480 } }
+					inputProps={ { 'aria-label': __( 'Webhook web address' ), 'data-dk': 'webhook-url' } }
+				/>
+				<Button variant="contained" size="small" disabled={ busy || ! dirty } onClick={ () => run( api.saveWebhooks( { url: url.trim() } ), url.trim() ? __( 'Saved. Payments will be sent here from now on.' ) : __( 'Saved. Webhooks are off.' ) ) } data-dk="webhook-save">
+					{ __( 'Save' ) }
+				</Button>
+				{ cfg.url && (
+					<Button size="small" disabled={ busy || dirty } onClick={ () => run( api.testWebhook(), __( 'Test delivered. Your system answered with a success code.' ) ) } data-dk="webhook-test">
+						{ __( 'Send test' ) }
+					</Button>
+				) }
+			</Stack>
+			{ msg && (
+				<Typography sx={ { fontSize: 13, mt: 1, color: msg.ok ? tokens.green : tokens.red } } role="status">{ msg.text }</Typography>
+			) }
+			{ cfg.url && (
+				<Box sx={ { mt: 2 } }>
+					<Typography sx={ { fontSize: 12.5, fontWeight: 650, mb: 0.5 } }>{ __( 'Signing secret' ) }</Typography>
+					<Stack direction="row" spacing={ 1 } alignItems="center" flexWrap="wrap" useFlexGap>
+						<Box component="code" sx={ { fontSize: 12.5, bgcolor: tokens.soft, px: 1, py: 0.5, borderRadius: 1, wordBreak: 'break-all' } } data-dk="webhook-secret">
+							{ showSecret ? cfg.secret : '••••••••••••••••' }
+						</Box>
+						<Button size="small" onClick={ () => setShowSecret( ! showSecret ) }>{ showSecret ? __( 'Hide' ) : __( 'Show' ) }</Button>
+						<Button size="small" disabled={ busy } onClick={ () => run( api.saveWebhooks( { regenerate: true } ), __( 'New secret made. Update your system with it.' ) ) }>{ __( 'Make a new secret' ) }</Button>
+					</Stack>
+					<Typography sx={ { fontSize: 12, color: tokens.muted, mt: 0.75 } }>
+						{ __( 'Each delivery carries an X-DineKit-Signature header: t=<time>,v1=<HMAC-SHA256 of "<time>.<body>">. Failed deliveries are retried after 5 minutes, 30 minutes, 2 hours and 6 hours. Anything missed can be caught up from the payments API (GET /wp-json/dinekit/v1/payments?after=<last id>).' ) }
+					</Typography>
+					{ ( cfg.log || [] ).length > 0 && (
+						<Box sx={ { mt: 1.5 } } data-dk="webhook-log">
+							<Typography sx={ { fontSize: 12.5, fontWeight: 650, mb: 0.5 } }>{ __( 'Latest deliveries' ) }</Typography>
+							{ cfg.log.slice( 0, 8 ).map( ( r, i ) => (
+								<Stack key={ i } direction="row" spacing={ 1 } sx={ { fontSize: 12.5, py: 0.25 } } alignItems="center">
+									<Box sx={ { width: 8, height: 8, borderRadius: '50%', flexShrink: 0, bgcolor: r.ok ? tokens.green : tokens.red } } />
+									<Box sx={ { minWidth: 140 } }>{ fmtTime( r.at ) }</Box>
+									<Box sx={ { minWidth: 130 } }>{ r.event }{ r.payment ? ` #${ r.payment }` : '' }</Box>
+									<Box sx={ { color: tokens.muted } }>
+										{ r.ok ? sprintf( __( 'Delivered (%d)' ), r.code ) : ( r.code ? sprintf( __( 'Failed (%d)' ), r.code ) : sprintf( __( 'Failed: %s' ), r.error || __( 'no answer' ) ) ) }
+										{ r.retry_at ? ' · ' + sprintf( __( 'retrying %s' ), fmtTime( r.retry_at ) ) : '' }
+									</Box>
+								</Stack>
+							) ) }
+						</Box>
+					) }
+				</Box>
+			) }
+		</Card>
+	);
+}
+
 function SmsCard() {
 	const [ cfg, setCfg ] = useState( null );
 	const [ token, setToken ] = useState( '' ); // never echoed back; typed fresh

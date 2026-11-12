@@ -92,6 +92,54 @@
 		function subtotal() {
 			return state.lines.reduce( function ( s, l ) { return s + lineTotal( l ); }, 0 );
 		}
+		// Tax added on top of the prices, for restaurants that price before tax
+		// (cfg.tax is null otherwise). Same method as the server: amounts are
+		// grouped by rate and each group's tax is rounded once. Display only;
+		// the server works out what is charged.
+		function taxAdded( fee ) {
+			var tx = cfg.tax;
+			if ( ! tx || ! tx.rates ) {
+				return 0;
+			}
+			var bucket = {};
+			function put( rid, amount ) {
+				var key = rid && tx.rates[ rid ] !== undefined ? rid : 'none';
+				bucket[ key ] = ( bucket[ key ] || 0 ) + amount;
+			}
+			state.lines.forEach( function ( line ) {
+				var item = findItem( line.itemId );
+				if ( ! item ) {
+					return;
+				}
+				var dish = item.tax || '';
+				put( dish, priceNum( ( item.prices[ line.priceIndex ] || item.prices[ 0 ] || {} ).amount ) * line.qty );
+				Object.keys( line.choices || {} ).forEach( function ( gi ) {
+					( line.choices[ gi ] || [] ).forEach( function ( oi ) {
+						var g = item.modifiers[ gi ];
+						if ( g && g.type === 'choose' && g.options[ oi ] ) {
+							var p = priceNum( g.options[ oi ].price );
+							if ( p ) {
+								put( g.options[ oi ].tax || g.tax || dish, p * line.qty );
+							}
+						}
+					} );
+				} );
+			} );
+			if ( fee > 0 ) {
+				put( tx.charge, fee );
+			}
+			var sum = 0;
+			Object.keys( bucket ).forEach( function ( k ) {
+				var pct = k === 'none' ? 0 : Number( tx.rates[ k ] ) || 0;
+				var gross = Math.round( bucket[ k ] * 100 + 1e-7 ) / 100;
+				sum += Math.round( gross * pct + 1e-7 ) / 100;
+			} );
+			return Math.round( sum * 100 ) / 100;
+		}
+		// A basket amount, marked "+ tax" when tax is still to be added.
+		function moneyBeforeTax( v ) {
+			return money( v ) + ( cfg.tax ? ' ' + ( t.plusTax || '+ tax' ) : '' );
+		}
 		function optsLabel( line ) {
 			var item = findItem( line.itemId );
 			if ( ! item ) {
@@ -171,7 +219,7 @@
 			bar.appendChild( el( 'span', 'dinekit-order__bar-count', String( count ) ) );
 			var label = el( 'span', 'dinekit-order__bar-label', t.viewOrder || 'View order' );
 			bar.appendChild( label );
-			bar.appendChild( el( 'span', 'dinekit-order__bar-total', money( subtotal() ) ) );
+			bar.appendChild( el( 'span', 'dinekit-order__bar-total', moneyBeforeTax( subtotal() ) ) );
 			var min = cfg.minOrder || 0;
 			if ( min > 0 && subtotal() < min ) {
 				bar.disabled = true;
@@ -287,7 +335,7 @@
 			} );
 			var sub = el( 'div', 'dinekit-order__subtotal' );
 			sub.appendChild( el( 'span', null, t.total || 'Total' ) );
-			sub.appendChild( el( 'strong', null, money( subtotal() ) ) );
+			sub.appendChild( el( 'strong', null, moneyBeforeTax( subtotal() ) ) );
 			if ( justAdded ) {
 				sub.classList.add( 'is-bump' );
 			}
@@ -670,7 +718,8 @@
 			state.fulfilment = state.fulfilment || 'collection';
 			var deliver = !! ( cfg.delivery && state.fulfilment === 'delivery' );
 			var feeVal = deliver ? ( cfg.deliveryFee || 0 ) : 0;
-			var orderTotal = subtotal() + feeVal;
+			var taxVal = taxAdded( feeVal );
+			var orderTotal = subtotal() + feeVal + taxVal;
 			if ( cfg.delivery ) {
 				var seg = el( 'div', 'dinekit-order__fulfil' );
 				seg.setAttribute( 'role', 'group' );
@@ -735,16 +784,26 @@
 				box.appendChild( r );
 			} );
 			var subAmt = null;
-			if ( deliver ) {
+			var taxAmt = null;
+			if ( deliver || cfg.tax ) {
 				var subL = el( 'div', 'dinekit-order__sum-line' );
 				subL.appendChild( el( 'span', null, t.subtotal || 'Subtotal' ) );
 				subAmt = el( 'span', null, money( subtotal() ) );
 				subL.appendChild( subAmt );
 				box.appendChild( subL );
+			}
+			if ( deliver ) {
 				var feeL = el( 'div', 'dinekit-order__sum-line' );
 				feeL.appendChild( el( 'span', null, t.deliveryFee || 'Delivery' ) );
 				feeL.appendChild( el( 'span', null, money( feeVal ) ) );
 				box.appendChild( feeL );
+			}
+			if ( cfg.tax ) {
+				var taxL = el( 'div', 'dinekit-order__sum-line dinekit-order__tax-line' );
+				taxL.appendChild( el( 'span', null, t.tax || 'Tax' ) );
+				taxAmt = el( 'span', null, money( taxVal ) );
+				taxL.appendChild( taxAmt );
+				box.appendChild( taxL );
 			}
 			var sub = el( 'div', 'dinekit-order__subtotal' );
 			sub.appendChild( el( 'span', null, t.total || 'Total' ) );
@@ -757,9 +816,13 @@
 			// checkout button enforces on the way in).
 			function refreshTotals() {
 				var st = subtotal();
-				orderTotal = st + feeVal;
+				taxVal = taxAdded( feeVal );
+				orderTotal = st + feeVal + taxVal;
 				if ( subAmt ) {
 					subAmt.textContent = money( st );
+				}
+				if ( taxAmt ) {
+					taxAmt.textContent = money( taxVal );
 				}
 				totalAmt.textContent = money( orderTotal );
 				var min = cfg.minOrder || 0;
@@ -1091,11 +1154,18 @@
 				sum.appendChild( row );
 			} );
 			var grand = parseFloat( state.done && state.done.total );
-			if ( ! isNaN( grand ) && Math.abs( grand - subtotal() ) >= 0.005 ) {
+			var doneTax = parseFloat( state.done && state.done.tax ) || 0;
+			if ( ! isNaN( grand ) && Math.abs( grand - doneTax - subtotal() ) >= 0.005 ) {
 				var extra = el( 'div', 'dinekit-order__cart-line' );
 				extra.appendChild( el( 'div', 'dinekit-order__cart-name', state.fulfilment === 'delivery' ? ( t.deliveryFee || 'Delivery' ) : ( t.charges || 'Charges' ) ) );
-				extra.appendChild( el( 'div', 'dinekit-order__cart-price', money( grand - subtotal() ) ) );
+				extra.appendChild( el( 'div', 'dinekit-order__cart-price', money( grand - doneTax - subtotal() ) ) );
 				sum.appendChild( extra );
+			}
+			if ( doneTax > 0 ) {
+				var taxRow = el( 'div', 'dinekit-order__cart-line' );
+				taxRow.appendChild( el( 'div', 'dinekit-order__cart-name', t.tax || 'Tax' ) );
+				taxRow.appendChild( el( 'div', 'dinekit-order__cart-price', money( doneTax ) ) );
+				sum.appendChild( taxRow );
 			}
 			var tot = el( 'div', 'dinekit-order__subtotal' );
 			tot.appendChild( el( 'span', null, t.total || 'Total' ) );

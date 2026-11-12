@@ -184,6 +184,10 @@ export const api = {
 	getIntegrations: () => request( 'GET', 'integrations' ),
 	saveIntegrations: ( data ) => request( 'POST', 'integrations', data ),
 	// SMS (bring-your-own Twilio).
+	logReceipt: ( id, how ) => request( 'POST', `orders/${ id }/receipt`, { how } ),
+	getWebhooks: () => request( 'GET', 'webhooks' ),
+	saveWebhooks: ( data ) => request( 'POST', 'webhooks', data ),
+	testWebhook: () => request( 'POST', 'webhooks/test' ),
 	getSms: () => request( 'GET', 'sms' ),
 	saveSms: ( data ) => request( 'POST', 'sms', data ),
 	testSms: ( to ) => request( 'POST', 'sms/test', { to } ),

@@ -4,7 +4,7 @@ Tags: restaurant menu, online ordering, restaurant reservations, qr menu, allerg
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.2.29
+Stable tag: 1.2.30
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -18,9 +18,11 @@ Official site, live demo and step-by-step guides: [dinekit.co.uk](https://dineki
 
 **Menus & allergens**
 
-* **Menu builder** — menus (Lunch, Dinner, Drinks…), sections and dishes with photos, badges and multiple prices; drag-and-drop ordering with autosave.
+* **Menu builder** — menus (Lunch, Dinner, Drinks…), sections and dishes with photos, badges and multiple prices; drag-and-drop ordering with autosave. Schedule a menu to go live on a date or run at set times (e.g. weekday lunch), duplicate a menu, section or dish in one click, and archive dishes without losing their order history.
+* **Shared choices and extras** — set up "Choose your side", "Add extras" or "Sauce" once and add it to many dishes, or a whole section, at once. Change a price once and every dish follows; required choices and limits are checked on every order.
 * **Seven designer templates, one click apart** — each built for a venue type: Signature (the modern default), Maison for fine dining, Counter for fast-casual, Noir for evening menus and bars, Bistro, Fresh for cafés and brunch, Mono for minimalists. The Fraunces display font ships inside the plugin — no external font services.
-* **Design Studio** — click any part of the live menu preview to style exactly that element: per-element text sizes, colours and corner rounding, updating live as you drag. Your accent colour carries over to the Order Online page automatically, so everything matches your brand.
+* **Design Studio** — click any part of the live menu preview to style exactly that element: per-element text sizes, colours and corner rounding, updating live as you drag. Give each menu its own look, add a photo or short video to any section, or apply a one-click look. Your accent colour carries over to the Order Online page automatically, so everything matches your brand.
+* **Diner filters** — guests can show only vegan or gluten-free dishes, or hide anything with an allergen they avoid, with a live "Showing 8 of 14 dishes" count.
 * **UK-14 allergens built in** — the 14 regulated allergens pre-loaded with icons, tooltips, sub-sources (e.g. "cereals containing gluten → wheat, barley") and a printable matrix (Natasha's Law friendly), plus your own custom allergens and dietary labels. Declare **"may contain" traces** separately — quieter badges on the menu, ± in the matrix, and diners avoiding an allergen also avoid traces of it.
 * **Bulk-edit in a spreadsheet** — export the whole menu to CSV, tweak prices and dishes in Excel or Google Sheets, re-import to update everything at once (never duplicates).
 * **Costs, margins & calories** — record a dish's cost to make and see its gross-profit margin (kept private), and show calories on the public menu for UK calorie-labelling.
@@ -30,6 +32,8 @@ Official site, live demo and step-by-step guides: [dinekit.co.uk](https://dineki
 **Online ordering**
 
 * **Takeaway, collection and delivery** ordering with a diner-facing menu, dish customizations (removable ingredients, choose-your-options with prices) and an accept / hold / refund workflow that only captures payment when you accept.
+* **Allergens at the point of order** — every dish on the order page shows what it contains (with Natasha's Law sources), any "may contain" traces and its dietary tags, worded exactly as on your menu.
+* **You decide what happens when you're closed** — take no orders until you open (the page says when), or accept orders for later today.
 * **A live orders board** — new orders appear by themselves (no refreshing) with a count in the browser tab; every order carries a "where's it from" badge with a channel filter; history is day-scoped and searchable by date; phone orders are keyed in on a fast POS-style pad.
 * **Pre-orders days ahead** — optionally let diners order for later in the week: a Day picker at checkout, only your real opening hours offered, kitchen capacity respected per day, and scheduled orders held in their own group until you accept.
 * **Per-slot capacity** — cap how many online orders each time slot can take so a rush never swamps the pass; full slots grey out in the diner's picker.
@@ -45,18 +49,27 @@ Official site, live demo and step-by-step guides: [dinekit.co.uk](https://dineki
 * **Live floor plan that reads your diary** — Take Order opens on your real room layout: every table colour-coded by how long it's been seated (green → amber → red against your turn time) with its stage (Seated → Ordered → Cooking → Served), parties seated from the bookings diary lit before they've even ordered, reserved-soon warnings on free tables ("free until 22:00"), and settled tables flagged for clearing. Starting an order on a free table books the walk-in into the diary automatically — every screen tells the same story.
 * **The till knows the guest** — open a table and see who's sitting there: name, VIP flag, allergies, and their standing notes ("always tops up the wine"), pulled from the same guest record the diary uses.
 * **Tabs with coursing** — build each table's order and fire courses in rounds; firing confirms exactly what's being sent and takes a ticket note ("allergy at seat 2") that shows on the Kitchen Display and prints on station tickets.
-* **Bill splitting** — evenly, by item, or partial payments; service charge and tips.
+* **Bill splitting** — evenly, by item, or partial payments; service charge and tips. Bill & pay lists every line being charged, with sizes, extras and discounts.
+* **Move tables safely** — the booking moves with the bill, and moving onto a table that already has a bill asks before merging the two. Takeaway and collection orders waiting to be paid can be settled from the till or the Orders screen.
 * **Every tender** — cash with change calculation, card via a Stripe smart reader, pay-by-QR from the guest's phone, vouchers and comps; manager-gated voids.
 * **Mistakes are fixable** — pressed voucher but meant cash? Wrong amount? A manager can change a payment's method in place, remove a mis-keyed payment (the tab reopens to settle correctly) or reopen a tab settled by accident — every amend logged, so the books always tally.
 * **Keeps working when the internet drops** — carry on opening tables, adding rounds, firing to the kitchen and taking cash through an outage. Everything is held on the tablet and syncs itself the moment you're back, with nothing lost and nothing charged twice.
+* **Refunds** — refund a whole order or tick just the items to refund, by card or cash; an item can never be refunded twice.
 * **Cash-up** with opening float and X/Z reports at close.
 * **Loyalty built in** — members earn points on spend and redeem them as a bill discount.
 
 **Bookings & events**
 
-* **Commission-free table reservations** — take bookings on a drag-and-drop floor plan with joinable tables, via a public reservation form (block + `[dinekit_booking]` shortcode) with live availability, waitlist and covers-per-hour pacing, deposits, and a booking diary with email notifications and printable slips. Repeat no-shows get a red flag so you can ask for a deposit.
+* **Commission-free table reservations** — take bookings on a drag-and-drop floor plan with joinable tables, via a public reservation form (block + `[dinekit_booking]` shortcode) with live availability, waitlist, covers-per-hour pacing and an optional cap on guests arriving in the same slot, deposits, and a booking diary with email notifications and printable slips. Repeat no-shows get a red flag so you can ask for a deposit.
 * **Full-width service timeline** — the whole service at a glance with a live "now" line and the past greyed out; drag a booking exactly where you want it, click to seat or edit. Walk-ins are a one-tap popup with the best-fit table pre-selected.
 * **Set-menu events with per-guest pre-orders** via a share link — guests choose their courses and flag allergens; the kitchen gets a consolidated prep sheet.
+
+**Tax, receipts & your accounts**
+
+* **Your own tax rates** — add the rates you charge (no country presets to fight) and set one on a menu, a section, a single dish or a paid option. Menu prices can include tax (the UK/EU way) or have tax added at checkout (the US/Canada way). Each order keeps the tax it was sold at, so changing a rate never rewrites past orders. Reports show tax by rate, with CSV export.
+* **Proper receipts** — your legal name, company number, VAT/tax number and registered address at the top, a tax table by rate, and optional receipt numbering (with your own prefix) that never repeats. Every print and email of a receipt is logged on the order, and reprints say COPY.
+* **A permanent payment record** — every payment, refund, removed payment and payment-method change is kept as its own record that is never edited or deleted, so the books always tally.
+* **Payment webhooks** — send every payment to your accountant's or developer's own system the moment it happens, signed with your own secret, with automatic retries and a delivery log. Developers also get WordPress hooks for orders, kitchen rounds and payments, so add-ons can react without changing DineKit.
 
 **Payments, guests & staff**
 
@@ -65,11 +78,16 @@ Official site, live demo and step-by-step guides: [dinekit.co.uk](https://dineki
 * **Staff rota & labour** — build the week's rota in colour-coded role bands: split shifts, automatic unpaid-break deduction, day-off and sick markers, holiday requests approved right on the rota, contracted-hours warnings and a live labour-cost total. Today and tomorrow highlight themselves; copying a day copies the whole day.
 * **Text messages via your own Twilio (beta)** — booking confirmations, automatic reminders, "your table is ready" and "order ready for collection"; bring your own Twilio account, pay their raw prices, every switch off by default (see External Services). Write your own message wording with placeholders like {name} and {time}, with a live preview; on a paid Twilio account, UK venues can send from their restaurant's name instead of buying a number.
 * **Staff logins** with a role-to-permission matrix and an activity/audit log, plus review-request emails to win diners back.
-* **Reports** — covers, revenue, best-selling dishes and no-show rate, with CSV export.
+* **Reports** — covers, revenue, best-selling dishes, no-show rate and tax by rate, with CSV export, plus a printable pre-shift sheet with every booking's table, VIP flag and allergies.
 * **GDPR-ready** — WordPress's Export / Erase Personal Data tools cover everything DineKit stores, with anonymised financial records kept for your accounts.
 * **Direct support from your dashboard** — message the DineKit team without leaving WordPress (optional; see External Services).
 
 **Install it as an app** on any phone or tablet — the staff app runs from its own home-screen icon, **keeps taking orders and cash even when the internet drops** (syncing itself once you're back), and **many tablets stay in sync automatically** (an order or booking made on one appears on the others within seconds).
+
+**Works with your site and your language**
+
+* **Blocks, shortcodes and builder elements** — add your menu, order page, booking form, opening hours, event pre-order page or feedback page with a WordPress block or shortcode, or with DineKit's own element in **Elementor** and **Divi 5**.
+* **Your own words, in any language** — Setup → Wording lists every phrase DineKit shows to staff and guests, and you can change any of it. Your changes survive updates. Optionally translate everything in one click with AI, using your own Anthropic (Claude) key (see External Services).
 
 No WooCommerce required and no page builder needed. The menu, allergens and QR codes work with no external accounts; card payments use your own Stripe account (see External Services below). Works with any theme, on any host.
 
@@ -90,7 +108,13 @@ No. Take Order runs in any browser on any tablet, laptop or phone. For card-pres
 Yes — commission-free table reservations with live availability, deposits, a waitlist and a booking diary. Diners book from a form on your own site (block or shortcode); no third-party reservation platform, no per-cover fees, and the guest list stays yours.
 
 = Does it work with my theme? =
-Yes. Menu output is self-contained with its own scoped styles, and works on both block and classic themes.
+Yes. Menu output is self-contained with its own scoped styles, and works on both block and classic themes. Elementor and Divi 5 users get a native DineKit element; in any other page builder, the shortcodes work.
+
+= Does DineKit handle tax? =
+Yes. Add your own tax rates in Settings → Tax and receipts and choose whether your menu prices include tax or have it added at checkout. Receipts show a tax table by rate, and Reports show tax collected by rate.
+
+= Can I use DineKit in my language? =
+Yes. Setup → Wording lets you change or translate every word DineKit shows, and a translation template is included for translators. Optionally, one click translates everything with AI using your own Anthropic key.
 
 = How do diners see the menu? =
 Add the DineKit Menu block (or the [dinekit_menu] shortcode) to any page. You can also print a QR code for your tables that opens the menu on a phone.
@@ -127,6 +151,8 @@ DineKit's optional **AI translation** feature (DineKit → Wording → Translate
 * Terms: https://www.anthropic.com/legal/commercial-terms
 * Privacy: https://www.anthropic.com/legal/privacy
 
+DineKit's optional **payment webhooks** feature (DineKit → Integrations → Payment webhooks) sends payment records to a web address that you enter yourself, for example your accountant's or developer's own system. Nothing is sent until you save an address, and nothing is ever sent anywhere else. When a payment, refund, removed payment or payment-method change is recorded, DineKit sends that record (amount, currency, payment method, the order number and ID, the times, the processor reference and who recorded it) plus your site address, signed with a secret only your site and that system know. No guest names, emails, phone numbers or menu content are included. Clear the address to stop it.
+
 DineKit's optional **direct support** feature (DineKit → Support) sends your support request to Web Level Up, the makers of DineKit, at https://weblevelup.co.uk. If you have never used Support, this service is never contacted:
 
 * When you send a request or reply, DineKit transmits the name, email address, subject and message you typed, plus your site address (used to link replies back to your dashboard and keep your ticket history together).
@@ -162,6 +188,9 @@ To build the admin app from source: `npm install` then `npm run build` (Vite).
 14. The till knows the guest — open a table and see who's sitting there: VIP flag, allergies, the booking's note and their standing service note, right above the order pad.
 
 == Changelog ==
+
+= 1.2.30 =
+* New: addressed customer requests.
 
 = 1.2.29 =
 * New: addressed customer requests.

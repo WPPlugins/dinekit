@@ -342,7 +342,9 @@ function create_order_intent( $request ) {
 	if ( ! $order_id || 'dinekit_order' !== get_post_type( $order_id ) ) {
 		return new \WP_Error( 'dinekit_pay_order', __( 'Order not found.', 'dinekit' ), array( 'status' => 404 ) );
 	}
-	$total = (float) get_post_meta( $order_id, 'dinekit_order_total', true );
+	require_once DINEKIT_DIR . 'includes/tax.php';
+	// Food + any delivery fee, plus tax when it is added on top of the prices.
+	$total = round( (float) get_post_meta( $order_id, 'dinekit_order_total', true ) + \DineKit\Tax\added( $order_id ), 2 );
 	if ( $total <= 0 ) {
 		return new \WP_Error( 'dinekit_pay_amount', __( 'This order has no payable total.', 'dinekit' ), array( 'status' => 400 ) );
 	}

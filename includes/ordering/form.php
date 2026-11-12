@@ -23,6 +23,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 function render( $menu_id = 0, $heading = '' ) {
 	require_once DINEKIT_DIR . 'includes/ordering/ordering.php';
 	require_once DINEKIT_DIR . 'includes/settings.php';
+	require_once DINEKIT_DIR . 'includes/tax.php';
 
 	$settings = \DineKit\Ordering\get_settings();
 	$s        = \DineKit\Settings\get();
@@ -79,7 +80,11 @@ function render( $menu_id = 0, $heading = '' ) {
 			'deliveryMins'   => (int) $settings['delivery_mins'],
 			'deliveryArea'   => (string) $settings['delivery_area'],
 			'menu'           => \DineKit\Ordering\orderable_menu( $menu_id ),
+			// Tax added on top of prices (null when prices include tax).
+			'tax'            => \DineKit\Tax\client_config(),
 			'i18n'           => array(
+				'tax'           => __( 'Tax', 'dinekit' ),
+				'plusTax'       => __( '+ tax', 'dinekit' ),
 				'add'           => __( 'Add', 'dinekit' ),
 				'unavailable'   => __( 'Currently unavailable', 'dinekit' ),
 				/* translators: %s: the table name. */

@@ -23,7 +23,7 @@ import { useSyncRevision, useOnline } from '../lib/useSync';
 import { offlineQueue } from '../lib/offlineQueue';
 import { indexMenu, mirrorLine, localOrder, fold, isUnsynced } from '../lib/posOffline';
 import { printDoc, esc } from '../lib/print';
-import { receiptHeader, receiptTax } from '../lib/receiptTax';
+import { printReceipt as printReceiptDoc } from '../lib/printReceipt';
 import Page from './ui/Page';
 import PageHeader from './ui/PageHeader';
 import Card from './ui/Card';
@@ -1917,26 +1917,7 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 		return () => clearInterval( iv );
 	}, [ payToken ] );
 
-	const printReceipt = ( o, changeGiven ) => {
-		const rows = ( o.items || [] ).map( ( l ) =>
-			`<tr><td>${ l.qty }× ${ esc( l.title ) }${ l.priceLabel ? ' (' + esc( l.priceLabel ) + ')' : '' }</td><td class="r">${ money( l.lineTotal ) }</td></tr>`
-		).join( '' );
-		const extra = [];
-		if ( Number( o.service ) ) extra.push( `<tr><td>${ esc( __( 'Service' ) ) }</td><td class="r">${ money( o.service ) }</td></tr>` );
-		if ( Number( o.tip ) ) extra.push( `<tr><td>${ esc( __( 'Tip' ) ) }</td><td class="r">${ money( o.tip ) }</td></tr>` );
-		if ( Number( o.discount ) ) extra.push( `<tr><td>${ esc( __( 'Discount' ) ) }</td><td class="r">−${ money( o.discount ) }</td></tr>` );
-		const tenders = ( o.tenders || [] ).map( ( t ) => `<tr><td>${ esc( tenderLabel( t.type ) ) }</td><td class="r">${ money( t.amount ) }</td></tr>` ).join( '' );
-		printDoc(
-			sprintf( __( 'Receipt #%s' ), o.number ),
-			'<style>body{font-family:monospace;font-size:12px;max-width:300px;margin:0 auto}h2{text-align:center;margin:4px 0}table{width:100%;border-collapse:collapse}td{padding:1px 0}.r{text-align:right}hr{border:none;border-top:1px dashed #000;margin:6px 0}.tot{font-weight:700;font-size:14px}</style>' +
-			receiptHeader( o, esc ) +
-			`<h2>${ esc( __( 'Receipt' ) ) }</h2><div style="text-align:center">${ esc( sprintf( __( 'Order #%s' ), o.number ) ) }${ o.table ? ' · ' + esc( o.table ) : '' }</div><hr>` +
-			`<table>${ rows }</table><hr><table>${ extra.join( '' ) }<tr class="tot"><td>${ esc( __( 'Total' ) ) }</td><td class="r">${ money( o.grandTotal ) }</td></tr></table>` +
-			receiptTax( o, esc, money ) +
-			( tenders ? `<hr><table>${ tenders }${ changeGiven ? `<tr><td>${ esc( __( 'Change' ) ) }</td><td class="r">${ money( changeGiven ) }</td></tr>` : '' }</table>` : '' ) + // wording-ignore
-			`<hr><div style="text-align:center">${ esc( __( 'Thank you!' ) ) }</div>`
-		);
-	};
+	const printReceipt = ( o, changeGiven ) => printReceiptDoc( o, changeGiven, money );
 
 	return (
 		<Modal open onClose={ onClose }>
@@ -1992,10 +1973,11 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 					<Row label={ __( 'Items' ) } value={ money( food ) } />
 					{ Number( order.discount ) > 0 && <Row label={ __( 'Discount' ) } value={ '−' + money( order.discount ) } /> }
 					{ Number( order.service ) > 0 && <Row label={ sprintf( __( 'Service (%s%%)' ), servicePct ) } value={ money( order.service ) } /> }
+					{ Number( order.taxAdded ) > 0 && <Row label={ __( 'Tax' ) } value={ money( order.taxAdded ) } /> }
 					{ Number( order.tip ) > 0 && <Row label={ __( 'Tip' ) } value={ money( order.tip ) } /> }
 					<Box sx={ { borderTop: `1px solid ${ tokens.soft }`, mt: 0.75, pt: 0.75 } }>
 						<Row label={ __( 'Total' ) } value={ money( grand ) } bold />
-						{ order.tax && Number( order.tax.tax ) > 0 && (
+						{ 'exclusive' !== order.taxMode && order.tax && Number( order.tax.tax ) > 0 && (
 							<Box className="dinekit-bill-tax">
 								<Row label={ __( 'Includes tax' ) } value={ money( order.tax.tax ) } />
 							</Box>
