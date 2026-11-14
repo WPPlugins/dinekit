@@ -1290,6 +1290,20 @@ export default function POSView() {
 									) }
 								</Stack>
 							) ) }
+							{ /* Sent dishes that were cancelled stay on view, greyed out, so staff
+							     can see what was ordered. They are not part of the total. */ }
+							{ ( ( active.order && active.order.removedLines ) || [] ).filter( ( r ) => r.fired ).map( ( r, i ) => (
+								<Stack key={ 'x' + i } data-dk="pos-cancelled-line" direction="row" alignItems="flex-start" spacing={ 1 } sx={ { px: 1.75, py: 1, borderBottom: `1px solid ${ tokens.soft }`, opacity: 0.7 } }>
+									<Typography sx={ { fontWeight: 700, fontSize: 13, width: 22, color: tokens.muted2, fontVariantNumeric: 'tabular-nums' } }>{ r.qty }×</Typography>
+									<Box sx={ { flex: 1, minWidth: 0 } }>
+										<Typography sx={ { fontSize: 13.5, fontWeight: 600, color: tokens.muted, textDecoration: 'line-through' } }>{ r.title }</Typography>
+										<Stack direction="row" spacing={ 0.75 } sx={ { mt: 0.25 } }>
+											<Chip label={ __( 'Cancelled' ) } size="small" sx={ { height: 17, fontSize: 10.5, bgcolor: tokens.soft, color: tokens.muted, fontWeight: 700 } } />
+										</Stack>
+									</Box>
+									<Typography sx={ { fontSize: 13, fontWeight: 700, fontVariantNumeric: 'tabular-nums', textDecoration: 'line-through', color: tokens.muted2 } }>{ money( r.lineTotal ) }</Typography>
+								</Stack>
+							) ) }
 						</Box>
 						<Box sx={ { p: 1.75, borderTop: `1px solid ${ tokens.border }` } }>
 							<Stack direction="row" justifyContent="space-between" sx={ { mb: 1.5 } }>

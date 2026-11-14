@@ -1159,6 +1159,37 @@ function fire_round( $id, $round_id, $context ) {
 }
 
 /**
+ * Announce that a dish the kitchen already had was cancelled. Runs once per
+ * cancelled dish, after the cancellation has been saved.
+ *
+ * @param int   $id     Order (tab) id.
+ * @param array $cancel The cancellation record.
+ */
+function kitchen_item_cancelled( $id, $cancel ) {
+	/**
+	 * Fires after a dish that was already sent to the kitchen, and not yet
+	 * finished, has been cancelled and saved. Meant for kitchen printers and
+	 * other systems that need their own cancellation ticket.
+	 *
+	 * @param int   $id     Order (tab) id.
+	 * @param array $cancel {
+	 *     The cancellation, the same record the Kitchen Display shows.
+	 *
+	 *     @type string $id      Unique id of this cancellation. Use it to avoid printing twice.
+	 *     @type string $uid     Id of the cancelled line on the order.
+	 *     @type string $title   Dish name.
+	 *     @type int    $qty     Quantity.
+	 *     @type string $size    Price variant label, or ''.
+	 *     @type string $round   Round id the dish was sent in (the `firedId` given to dinekit_round_fired).
+	 *     @type string $firedAt When that round was sent.
+	 *     @type string $station Kitchen station, or ''.
+	 *     @type string $at      When it was cancelled.
+	 * }
+	 */
+	do_action( 'dinekit_kitchen_item_cancelled', (int) $id, (array) $cancel );
+}
+
+/**
  * Fire the public "order accepted" action for integrations.
  *
  * @param int    $id      Order id.

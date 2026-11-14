@@ -76,6 +76,19 @@ function seen_version( $user_id ) {
  */
 function entries() {
 	return array(
+		'1.2.33' => array(
+			array(
+				'kind'  => 'new',
+				'title' => __( 'Cancelled dishes stay on the tab', 'dinekit' ),
+				'text'  => __( 'When a dish that was already sent to the kitchen is cancelled in Take Order, it stays on the tab greyed out and marked Cancelled, so everyone can see what was ordered. It is not part of the total.', 'dinekit' ),
+				'view'  => 'pos',
+			),
+			array(
+				'kind'  => 'fix',
+				'title' => __( 'Pop-up windows match the rest of the app', 'dinekit' ),
+				'text'  => __( 'In the DineKit app on a desktop computer, windows such as Bill & pay and the order details showed a different font. They now look the same everywhere.', 'dinekit' ),
+			),
+		),
 		'1.2.32' => array(
 			array(
 				'kind'  => 'important',

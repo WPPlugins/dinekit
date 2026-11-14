@@ -831,8 +831,9 @@ function update_order( $request ) {
 			if ( ! empty( $line['fired'] ) && 'done' !== ( $line['kstage'] ?? 'new' ) ) {
 				$cancels   = json_decode( (string) get_post_meta( $id, 'dinekit_order_kitchen_cancels', true ), true );
 				$cancels   = is_array( $cancels ) ? $cancels : array();
-				$cancels[] = array(
+				$cancel    = array(
 					'id'      => wp_generate_password( 10, false ),
+					'uid'     => (string) ( $line['uid'] ?? '' ),
 					'title'   => $voided,
 					'qty'     => (int) ( $line['qty'] ?? 1 ),
 					'size'    => (string) ( $line['priceLabel'] ?? '' ),
@@ -841,7 +842,9 @@ function update_order( $request ) {
 					'station' => (string) ( $line['station'] ?? '' ),
 					'at'      => current_time( 'c' ),
 				);
+				$cancels[] = $cancel;
 				update_post_meta( $id, 'dinekit_order_kitchen_cancels', wp_slash( wp_json_encode( array_slice( $cancels, -50 ) ) ) );
+				Ordering\kitchen_item_cancelled( $id, $cancel );
 			}
 			$event = ! empty( $line['fired'] )
 				/* translators: %s: item name. */

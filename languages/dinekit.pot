@@ -2,14 +2,14 @@
 # This file is distributed under the GPLv2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: DineKit 1.2.31\n"
+"Project-Id-Version: DineKit 1.2.32\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/dinekit\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-14T09:39:51+00:00\n"
+"POT-Creation-Date: 2026-11-14T21:44:20+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: dinekit\n"
@@ -575,7 +575,7 @@ msgstr ""
 #. translators: %s: order status label.
 #: includes/bookings/register.php:409
 #: includes/bookings/rest.php:1450
-#: includes/ordering/rest.php:1145
+#: includes/ordering/rest.php:1148
 #, php-format
 msgid "Status changed to %s"
 msgstr ""
@@ -651,13 +651,13 @@ msgstr ""
 
 #: includes/bookings/rest.php:1486
 #: includes/bookings/rest.php:1515
-#: includes/ordering/rest.php:1196
-#: includes/ordering/rest.php:1215
+#: includes/ordering/rest.php:1199
+#: includes/ordering/rest.php:1218
 msgid "Archived"
 msgstr ""
 
 #: includes/bookings/rest.php:1486
-#: includes/ordering/rest.php:1196
+#: includes/ordering/rest.php:1199
 msgid "Restored from archive"
 msgstr ""
 
@@ -980,7 +980,7 @@ msgid "Submit my choices"
 msgstr ""
 
 #: includes/events/rest.php:305
-#: includes/ordering/ordering.php:2458
+#: includes/ordering/ordering.php:2489
 #: includes/staff.php:108
 msgid "Other"
 msgstr ""
@@ -1359,8 +1359,8 @@ msgstr ""
 
 #: includes/ledger.php:558
 #: includes/ordering/rest.php:561
-#: includes/ordering/rest.php:1212
-#: includes/ordering/rest.php:1270
+#: includes/ordering/rest.php:1215
+#: includes/ordering/rest.php:1273
 #: includes/payments.php:350
 #: includes/receipts.php:285
 #: includes/terminal.php:214
@@ -1540,7 +1540,7 @@ msgstr ""
 #: includes/ordering/emails.php:108
 #: includes/ordering/emails.php:404
 #: includes/ordering/rest.php:353
-#: includes/ordering/rest.php:1496
+#: includes/ordering/rest.php:1499
 #: includes/table-order.php:193
 #, php-format
 msgid "Order #%d"
@@ -1748,7 +1748,7 @@ msgid "Your order"
 msgstr ""
 
 #: includes/ordering/form.php:100
-#: includes/ordering/rest.php:1436
+#: includes/ordering/rest.php:1439
 msgid "Your basket is empty."
 msgstr ""
 
@@ -2046,7 +2046,7 @@ msgid "Commission-free customer orders."
 msgstr ""
 
 #: includes/ordering/ordering.php:482
-#: includes/ordering/rest.php:1408
+#: includes/ordering/rest.php:1411
 msgid "Online ordering is currently unavailable."
 msgstr ""
 
@@ -2152,61 +2152,61 @@ msgstr ""
 msgid "Accepted order #%d"
 msgstr ""
 
-#: includes/ordering/ordering.php:1218
-#: includes/ordering/ordering.php:1226
+#: includes/ordering/ordering.php:1249
+#: includes/ordering/ordering.php:1257
 msgid "Card captured — payment taken"
 msgstr ""
 
 #. translators: %s: error message.
-#: includes/ordering/ordering.php:1222
+#: includes/ordering/ordering.php:1253
 #, php-format
 msgid "Card capture failed: %s"
 msgstr ""
 
-#: includes/ordering/ordering.php:1350
+#: includes/ordering/ordering.php:1381
 msgid "Hold released — customer was not charged"
 msgstr ""
 
 #. translators: %s: error message.
-#: includes/ordering/ordering.php:1352
+#: includes/ordering/ordering.php:1383
 #, php-format
 msgid "Hold release failed: %s"
 msgstr ""
 
-#: includes/ordering/ordering.php:1363
+#: includes/ordering/ordering.php:1394
 msgid "Refunded — please let the customer know"
 msgstr ""
 
 #. translators: %s: error message.
-#: includes/ordering/ordering.php:1368
+#: includes/ordering/ordering.php:1399
 #, php-format
 msgid "Refund failed (needs manual action): %s"
 msgstr ""
 
-#: includes/ordering/ordering.php:1403
+#: includes/ordering/ordering.php:1434
 msgid "item"
 msgstr ""
 
 #. translators: %s: error message.
-#: includes/ordering/ordering.php:1444
+#: includes/ordering/ordering.php:1475
 #, php-format
 msgid "Refund not made: Stripe declined it (%s). Nothing was changed; you can try again."
 msgstr ""
 
 #. translators: %s: error message.
-#: includes/ordering/ordering.php:1445
+#: includes/ordering/ordering.php:1476
 #, php-format
 msgid "Stripe did not make the refund: %s. Nothing was changed on the order, so you can try again."
 msgstr ""
 
 #. translators: 1: amount, 2: item list.
-#: includes/ordering/ordering.php:1487
+#: includes/ordering/ordering.php:1518
 #, php-format
 msgid "Refunded %1$s (%2$s)"
 msgstr ""
 
 #. translators: 1: dish name, 2: option group name, 3: how many must be chosen.
-#: includes/ordering/ordering.php:1890
+#: includes/ordering/ordering.php:1921
 #, php-format
 msgid "%1$s: please choose %3$d option from %2$s."
 msgid_plural "%1$s: please choose at least %3$d options from %2$s."
@@ -2214,236 +2214,236 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: 1: dish name, 2: option group name, 3: the most that can be chosen.
-#: includes/ordering/ordering.php:1893
+#: includes/ordering/ordering.php:1924
 #, php-format
 msgid "%1$s: only %3$d option can be chosen from %2$s."
 msgid_plural "%1$s: no more than %3$d options can be chosen from %2$s."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/ordering/ordering.php:1998
+#: includes/ordering/ordering.php:2029
 msgid "The payment could not be saved, so nothing was recorded. Please try again."
 msgstr ""
 
-#: includes/ordering/ordering.php:2010
+#: includes/ordering/ordering.php:2041
 msgid "Payment saved. Its payment record could not be written yet; DineKit will retry automatically."
 msgstr ""
 
 #. translators: 1: tender type, 2: amount.
-#: includes/ordering/ordering.php:2018
+#: includes/ordering/ordering.php:2049
 #, php-format
 msgid "Payment taken: %1$s %2$s"
 msgstr ""
 
 #. translators: %d: number of dishes.
-#: includes/ordering/ordering.php:2049
+#: includes/ordering/ordering.php:2080
 #, php-format
 msgid "Paid in full. %d dish still has to be sent to the kitchen before the table closes."
 msgid_plural "Paid in full. %d dishes still have to be sent to the kitchen before the table closes."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/ordering/ordering.php:2053
+#: includes/ordering/ordering.php:2084
 msgid "Paid in full"
 msgstr ""
 
-#: includes/ordering/ordering.php:2108
-#: includes/ordering/ordering.php:2265
+#: includes/ordering/ordering.php:2139
+#: includes/ordering/ordering.php:2296
 msgid "Missing payment record written"
 msgstr ""
 
 #. translators: %d: number of dishes.
-#: includes/ordering/ordering.php:2197
+#: includes/ordering/ordering.php:2228
 #, php-format
 msgid "%d dish on this bill has not been sent to the kitchen. Send it, or remove it if it is no longer wanted, then take the final payment."
 msgid_plural "%d dishes on this bill have not been sent to the kitchen. Send them, or remove the ones no longer wanted, then take the final payment."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/ordering/ordering.php:2235
+#: includes/ordering/ordering.php:2266
 msgid "The change could not be saved to the payment records, so nothing was changed. Please try again."
 msgstr ""
 
-#: includes/ordering/ordering.php:2289
-#: includes/ordering/ordering.php:2350
+#: includes/ordering/ordering.php:2320
+#: includes/ordering/ordering.php:2381
 msgid "That payment list is out of date — reopen it and try again."
 msgstr ""
 
 #. translators: 1: tender type, 2: amount.
-#: includes/ordering/ordering.php:2318
+#: includes/ordering/ordering.php:2349
 #, php-format
 msgid "Payment removed by manager: %1$s %2$s"
 msgstr ""
 
-#: includes/ordering/ordering.php:2323
+#: includes/ordering/ordering.php:2354
 msgid "Tab reopened — balance outstanding"
 msgstr ""
 
 #. translators: 1: old tender type, 2: new tender type, 3: amount.
-#: includes/ordering/ordering.php:2383
+#: includes/ordering/ordering.php:2414
 #, php-format
 msgid "Payment method changed by manager: %1$s → %2$s (%3$s)"
 msgstr ""
 
-#: includes/ordering/ordering.php:2423
+#: includes/ordering/ordering.php:2454
 msgid "This bill has already been paid, so it can no longer be changed. To give money back, use Refund on the order: it keeps the payment and tax records right."
 msgstr ""
 
-#: includes/ordering/ordering.php:2431
+#: includes/ordering/ordering.php:2462
 msgid "Part of this bill has already been paid, so only a manager can take items or charges off it."
 msgstr ""
 
 #. translators: %s: amount already paid.
-#: includes/ordering/ordering.php:2438
+#: includes/ordering/ordering.php:2469
 #, php-format
 msgid "That would bring the bill below the %s already paid. Remove or change the payment first."
 msgstr ""
 
-#: includes/ordering/ordering.php:2452
+#: includes/ordering/ordering.php:2483
 msgid "Customer complaint"
 msgstr ""
 
-#: includes/ordering/ordering.php:2453
+#: includes/ordering/ordering.php:2484
 msgid "Food quality"
 msgstr ""
 
-#: includes/ordering/ordering.php:2454
+#: includes/ordering/ordering.php:2485
 msgid "Wrong item"
 msgstr ""
 
-#: includes/ordering/ordering.php:2455
+#: includes/ordering/ordering.php:2486
 msgid "Staff mistake"
 msgstr ""
 
-#: includes/ordering/ordering.php:2456
+#: includes/ordering/ordering.php:2487
 msgid "Order cancelled"
 msgstr ""
 
-#: includes/ordering/ordering.php:2457
+#: includes/ordering/ordering.php:2488
 msgid "Promotion"
 msgstr ""
 
-#: includes/ordering/ordering.php:2676
+#: includes/ordering/ordering.php:2707
 msgid "That item is no longer on the bill. Reopen it and try again."
 msgstr ""
 
-#: includes/ordering/ordering.php:2679
+#: includes/ordering/ordering.php:2710
 msgid "That item has already been refunded."
 msgstr ""
 
 #. translators: 1: quantity, 2: item name.
-#: includes/ordering/ordering.php:2696
+#: includes/ordering/ordering.php:2727
 #, php-format
 msgid "Made complimentary: %1$d× %2$s"
 msgstr ""
 
 #. translators: %s: item name.
-#: includes/ordering/ordering.php:2717
+#: includes/ordering/ordering.php:2748
 #, php-format
 msgid "No longer complimentary: %s"
 msgstr ""
 
-#: includes/ordering/ordering.php:2718
-#: includes/ordering/ordering.php:2743
+#: includes/ordering/ordering.php:2749
+#: includes/ordering/ordering.php:2774
 msgid "Discount removed"
 msgstr ""
 
 #. translators: 1: percent, 2: amount.
-#: includes/ordering/ordering.php:2740
+#: includes/ordering/ordering.php:2771
 #, php-format
 msgid "Discount %1$s%% given (−%2$s)"
 msgstr ""
 
 #. translators: %s: amount.
-#: includes/ordering/ordering.php:2742
+#: includes/ordering/ordering.php:2773
 #, php-format
 msgid "Discount given (−%s)"
 msgstr ""
 
-#: includes/ordering/ordering.php:2771
+#: includes/ordering/ordering.php:2802
 msgid "Tab settled & closed"
 msgstr ""
 
 #. translators: %d: number of items fired.
-#: includes/ordering/ordering.php:2813
+#: includes/ordering/ordering.php:2844
 #, php-format
 msgid "Fired %d item to the kitchen"
 msgid_plural "Fired %d items to the kitchen"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/ordering/ordering.php:2937
+#: includes/ordering/ordering.php:2968
 msgid "Only dine-in tabs can move table."
 msgstr ""
 
-#: includes/ordering/ordering.php:2940
+#: includes/ordering/ordering.php:2971
 msgid "That table no longer exists."
 msgstr ""
 
-#: includes/ordering/ordering.php:2947
+#: includes/ordering/ordering.php:2978
 msgid "This bill is already closed, so it cannot move table."
 msgstr ""
 
 #. translators: %s: table name.
-#: includes/ordering/ordering.php:2956
+#: includes/ordering/ordering.php:2987
 #, php-format
 msgid "%s already has an open bill. Choose another table, or add this bill to it."
 msgstr ""
 
 #. translators: %s: table name.
-#: includes/ordering/ordering.php:2965
+#: includes/ordering/ordering.php:2996
 #, php-format
 msgid "A party is already seated at %s. Choose another table."
 msgstr ""
 
 #. translators: %s: table name.
-#: includes/ordering/ordering.php:2985
+#: includes/ordering/ordering.php:3016
 #, php-format
 msgid "Moved to %s"
 msgstr ""
 
-#: includes/ordering/ordering.php:3031
+#: includes/ordering/ordering.php:3062
 msgid "One of those bills has changed. Refresh and try again."
 msgstr ""
 
-#: includes/ordering/ordering.php:3041
+#: includes/ordering/ordering.php:3072
 msgid "This bill already has a payment or discount, so it cannot be added to another bill. Settle it first."
 msgstr ""
 
-#: includes/ordering/ordering.php:3068
+#: includes/ordering/ordering.php:3099
 msgid "That bill is busy right now. Please try again in a moment."
 msgstr ""
 
 #. translators: %d: order number.
-#: includes/ordering/ordering.php:3094
+#: includes/ordering/ordering.php:3125
 #, php-format
 msgid "Merged into order #%d — its items and total moved there"
 msgstr ""
 
 #. translators: %d: order number.
-#: includes/ordering/ordering.php:3096
+#: includes/ordering/ordering.php:3127
 #, php-format
 msgid "Order #%d added to this bill"
 msgstr ""
 
 #. translators: 1: order number merged away, 2: order number that took it.
-#: includes/ordering/ordering.php:3106
+#: includes/ordering/ordering.php:3137
 #, php-format
 msgid "Merged order #%1$d into #%2$d"
 msgstr ""
 
-#: includes/ordering/ordering.php:3266
-#: includes/ordering/ordering.php:3278
+#: includes/ordering/ordering.php:3297
+#: includes/ordering/ordering.php:3309
 #: includes/ordering/rest.php:338
 msgid "Walk-in"
 msgstr ""
 
-#: includes/ordering/ordering.php:3283
+#: includes/ordering/ordering.php:3314
 msgid "Walk-in booked into the diary from the till"
 msgstr ""
 
 #: includes/ordering/rest.php:334
-#: includes/ordering/rest.php:1282
+#: includes/ordering/rest.php:1285
 msgid "Add at least one item."
 msgstr ""
 
@@ -2518,201 +2518,201 @@ msgid "That item has already been refunded, so it stays on the bill as a record.
 msgstr ""
 
 #. translators: %s: item name.
-#: includes/ordering/rest.php:848
+#: includes/ordering/rest.php:851
 #, php-format
 msgid "Cancelled %s (already sent to the kitchen)"
 msgstr ""
 
 #. translators: %s: item name.
-#: includes/ordering/rest.php:850
+#: includes/ordering/rest.php:853
 #, php-format
 msgid "Removed %s from the tab"
 msgstr ""
 
 #. translators: 1: what happened, 2: amount.
-#: includes/ordering/rest.php:853
+#: includes/ordering/rest.php:856
 #, php-format
 msgid "%1$s after a part payment (−%2$s)"
 msgstr ""
 
-#: includes/ordering/rest.php:860
+#: includes/ordering/rest.php:863
 msgid "Table checked"
 msgstr ""
 
-#: includes/ordering/rest.php:882
+#: includes/ordering/rest.php:885
 msgid "You do not have permission to give discounts."
 msgstr ""
 
-#: includes/ordering/rest.php:913
+#: includes/ordering/rest.php:916
 msgid "Service/tip/discount updated"
 msgstr ""
 
-#: includes/ordering/rest.php:921
+#: includes/ordering/rest.php:924
 msgid "You do not have permission to give discounts or complimentary items."
 msgstr ""
 
-#: includes/ordering/rest.php:947
+#: includes/ordering/rest.php:950
 msgid "You do not have permission to comp a bill."
 msgstr ""
 
 #. translators: 1: order number, 2: currency symbol, 3: amount, 4: tender type.
-#: includes/ordering/rest.php:970
+#: includes/ordering/rest.php:973
 #, php-format
 msgid "Order #%1$d — %2$s%3$s taken (%4$s)"
 msgstr ""
 
-#: includes/ordering/rest.php:978
-#: includes/ordering/rest.php:1021
+#: includes/ordering/rest.php:981
+#: includes/ordering/rest.php:1024
 msgid "You do not have permission to amend payments."
 msgstr ""
 
-#: includes/ordering/rest.php:993
+#: includes/ordering/rest.php:996
 msgid "Only dine-in tabs can be cancelled this way."
 msgstr ""
 
-#: includes/ordering/rest.php:997
+#: includes/ordering/rest.php:1000
 msgid "Money has been taken on this tab — settle or amend it instead."
 msgstr ""
 
-#: includes/ordering/rest.php:1002
+#: includes/ordering/rest.php:1005
 msgid "The kitchen already has part of this tab — void the lines instead."
 msgstr ""
 
-#: includes/ordering/rest.php:1006
+#: includes/ordering/rest.php:1009
 msgid "Tab cancelled — opened by mistake, nothing fired or paid"
 msgstr ""
 
-#: includes/ordering/rest.php:1025
+#: includes/ordering/rest.php:1028
 msgid "Unknown payment method."
 msgstr ""
 
-#: includes/ordering/rest.php:1036
+#: includes/ordering/rest.php:1039
 msgid "You do not have permission to reopen a settled tab."
 msgstr ""
 
-#: includes/ordering/rest.php:1039
+#: includes/ordering/rest.php:1042
 msgid "Only dine-in tabs can be reopened."
 msgstr ""
 
-#: includes/ordering/rest.php:1042
+#: includes/ordering/rest.php:1045
 msgid "Tab reopened by manager"
 msgstr ""
 
-#: includes/ordering/rest.php:1051
+#: includes/ordering/rest.php:1054
 msgid "Receipt emailed"
 msgstr ""
 
-#: includes/ordering/rest.php:1069
+#: includes/ordering/rest.php:1072
 msgid "You do not have permission to reopen a closed bill."
 msgstr ""
 
-#: includes/ordering/rest.php:1072
+#: includes/ordering/rest.php:1075
 msgid "Tab reopened"
 msgstr ""
 
 #. translators: %d: points redeemed.
-#: includes/ordering/rest.php:1107
+#: includes/ordering/rest.php:1110
 #, php-format
 msgid "Redeemed %d loyalty points"
 msgstr ""
 
-#: includes/ordering/rest.php:1117
+#: includes/ordering/rest.php:1120
 msgid "Tab closed"
 msgstr ""
 
 #. translators: %d: order number.
-#: includes/ordering/rest.php:1182
+#: includes/ordering/rest.php:1185
 #, php-format
 msgid "Cancelled & refunded order #%d"
 msgstr ""
 
 #. translators: %s: payment status.
-#: includes/ordering/rest.php:1190
+#: includes/ordering/rest.php:1193
 #, php-format
 msgid "Payment marked %s"
 msgstr ""
 
-#: includes/ordering/rest.php:1248
+#: includes/ordering/rest.php:1251
 msgid "Item not found."
 msgstr ""
 
 #. translators: %d: number of items added.
-#: includes/ordering/rest.php:1308
+#: includes/ordering/rest.php:1311
 #, php-format
 msgid "Added %d item to the tab"
 msgid_plural "Added %d items to the tab"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/ordering/rest.php:1383
+#: includes/ordering/rest.php:1386
 msgid "That day isn’t available for pre-orders."
 msgstr ""
 
-#: includes/ordering/rest.php:1403
+#: includes/ordering/rest.php:1406
 msgid "We’re closed right now. Please choose a time later today."
 msgstr ""
 
-#: includes/ordering/rest.php:1425
+#: includes/ordering/rest.php:1428
 msgid "Too many attempts — please try again shortly."
 msgstr ""
 
-#: includes/ordering/rest.php:1439
+#: includes/ordering/rest.php:1442
 msgid "Your order is below the minimum."
 msgstr ""
 
-#: includes/ordering/rest.php:1450
+#: includes/ordering/rest.php:1453
 msgid "Please enter a delivery address."
 msgstr ""
 
-#: includes/ordering/rest.php:1453
+#: includes/ordering/rest.php:1456
 msgid "Your order is below the delivery minimum."
 msgstr ""
 
-#: includes/ordering/rest.php:1463
+#: includes/ordering/rest.php:1466
 msgid "Please enter your name and a contact email or phone."
 msgstr ""
 
-#: includes/ordering/rest.php:1472
+#: includes/ordering/rest.php:1475
 msgid "Please choose a time for your pre-order."
 msgstr ""
 
-#: includes/ordering/rest.php:1475
+#: includes/ordering/rest.php:1478
 msgid "We’re closed at that time — please choose another."
 msgstr ""
 
-#: includes/ordering/rest.php:1480
+#: includes/ordering/rest.php:1483
 msgid "That time is no longer available — please choose another."
 msgstr ""
 
-#: includes/ordering/rest.php:1487
+#: includes/ordering/rest.php:1490
 msgid "That time slot is fully booked — please choose another time."
 msgstr ""
 
-#: includes/ordering/rest.php:1501
+#: includes/ordering/rest.php:1504
 msgid "Could not place your order. Please try again."
 msgstr ""
 
-#: includes/ordering/rest.php:1539
+#: includes/ordering/rest.php:1542
 msgid "Order received online"
 msgstr ""
 
-#: includes/ordering/rest.php:1544
+#: includes/ordering/rest.php:1547
 msgid "Auto-accepted"
 msgstr ""
 
-#: includes/ordering/rest.php:1580
+#: includes/ordering/rest.php:1583
 msgid "Almost there — please pay to confirm your order."
 msgstr ""
 
-#: includes/ordering/rest.php:1582
+#: includes/ordering/rest.php:1585
 msgid "Order received! The restaurant is checking it now — we’ll email you as soon as it’s accepted."
 msgstr ""
 
-#: includes/ordering/rest.php:1585
+#: includes/ordering/rest.php:1588
 msgid "Order placed! We’ll deliver it to you."
 msgstr ""
 
-#: includes/ordering/rest.php:1586
+#: includes/ordering/rest.php:1589
 msgid "Order placed! We’ll have it ready for collection."
 msgstr ""
 
@@ -3815,174 +3815,190 @@ msgid "Thanks for installing DineKit — reply if you need me"
 msgstr ""
 
 #: includes/whats-new.php:82
-msgid "Once a bill has a payment, only a manager can take things off it"
+msgid "Cancelled dishes stay on the tab"
 msgstr ""
 
 #: includes/whats-new.php:83
-msgid "Removing items, lowering the service charge or giving a discount on a part-paid bill now needs the “Refunds, voids, discounts and comps” permission, and can never bring the bill below what was already paid. A bill paid in full changes only through Refund. Every item taken off is recorded with who did it."
+msgid "When a dish that was already sent to the kitchen is cancelled in Take Order, it stays on the tab greyed out and marked Cancelled, so everyone can see what was ordered. It is not part of the total."
 msgstr ""
 
 #: includes/whats-new.php:88
-msgid "Discounts and complimentary items in Bill & pay"
+msgid "Pop-up windows match the rest of the app"
 msgstr ""
 
 #: includes/whats-new.php:89
-msgid "Give a discount as an amount or a percentage, or make one dish complimentary, with an optional reason. The original prices stay on the bill, receipt and order, and Reports shows discounts and complimentary items separately."
-msgstr ""
-
-#: includes/whats-new.php:94
-msgid "The kitchen sees cancelled dishes"
+msgid "In the DineKit app on a desktop computer, windows such as Bill & pay and the order details showed a different font. They now look the same everywhere."
 msgstr ""
 
 #: includes/whats-new.php:95
-msgid "A dish removed after it was sent stays on its Kitchen Display ticket as “Cancelled — do not make” until the kitchen taps Got it."
+msgid "Once a bill has a payment, only a manager can take things off it"
 msgstr ""
 
-#: includes/whats-new.php:100
-msgid "Reports: your own dates, totals and an accounting summary"
+#: includes/whats-new.php:96
+msgid "Removing items, lowering the service charge or giving a discount on a part-paid bill now needs the “Refunds, voids, discounts and comps” permission, and can never bring the bill below what was already paid. A bill paid in full changes only through Refund. Every item taken off is recorded with who did it."
 msgstr ""
 
 #: includes/whats-new.php:101
-msgid "Choose any From and To dates, see totals across every tax rate, and print a one-page summary for your accountant. Reports now always count every order and payment in the dates, however many you have."
+msgid "Discounts and complimentary items in Bill & pay"
 msgstr ""
 
-#: includes/whats-new.php:106
-msgid "A reason for each refund"
+#: includes/whats-new.php:102
+msgid "Give a discount as an amount or a percentage, or make one dish complimentary, with an optional reason. The original prices stay on the bill, receipt and order, and Reports shows discounts and complimentary items separately."
 msgstr ""
 
 #: includes/whats-new.php:107
-msgid "Pick an optional reason and add a note when you refund. It is saved with the refund’s payment record and shown in the order history."
+msgid "The kitchen sees cancelled dishes"
+msgstr ""
+
+#: includes/whats-new.php:108
+msgid "A dish removed after it was sent stays on its Kitchen Display ticket as “Cancelled — do not make” until the kitchen taps Got it."
+msgstr ""
+
+#: includes/whats-new.php:113
+msgid "Reports: your own dates, totals and an accounting summary"
 msgstr ""
 
 #: includes/whats-new.php:114
-msgid "The till won’t close a table with dishes not sent to the kitchen"
+msgid "Choose any From and To dates, see totals across every tax rate, and print a one-page summary for your accountant. Reports now always count every order and payment in the dates, however many you have."
 msgstr ""
 
-#: includes/whats-new.php:115
-msgid "If a dine-in bill still has dishes nobody sent, Bill & pay now asks you to send them (or remove them) before the final payment. Part payments work as before."
+#: includes/whats-new.php:119
+msgid "A reason for each refund"
 msgstr ""
 
 #: includes/whats-new.php:120
+msgid "Pick an optional reason and add a note when you refund. It is saved with the refund’s payment record and shown in the order history."
+msgstr ""
+
+#: includes/whats-new.php:127
+msgid "The till won’t close a table with dishes not sent to the kitchen"
+msgstr ""
+
+#: includes/whats-new.php:128
+msgid "If a dine-in bill still has dishes nobody sent, Bill & pay now asks you to send them (or remove them) before the final payment. Part payments work as before."
+msgstr ""
+
+#: includes/whats-new.php:133
 msgid "A refund Stripe refuses no longer changes the order"
 msgstr ""
 
-#: includes/whats-new.php:121
+#: includes/whats-new.php:134
 msgid "The dishes stay refundable and the totals and tax stay as they were, so you can simply try again."
 msgstr ""
 
-#: includes/whats-new.php:125
+#: includes/whats-new.php:138
 msgid "Reports: money taken, and clearer names"
 msgstr ""
 
-#: includes/whats-new.php:126
+#: includes/whats-new.php:139
 msgid "A new Money taken panel shows payments, refunds and what is left, on the day the money moved. “Revenue” is now called Food & drink sales, and tax shows sales, refunds and the result separately."
 msgstr ""
 
-#: includes/whats-new.php:131
+#: includes/whats-new.php:144
 msgid "Tax history kept for every sale and refund"
 msgstr ""
 
-#: includes/whats-new.php:132
+#: includes/whats-new.php:145
 msgid "Each paid order keeps a permanent copy of its original tax by rate, and every refund records the tax it took back, for your accountant or accounting software."
 msgstr ""
 
-#: includes/whats-new.php:137
+#: includes/whats-new.php:150
 msgid "Payment webhooks: nothing gets lost"
 msgstr ""
 
-#: includes/whats-new.php:138
+#: includes/whats-new.php:151
 msgid "Every delivery is saved before it is sent, and anything that failed every retry can now be sent again from Integrations."
 msgstr ""
 
-#: includes/whats-new.php:144
+#: includes/whats-new.php:157
 msgid "Receipt numbers are even safer"
 msgstr ""
 
-#: includes/whats-new.php:145
+#: includes/whats-new.php:158
 msgid "If the database is busy when a bill is paid, the number is issued a minute later instead of risking a duplicate."
 msgstr ""
 
-#: includes/whats-new.php:152
+#: includes/whats-new.php:165
 msgid "Prices before tax"
 msgstr ""
 
-#: includes/whats-new.php:153
+#: includes/whats-new.php:166
 msgid "Menu prices can now be before tax, with tax added at checkout (the US and Canada way)."
 msgstr ""
 
-#: includes/whats-new.php:158
+#: includes/whats-new.php:171
 msgid "Numbered receipts"
 msgstr ""
 
-#: includes/whats-new.php:159
+#: includes/whats-new.php:172
 msgid "Switch on receipt numbers in Settings → Tax and receipts. Reprints say COPY."
 msgstr ""
 
-#: includes/whats-new.php:164
+#: includes/whats-new.php:177
 msgid "Payment webhooks"
 msgstr ""
 
-#: includes/whats-new.php:165
+#: includes/whats-new.php:178
 msgid "Send every payment to your own system or your accountant’s, signed with your own secret."
 msgstr ""
 
-#: includes/whats-new.php:172
+#: includes/whats-new.php:185
 msgid "Tax on orders and receipts"
 msgstr ""
 
-#: includes/whats-new.php:173
+#: includes/whats-new.php:186
 msgid "Add your own tax rates and your business details; receipts show a tax table and Reports show tax by rate."
 msgstr ""
 
-#: includes/whats-new.php:178
+#: includes/whats-new.php:191
 msgid "A permanent payment record"
 msgstr ""
 
-#: includes/whats-new.php:179
+#: includes/whats-new.php:192
 msgid "Every payment, refund and correction is kept for good, so the books always tally."
 msgstr ""
 
-#: includes/whats-new.php:185
+#: includes/whats-new.php:198
 msgid "Phone orders take dish options"
 msgstr ""
 
-#: includes/whats-new.php:186
+#: includes/whats-new.php:199
 msgid "New order opens the same options sheet as the till, and Bill & pay lists everything being charged."
 msgstr ""
 
-#: includes/whats-new.php:193
+#: includes/whats-new.php:206
 msgid "DineKit in Elementor and Divi 5"
 msgstr ""
 
-#: includes/whats-new.php:194
+#: includes/whats-new.php:207
 msgid "Drag a DineKit element onto any page and choose the menu, order page or booking form."
 msgstr ""
 
-#: includes/whats-new.php:200
+#: includes/whats-new.php:213
 msgid "Your own words, in any language"
 msgstr ""
 
-#: includes/whats-new.php:201
+#: includes/whats-new.php:214
 msgid "Setup → Wording lets you change or translate every phrase DineKit shows."
 msgstr ""
 
-#: includes/whats-new.php:206
+#: includes/whats-new.php:219
 msgid "Allergens on the order page"
 msgstr ""
 
-#: includes/whats-new.php:207
+#: includes/whats-new.php:220
 msgid "Every dish on the online order page shows what it contains and any “may contain” traces."
 msgstr ""
 
 #. translators: %d: number of phrases.
-#: includes/whats-new.php:260
+#: includes/whats-new.php:273
 #, php-format
 msgid "%d phrase still shows in English"
 msgid_plural "%d phrases still show in English"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/whats-new.php:263
+#: includes/whats-new.php:276
 msgid "New versions add new phrases. Open Wording and press “Translate new text”: only the missing phrases are sent, and your existing translations stay as they are."
 msgstr ""
 

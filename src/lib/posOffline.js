@@ -258,8 +258,18 @@ export const fold = {
 		} );
 	},
 
-	voidLine: ( order, idx ) =>
-		recalc( { ...order, items: ( order.items || [] ).filter( ( li, i ) => i !== idx ), unsynced: true } ),
+	voidLine: ( order, idx ) => {
+		const gone = ( order.items || [] )[ idx ];
+		return recalc( {
+			...order,
+			items: ( order.items || [] ).filter( ( li, i ) => i !== idx ),
+			// Mirrors void_line: a sent dish that is cancelled stays on view.
+			removedLines: gone && gone.fired
+				? [ ...( order.removedLines || [] ), { uid: gone.uid || '', title: gone.title, qty: gone.qty, lineTotal: gone.lineTotal, fired: true } ]
+				: order.removedLines,
+			unsynced: true,
+		} );
+	},
 
 	setCharges: ( order, patch ) => recalc( { ...order, ...patch, unsynced: true } ),
 
