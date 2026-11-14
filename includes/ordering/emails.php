@@ -65,7 +65,10 @@ function order_data( $id ) {
 		'id'         => (int) $id,
 		'number'     => (int) get_post_meta( $id, 'dinekit_order_number', true ),
 		'items'      => is_array( $items ) ? $items : array(),
-		'total'      => round( (float) get_post_meta( $id, 'dinekit_order_total', true ) + $tax_added, 2 ),
+		// What the guest pays: food, service charge, tip, less discounts, plus any tax on top.
+		'total'      => \DineKit\Ordering\grand_total( $id ),
+		'service'    => (float) get_post_meta( $id, 'dinekit_order_service', true ),
+		'tip'        => (float) get_post_meta( $id, 'dinekit_order_tip', true ),
 		'tax_added'  => $tax_added,
 		'name'       => (string) get_post_meta( $id, 'dinekit_order_name', true ),
 		'email'      => (string) get_post_meta( $id, 'dinekit_order_email', true ),
@@ -123,6 +126,31 @@ function order_inner( $d ) {
 			'<strong>' . esc_html( $name ) . '</strong>' .
 			( $mods ? '<br><span style="color:#64748b;font-size:13px">' . esc_html( implode( ', ', $mods ) ) . '</span>' : '' ) .
 			'</td><td style="padding:6px 10px;border-bottom:1px solid #e2e8f0;text-align:right;white-space:nowrap">' . esc_html( money( $line['lineTotal'] ) ) . '</td></tr>';
+	}
+	// Discounts and complimentary items, each on its own line.
+	foreach ( array(
+		'service' => __( 'Service charge', 'dinekit' ),
+		'tip'     => __( 'Tip', 'dinekit' ),
+	) as $key => $label ) {
+		if ( ! empty( $d[ $key ] ) ) {
+			$html .= '<tr><td style="padding:4px 10px;color:#64748b">' . esc_html( $label ) . '</td><td style="padding:4px 10px;text-align:right;color:#64748b">' . esc_html( money( $d[ $key ] ) ) . '</td></tr>';
+		}
+	}
+	if ( ! empty( $d['id'] ) ) {
+		foreach ( \DineKit\Ordering\adjustments( (int) $d['id'] ) as $a ) {
+			if ( 'comp' === ( $a['kind'] ?? '' ) ) {
+				/* translators: 1: quantity, 2: item name. */
+				$label = sprintf( __( 'Complimentary: %1$d× %2$s', 'dinekit' ), (int) ( $a['qty'] ?? 1 ), (string) ( $a['title'] ?? '' ) );
+			} elseif ( 'loyalty' === ( $a['kind'] ?? '' ) ) {
+				$label = __( 'Loyalty points', 'dinekit' );
+			} else {
+				$label = ! empty( $a['pct'] )
+					/* translators: %s: percent. */
+					? sprintf( __( 'Discount %s%%', 'dinekit' ), (float) $a['pct'] + 0 )
+					: __( 'Discount', 'dinekit' );
+			}
+			$html .= '<tr><td style="padding:4px 10px;color:#64748b">' . esc_html( $label ) . '</td><td style="padding:4px 10px;text-align:right;color:#64748b">−' . esc_html( money( $a['amount'] ) ) . '</td></tr>';
+		}
 	}
 	if ( ! empty( $d['tax_added'] ) ) {
 		$html .= '<tr><td style="padding:4px 10px;color:#64748b">' . esc_html__( 'Tax', 'dinekit' ) . '</td><td style="padding:4px 10px;text-align:right;color:#64748b">' . esc_html( money( $d['tax_added'] ) ) . '</td></tr>';

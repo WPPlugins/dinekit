@@ -431,6 +431,55 @@ function split_gross( $gross, $rate ) {
 }
 
 /**
+ * Complimentary items on an order: line uid => amount.
+ *
+ * @param int $order_id Order id.
+ * @return array<string,float>
+ */
+function comp_amounts( $order_id ) {
+	$list = json_decode( (string) get_post_meta( $order_id, 'dinekit_order_adjustments', true ), true );
+	$out  = array();
+	foreach ( is_array( $list ) ? $list : array() as $a ) {
+		if ( 'comp' === ( $a['kind'] ?? '' ) && ! empty( $a['line'] ) ) {
+			$out[ (string) $a['line'] ] = (float) ( $a['amount'] ?? 0 );
+		}
+	}
+	return $out;
+}
+
+/**
+ * The share of what was charged that the bill's discount took off (0 to 1),
+ * not counting complimentary items. A partial refund gives back each line's
+ * price less this share: the price the guest really paid for it.
+ *
+ * @param int $order_id Order id.
+ * @return float
+ */
+function discount_fraction( $order_id ) {
+	$discount = (float) get_post_meta( $order_id, 'dinekit_order_discount', true );
+	if ( $discount <= 0 ) {
+		return 0.0;
+	}
+	$comps = comp_amounts( $order_id );
+	$items = json_decode( (string) get_post_meta( $order_id, 'dinekit_order_items', true ), true );
+	$food  = 0.0;
+	$base  = 0.0;
+	$comp  = 0.0;
+	foreach ( is_array( $items ) ? $items : array() as $li ) {
+		$line_total = (float) ( $li['lineTotal'] ?? 0 );
+		$food      += $line_total;
+		if ( isset( $li['uid'] ) && isset( $comps[ (string) $li['uid'] ] ) && empty( $li['refunded'] ) ) {
+			$comp += $line_total;
+		} else {
+			$base += $line_total;
+		}
+	}
+	$base += max( 0, (float) get_post_meta( $order_id, 'dinekit_order_total', true ) - $food ) + (float) get_post_meta( $order_id, 'dinekit_order_service', true );
+	$rest  = max( 0, $discount - $comp );
+	return $base > 0 ? min( 1, $rest / $base ) : 0.0;
+}
+
+/**
  * The tax summary of an order, from the figures stored on it.
  *
  * Food lines use their stored split (refunded lines left out). Service charge
@@ -448,12 +497,12 @@ function split_gross( $gross, $rate ) {
  * @return array<string,mixed>|null
  */
 function summary( $order_id, $include_refunded = false ) {
-	$items = json_decode( (string) get_post_meta( $order_id, 'dinekit_order_items', true ), true );
-	$items = is_array( $items ) ? $items : array();
-	$rows  = array();
-	$found = false;
-	$food  = 0.0;
-	$put   = function ( $r, $amount, $part = 'food' ) use ( &$rows ) {
+	$items     = json_decode( (string) get_post_meta( $order_id, 'dinekit_order_items', true ), true );
+	$items     = is_array( $items ) ? $items : array();
+	$rows      = array();
+	$found     = false;
+	$food      = 0.0;
+	$put       = function ( $r, $amount, $part = 'food' ) use ( &$rows ) {
 		$key = (string) $r['id'];
 		if ( ! isset( $rows[ $key ] ) ) {
 			$rows[ $key ] = array(
@@ -469,39 +518,63 @@ function summary( $order_id, $include_refunded = false ) {
 		$rows[ $key ]['gross'] += $amount;
 		$rows[ $key ][ $part ] += $amount;
 	};
+	$comps     = comp_amounts( $order_id );
+	$comp_sum  = 0.0;
+	$comp_rows = array();
+	$base_food = 0.0; // Food that was charged for, refunded lines included.
 	foreach ( $items as $li ) {
 		$line_total = (float) ( $li['lineTotal'] ?? 0 );
 		$food      += $line_total;
+		// A complimentary item is part of the sale at no charge: its own rates
+		// carry its discount, so the tax on it comes off exactly.
+		$is_comp = isset( $li['uid'] ) && isset( $comps[ (string) $li['uid'] ] ) && empty( $li['refunded'] );
+		if ( $is_comp ) {
+			$comp_sum += $line_total;
+		} else {
+			$base_food += $line_total;
+		}
+		$parts = array();
 		if ( empty( $li['tax'] ) || ! is_array( $li['tax'] ) ) {
-			if ( ( $include_refunded || empty( $li['refunded'] ) ) && $line_total > 0 ) {
-				$put(
+			if ( $line_total > 0 ) {
+				$parts[] = array(
 					array(
 						'id'   => 'none',
 						'name' => __( 'No tax', 'dinekit' ),
 						'rate' => 0,
 					),
-					$line_total
+					$line_total,
 				);
 			}
-			continue;
+		} else {
+			$found = true;
+			$sum   = 0.0;
+			foreach ( $li['tax'] as $part ) {
+				$sum += (float) $part['unit'];
+			}
+			$qty = max( 1, (int) ( $li['qty'] ?? 1 ) );
+			// Scale to the line's real total so the parts always add up to it.
+			$scale = $sum > 0 ? $line_total / ( $sum * $qty ) : 0;
+			foreach ( $li['tax'] as $part ) {
+				$parts[] = array( $part, (float) $part['unit'] * $qty * $scale );
+			}
 		}
-		$found = true;
 		if ( ! $include_refunded && ! empty( $li['refunded'] ) ) {
 			continue;
 		}
-		$sum = 0.0;
-		foreach ( $li['tax'] as $part ) {
-			$sum += (float) $part['unit'];
-		}
-		$qty = max( 1, (int) ( $li['qty'] ?? 1 ) );
-		// Scale to the line's real total so the parts always add up to it.
-		$scale = $sum > 0 ? $line_total / ( $sum * $qty ) : 0;
-		foreach ( $li['tax'] as $part ) {
-			$put( $part, (float) $part['unit'] * $qty * $scale );
+		foreach ( $parts as $pa ) {
+			$put( $pa[0], $pa[1] );
+			if ( $is_comp ) {
+				$key               = (string) $pa[0]['id'];
+				$comp_rows[ $key ] = ( $comp_rows[ $key ] ?? 0.0 ) + $pa[1];
+			}
 		}
 	}
 	if ( ! $found ) {
 		return null;
+	}
+	foreach ( $comp_rows as $key => $amt ) {
+		$rows[ $key ]['gross']    -= $amt;
+		$rows[ $key ]['discount'] += $amt;
 	}
 
 	// Service charge + any delivery fee (the part of the total that isn't food).
@@ -518,18 +591,22 @@ function summary( $order_id, $include_refunded = false ) {
 		$put( $charge_rate, $charges, 'charges' );
 	}
 
-	// Discount, shared out in proportion.
-	$discount = (float) get_post_meta( $order_id, 'dinekit_order_discount', true );
+	// The rest of the discount (manual discounts, loyalty) is shared out in
+	// proportion to everything charged for. It was given on the whole bill, so a
+	// refunded line takes its share with it rather than leaving it on the rest.
+	$discount = max( 0, (float) get_post_meta( $order_id, 'dinekit_order_discount', true ) - $comp_sum );
 	$gross    = 0.0;
 	foreach ( $rows as $r ) {
 		$gross += $r['gross'];
 	}
-	if ( $discount > 0 && $gross > 0 ) {
-		$left = min( $discount, $gross );
-		$keys = array_keys( $rows );
+	$base = $base_food + $charges;
+	if ( $discount > 0 && $gross > 0 && $base > 0 ) {
+		$target = round( min( $discount, $base ) * min( 1, $gross / $base ), 2 );
+		$left   = min( $target, $gross );
+		$keys   = array_keys( $rows );
 		foreach ( $keys as $i => $k ) {
-			$share                   = ( count( $keys ) - 1 === $i ) ? $left : round( $discount * $rows[ $k ]['gross'] / $gross, 2 );
-			$share                   = min( $share, $rows[ $k ]['gross'], $left );
+			$share                   = ( count( $keys ) - 1 === $i ) ? $left : round( $target * $rows[ $k ]['gross'] / $gross, 2 );
+			$share                   = max( 0, min( $share, $rows[ $k ]['gross'], $left ) );
 			$rows[ $k ]['gross']    -= $share;
 			$rows[ $k ]['discount'] += $share;
 			$left                   -= $share;

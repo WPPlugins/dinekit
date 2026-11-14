@@ -268,6 +268,7 @@ function rest_place( $request ) {
 		return new \WP_Error( 'dinekit_table_busy', __( 'The kitchen is busy right now — please try again in a moment.', 'dinekit' ), array( 'status' => 409 ) );
 	}
 	update_post_meta( $oid, 'dinekit_order_total', number_format( $total, 2, '.', '' ) );
+	\DineKit\Ordering\sync_adjustments( $oid ); // A percentage discount follows the food.
 	update_post_meta( $oid, 'dinekit_order_status', 'sent' );
 	$count = count( $computed['items'] );
 	/* translators: %d: number of items. */

@@ -10,6 +10,7 @@
 // replay can clear it.
 
 import { __ } from './i18n';
+import { syncAdjustments } from './adjustments';
 
 const round2 = ( n ) => Math.round( ( Number( n ) || 0 ) * 100 ) / 100;
 const fixed2 = ( n ) => round2( n ).toFixed( 2 );
@@ -116,22 +117,33 @@ export function taxOnTop( order ) {
 		rows[ id ].gross += amount;
 	};
 	let found = false;
+	let compSum = 0;
+	let baseFood = 0; // Food charged for, refunded lines included.
 	( order.items || [] ).forEach( ( li ) => {
 		const lineTotal = Number( li.lineTotal ) || 0;
+		// Complimentary items come off their own rates (Tax\summary()).
+		const isComp = !! li.comped && ! li.refunded;
+		if ( isComp ) {
+			compSum += lineTotal;
+		} else {
+			baseFood += lineTotal;
+		}
+		const parts = [];
 		if ( ! Array.isArray( li.tax ) || ! li.tax.length ) {
-			if ( ! li.refunded && lineTotal > 0 ) {
-				put( 'none', 0, lineTotal );
+			if ( lineTotal > 0 ) {
+				parts.push( [ 'none', 0, lineTotal ] );
 			}
-			return;
+		} else {
+			found = true;
+			const qty = Math.max( 1, Number( li.qty ) || 1 );
+			const sum = li.tax.reduce( ( s, p ) => s + ( Number( p.unit ) || 0 ), 0 );
+			const scale = sum > 0 ? lineTotal / ( sum * qty ) : 0;
+			li.tax.forEach( ( p ) => parts.push( [ p.id || 'none', pct( p ), ( Number( p.unit ) || 0 ) * qty * scale ] ) );
 		}
-		found = true;
-		if ( li.refunded ) {
-			return;
+		if ( li.refunded || isComp ) {
+			return; // A comp adds and takes off the same amount on its rates.
 		}
-		const qty = Math.max( 1, Number( li.qty ) || 1 );
-		const sum = li.tax.reduce( ( s, p ) => s + ( Number( p.unit ) || 0 ), 0 );
-		const scale = sum > 0 ? lineTotal / ( sum * qty ) : 0;
-		li.tax.forEach( ( p ) => put( p.id || 'none', pct( p ), ( Number( p.unit ) || 0 ) * qty * scale ) );
+		parts.forEach( ( pa ) => put( pa[ 0 ], pa[ 1 ], pa[ 2 ] ) );
 	} );
 	if ( ! found ) {
 		return 0;
@@ -141,14 +153,18 @@ export function taxOnTop( order ) {
 		const c = order.taxCharge || { id: 'none', rate: 0 };
 		put( c.id || 'none', Number( c.rate ) || 0, service );
 	}
-	const discount = Number( order.discount ) || 0;
+	// The rest of the discount, shared over everything charged for (refunded
+	// lines take their share with them).
+	const discount = Math.max( 0, ( Number( order.discount ) || 0 ) - compSum );
 	const keys = Object.keys( rows );
 	const gross = keys.reduce( ( s, k ) => s + rows[ k ].gross, 0 );
-	if ( discount > 0 && gross > 0 ) {
-		let left = Math.min( discount, gross );
+	const base = baseFood + service;
+	if ( discount > 0 && gross > 0 && base > 0 ) {
+		const target = round2( Math.min( discount, base ) * Math.min( 1, gross / base ) );
+		let left = Math.min( target, gross );
 		keys.forEach( ( k, i ) => {
-			let share = keys.length - 1 === i ? left : round2( ( discount * rows[ k ].gross ) / gross );
-			share = Math.min( share, rows[ k ].gross, left );
+			let share = keys.length - 1 === i ? left : round2( ( target * rows[ k ].gross ) / gross );
+			share = Math.max( 0, Math.min( share, rows[ k ].gross, left ) );
 			rows[ k ].gross -= share;
 			left -= share;
 		} );
@@ -158,7 +174,9 @@ export function taxOnTop( order ) {
 
 // Recompute the derived money fields after a local change, exactly as
 // order_response() does on the server.
-export function recalc( order ) {
+export function recalc( input ) {
+	// Comps and percentage discounts follow the lines, as on the server.
+	const order = syncAdjustments( input );
 	const food = ( order.items || [] ).reduce( ( sum, li ) => sum + ( Number( li.lineTotal ) || 0 ), 0 );
 	const service = Number( order.service ) || 0;
 	const tip = Number( order.tip ) || 0;

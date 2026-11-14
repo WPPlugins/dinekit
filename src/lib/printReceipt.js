@@ -3,6 +3,7 @@ import { receiptHeader, receiptTax } from './receiptTax';
 import { tenderLabel } from './orderLabels';
 import { api } from '../api/client';
 import { __, sprintf } from './i18n';
+import { adjustmentLabel, reasonText } from './adjustments';
 
 // Prints already made in this browser tab, on top of the order's saved receipt
 // log, so a second press prints COPY straight away (the log is saved in the
@@ -29,7 +30,16 @@ export function printReceipt( o, changeGiven, money ) {
 	const extra = [];
 	if ( Number( o.service ) ) extra.push( `<tr><td>${ esc( __( 'Service' ) ) }</td><td class="r">${ money( o.service ) }</td></tr>` );
 	if ( Number( o.tip ) ) extra.push( `<tr><td>${ esc( __( 'Tip' ) ) }</td><td class="r">${ money( o.tip ) }</td></tr>` );
-	if ( Number( o.discount ) ) extra.push( `<tr><td>${ esc( __( 'Discount' ) ) }</td><td class="r">−${ money( o.discount ) }</td></tr>` );
+	// Each discount and complimentary item on its own line, with its reason.
+	const adj = Array.isArray( o.adjustments ) ? o.adjustments : [];
+	if ( adj.length ) {
+		adj.forEach( ( a ) => {
+			const why = reasonText( a );
+			extra.push( `<tr><td>${ esc( adjustmentLabel( a ) ) }${ why ? '<br><small>' + esc( why ) + '</small>' : '' }</td><td class="r">−${ money( a.amount ) }</td></tr>` );
+		} );
+	} else if ( Number( o.discount ) ) {
+		extra.push( `<tr><td>${ esc( __( 'Discount' ) ) }</td><td class="r">−${ money( o.discount ) }</td></tr>` );
+	}
 	if ( Number( o.taxAdded ) ) extra.push( `<tr><td>${ esc( __( 'Tax' ) ) }</td><td class="r">${ money( o.taxAdded ) }</td></tr>` );
 	const tenders = ( o.tenders || [] ).map( ( t ) => `<tr><td>${ esc( tenderLabel( t.type ) ) }</td><td class="r">${ money( t.amount ) }</td></tr>` ).join( '' );
 	printDoc(

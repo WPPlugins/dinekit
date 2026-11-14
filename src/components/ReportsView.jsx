@@ -10,6 +10,8 @@ import FileDownloadOutlinedIcon from '@mui/icons-material/FileDownloadOutlined';
 import { tokens } from '../theme';
 import { api } from '../api/client';
 import { isoDate, addDays, prettyDate } from '../lib/bookings';
+import { printDoc, esc } from '../lib/print';
+import PrintOutlinedIcon from '@mui/icons-material/PrintOutlined';
 import Page from './ui/Page';
 import PageHeader from './ui/PageHeader';
 import EmptyState from './ui/EmptyState';
@@ -22,6 +24,7 @@ const RANGES = [
 	{ key: '7', label: __( '7 days' ), days: 6 },
 	{ key: '30', label: __( '30 days' ), days: 29 },
 	{ key: '90', label: __( '90 days' ), days: 89 },
+	{ key: 'custom', label: __( 'Choose dates' ) },
 ];
 const WEEKDAYS = [ __( 'Sun' ), __( 'Mon' ), __( 'Tue' ), __( 'Wed' ), __( 'Thu' ), __( 'Fri' ), __( 'Sat' ) ];
 
@@ -42,11 +45,23 @@ export default function ReportsView( { businessType } ) {
 	const [ d, setD ] = useState( null );
 	const [ loading, setLoading ] = useState( true );
 
+	// Your own From / To (e.g. a VAT month), applied with the button.
+	const [ customFrom, setCustomFrom ] = useState( () => addDays( isoDate(), -29 ) );
+	const [ customTo, setCustomTo ] = useState( () => isoDate() );
+	const [ applied, setApplied ] = useState( null );
 	const range = useMemo( () => {
+		if ( 'custom' === rangeKey ) {
+			return applied || { from: customFrom, to: customTo };
+		}
 		const to = isoDate();
 		const from = addDays( to, -RANGES.find( ( r ) => r.key === rangeKey ).days );
 		return { from, to };
-	}, [ rangeKey ] );
+	}, [ rangeKey, applied ] ); // eslint-disable-line react-hooks/exhaustive-deps
+	const applyCustom = () => {
+		const a = customFrom <= customTo ? customFrom : customTo;
+		const b = customFrom <= customTo ? customTo : customFrom;
+		setApplied( { from: a, to: b } );
+	};
 
 	useEffect( () => {
 		let alive = true;
@@ -79,16 +94,16 @@ export default function ReportsView( { businessType } ) {
 		const dishes = d.topDishes.length
 			? [ '', line( [ __( 'top dishes' ) ] ), line( [ __( 'dish' ), __( 'qty' ), __( 'revenue' ) ] ), ...d.topDishes.map( ( t ) => line( [ t.title, t.qty, t.revenue ] ) ) ]
 			: [];
-		const taxRows = ( d.tax || [] ).length
-			? [ '', line( [ ( d.taxRefunds || [] ).length ? __( 'tax on sales' ) : __( 'tax by rate' ) ] ), line( [ __( 'rate' ), __( 'percent' ), __( 'net' ), __( 'tax' ), __( 'gross' ) ] ), ...d.tax.map( ( r ) => line( [ r.name, r.rate, r.net, r.tax, r.gross ] ) ) ]
+		const tt = d.taxTotals || {};
+		const taxTable = ( title, list, tot ) => ( list || [] ).length
+			? [ '', line( [ title ] ), line( [ __( 'rate' ), __( 'percent' ), __( 'net' ), __( 'tax' ), __( 'gross' ) ] ), ...list.map( ( r ) => line( [ r.name, r.rate, r.net, r.tax, r.gross ] ) ),
+				...( tot ? [ line( [ __( 'total' ), '', tot.net, tot.tax, tot.gross ] ) ] : [] ) ]
 			: [];
-		const taxTable = ( title, list ) => ( list || [] ).length
-			? [ '', line( [ title ] ), line( [ __( 'rate' ), __( 'percent' ), __( 'net' ), __( 'tax' ), __( 'gross' ) ] ), ...list.map( ( r ) => line( [ r.name, r.rate, r.net, r.tax, r.gross ] ) ) ]
-			: [];
-		const refundRows = ( d.taxRefunds || [] ).length ? [ ...taxTable( __( 'tax taken back by refunds' ), d.taxRefunds ), ...taxTable( __( 'tax after refunds' ), d.taxNet ) ] : [];
+		const taxRows = taxTable( ( d.taxRefunds || [] ).length ? __( 'tax on sales' ) : __( 'tax by rate' ), d.tax, tt.sales );
+		const refundRows = ( d.taxRefunds || [] ).length ? [ ...taxTable( __( 'tax taken back by refunds' ), d.taxRefunds, tt.refunds ), ...taxTable( __( 'tax after refunds' ), d.taxNet, tt.net ) ] : [];
 		const moneyRows = d.money
-			? [ '', line( [ __( 'money taken' ) ] ), line( [ __( 'payments taken' ), __( 'refunds' ), __( 'taken after refunds' ), __( 'comps and on account' ), __( 'service charge' ), __( 'tips' ), __( 'discounts' ) ] ),
-				line( [ d.money.taken, d.money.refunds, d.money.net, d.money.unreceived, d.charges ? d.charges.service : '', d.charges ? d.charges.tips : '', d.charges ? d.charges.discount : '' ] ) ]
+			? [ '', line( [ __( 'money taken' ) ] ), line( [ __( 'payments taken' ), __( 'refunds' ), __( 'taken after refunds' ), __( 'comps and on account' ), __( 'service charge' ), __( 'tips' ), __( 'discounts' ), __( 'complimentary items' ) ] ),
+				line( [ d.money.taken, d.money.refunds, d.money.net, d.money.unreceived, d.charges ? d.charges.service : '', d.charges ? d.charges.tips : '', d.charges ? d.charges.discount : '', d.charges ? ( d.charges.comps || '0.00' ) : '' ] ) ]
 			: [];
 		const csv = [ head, ...rows, ...dishes, ...taxRows, ...refundRows, ...moneyRows ].join( '\n' );
 		const a = document.createElement( 'a' );
@@ -122,6 +137,17 @@ export default function ReportsView( { businessType } ) {
 						<Button
 							variant="outlined"
 							size="small"
+							startIcon={ <PrintOutlinedIcon sx={ { fontSize: 16 } } /> }
+							onClick={ () => printSummary( d, money ) }
+							disabled={ loading || ! d }
+							data-dk="report-print-summary"
+							sx={ { minHeight: 34 } }
+						>
+							{ __( 'Accounting summary' ) }
+						</Button>
+						<Button
+							variant="outlined"
+							size="small"
 							startIcon={ <FileDownloadOutlinedIcon sx={ { fontSize: 16 } } /> }
 							onClick={ exportCsv }
 							disabled={ loading || ! d }
@@ -132,6 +158,17 @@ export default function ReportsView( { businessType } ) {
 					</Stack>
 				}
 			/>
+			{ 'custom' === rangeKey && (
+				<Stack direction="row" spacing={ 1 } alignItems="center" flexWrap="wrap" useFlexGap sx={ { mb: 2 } } data-dk="report-custom-range">
+					<Typography sx={ { fontSize: 13, color: tokens.muted } }>{ __( 'From' ) }</Typography>
+					<Box component="input" type="date" value={ customFrom } onChange={ ( e ) => setCustomFrom( e.target.value ) } data-dk="report-from" aria-label={ __( 'From' ) }
+						sx={ { px: 1, py: 0.6, border: `1px solid ${ tokens.border2 }`, borderRadius: '8px', fontFamily: 'inherit', fontSize: 13.5 } } />
+					<Typography sx={ { fontSize: 13, color: tokens.muted } }>{ __( 'To' ) }</Typography>
+					<Box component="input" type="date" value={ customTo } onChange={ ( e ) => setCustomTo( e.target.value ) } data-dk="report-to" aria-label={ __( 'To' ) }
+						sx={ { px: 1, py: 0.6, border: `1px solid ${ tokens.border2 }`, borderRadius: '8px', fontFamily: 'inherit', fontSize: 13.5 } } />
+					<Button variant="contained" size="small" onClick={ applyCustom } disabled={ ! customFrom || ! customTo } data-dk="report-apply">{ __( 'Show' ) }</Button>
+				</Stack>
+			) }
 
 			{ loading || ! d ? (
 				<>
@@ -186,7 +223,7 @@ export default function ReportsView( { businessType } ) {
 							) }
 							{ d.charges && (
 								<Typography sx={ { fontSize: 13, color: tokens.ink2, mb: 1 } }>
-									{ sprintf( __( 'On these orders: service charge %1$s · tips %2$s · discounts %3$s' ), money( d.charges.service ), money( d.charges.tips ), money( d.charges.discount ) ) }
+									{ sprintf( __( 'On these orders: service charge %1$s · tips %2$s · discounts %3$s · complimentary items %4$s' ), money( d.charges.service ), money( d.charges.tips ), money( d.charges.discount ), money( d.charges.comps || 0 ) ) }
 								</Typography>
 							) }
 							<Muted>{ __( 'Payments count on the day the money was taken, refunds and removed payments on the day they were made. Comps and payments on account are not money received, so they are shown on their own. Food & drink sales above is different: it is the menu price of every order placed in these dates (not cancelled), paid yet or not, before service charge, tips, discounts, refunds and any tax added on top.' ) }</Muted>
@@ -194,13 +231,17 @@ export default function ReportsView( { businessType } ) {
 					) }
 
 					{ /* Tax by rate (only once orders carry tax) */ }
-					{ ( d.tax || [] ).length > 0 && (
+					{ ( ( d.tax || [] ).length > 0 || ( d.taxRefunds || [] ).length > 0 ) && (
 						<Panel title={ __( 'Tax by rate' ) } sx={ { mb: 3 } }>
-							<TaxTable title={ ( d.taxRefunds || [] ).length ? __( 'On sales' ) : '' } rows={ d.tax } money={ money } />
+							{ ( d.tax || [] ).length > 0 ? (
+								<TaxTable title={ ( d.taxRefunds || [] ).length ? __( 'On sales' ) : '' } rows={ d.tax } total={ ( d.taxTotals || {} ).sales } money={ money } />
+							) : (
+								<Typography sx={ { fontSize: 13, color: tokens.muted, mb: 1.5 } } data-dk="report-no-sales">{ __( 'No sales with tax in these dates, only refunds of earlier sales.' ) }</Typography>
+							) }
 							{ ( d.taxRefunds || [] ).length > 0 && (
 								<>
-									<TaxTable title={ __( 'Taken back by refunds made in these dates' ) } rows={ d.taxRefunds } money={ money } />
-									<TaxTable title={ __( 'After refunds' ) } rows={ d.taxNet } money={ money } strong />
+									<TaxTable title={ __( 'Taken back by refunds made in these dates' ) } rows={ d.taxRefunds } total={ ( d.taxTotals || {} ).refunds } money={ money } />
+									<TaxTable title={ __( 'After refunds' ) } rows={ d.taxNet } total={ ( d.taxTotals || {} ).net } money={ money } strong />
 								</>
 							) }
 							<Muted>{ __( 'Sales: orders placed in these dates (not cancelled), with the tax each line was sold at; discounts and service charge are shared across rates. Refunds are taken off on the day the refund was made, using the tax of the lines refunded, so a refund made later never changes an earlier period. Refunds made before version 1.2.31 are already left out of the sales figure.' ) }</Muted>
@@ -387,7 +428,7 @@ function methodWord( m ) {
 	return words[ m ] || m;
 }
 
-function TaxTable( { title, rows, money, strong } ) {
+function TaxTable( { title, rows, money, strong, total } ) {
 	return (
 		<Box sx={ { mb: 1.5 } }>
 			{ title && <Typography sx={ { fontSize: 12.5, fontWeight: 650, color: tokens.ink2, mb: 0.5 } }>{ title }</Typography> }
@@ -404,8 +445,47 @@ function TaxTable( { title, rows, money, strong } ) {
 							<td>{ money( r.gross ) }</td>
 						</tr>
 					) ) }
+					{ total && rows.length > 1 && (
+						<tr data-dk="report-tax-total" style={ { fontWeight: 750 } }>
+							<td>{ __( 'Total' ) }</td>
+							<td>{ money( total.net ) }</td>
+							<td>{ money( total.tax ) }</td>
+							<td>{ money( total.gross ) }</td>
+						</tr>
+					) }
 				</tbody>
 			</Box>
 		</Box>
+	);
+}
+
+// A one-page summary for the accountant: business details, the period, and
+// gross, net and tax by rate (sales, refunds, after refunds), with totals.
+function printSummary( d, money ) {
+	const e = esc;
+	const b = d.business || {};
+	const tt = d.taxTotals || {};
+	const table = ( title, rows, tot ) => ( rows || [] ).length ? `<h3>${ e( title ) }</h3><table><thead><tr><th>${ e( __( 'Rate' ) ) }</th><th>${ e( __( 'Net' ) ) }</th><th>${ e( __( 'Tax' ) ) }</th><th>${ e( __( 'Gross' ) ) }</th></tr></thead><tbody>` +
+		rows.map( ( r ) => `<tr><td>${ e( r.name ) } ${ e( String( Number( r.rate ) ) ) }%</td><td>${ e( money( r.net ) ) }</td><td>${ e( money( r.tax ) ) }</td><td>${ e( money( r.gross ) ) }</td></tr>` ).join( '' ) +
+		( tot ? `<tr class="t"><td>${ e( __( 'Total' ) ) }</td><td>${ e( money( tot.net ) ) }</td><td>${ e( money( tot.tax ) ) }</td><td>${ e( money( tot.gross ) ) }</td></tr>` : '' ) + // wording-ignore
+		'</tbody></table>' : '';
+	const biz = [ b.legal_name, b.reg_address, b.company_no ? sprintf( __( 'Company no. %s' ), b.company_no ) : '', b.tax_no ? sprintf( __( 'Tax no. %s' ), b.tax_no ) : '', b.phone, b.email ].filter( Boolean ).map( ( x ) => `<div>${ e( x ) }</div>` ).join( '' );
+	const hasRefunds = ( d.taxRefunds || [] ).length > 0;
+	const m = d.money || null;
+	const body = `<h2>${ e( __( 'Accounting summary' ) ) }</h2>${ biz ? `<div class="biz">${ biz }</div>` : '' }` + // wording-ignore
+		`<p><strong>${ e( __( 'Period' ) ) }:</strong> ${ e( prettyDate( d.from ) ) } – ${ e( prettyDate( d.to ) ) }</p>` +
+		( ( d.tax || [] ).length || hasRefunds
+			? table( hasRefunds ? __( 'Sales by tax rate' ) : __( 'Tax by rate' ), d.tax, tt.sales ) +
+				( hasRefunds ? table( __( 'Refunds made in this period' ), d.taxRefunds, tt.refunds ) + table( __( 'After refunds' ), d.taxNet, tt.net ) : '' )
+			: `<p>${ e( __( 'No sales with tax in this period.' ) ) }</p>` ) +
+		( m ? `<h3>${ e( __( 'Money taken' ) ) }</h3><table><tbody>` +
+			`<tr><td>${ e( __( 'Payments taken' ) ) }</td><td>${ e( money( m.taken ) ) }</td></tr>` +
+			`<tr><td>${ e( __( 'Refunds' ) ) }</td><td>${ e( money( m.refunds ) ) }</td></tr>` +
+			`<tr class="t"><td>${ e( __( 'Taken after refunds' ) ) }</td><td>${ e( money( m.net ) ) }</td></tr>` +
+			'</tbody></table>' : '' ) +
+		`<p class="small">${ e( __( 'Sales are orders placed in the period (not cancelled), at the tax each line was sold at. Refunds count on the day they were made. Detailed orders and payments stay in DineKit.' ) ) }</p>`;
+	printDoc(
+		__( 'Accounting summary' ),
+		'<style>body{font-family:system-ui,sans-serif;font-size:13px;max-width:720px;margin:0 auto}h2{margin:0 0 8px}h3{margin:18px 0 6px;font-size:14px}.biz{color:#333;margin-bottom:8px}table{width:100%;border-collapse:collapse}th,td{padding:4px 6px;border-bottom:1px solid #ddd;text-align:right}th:first-child,td:first-child{text-align:left}tr.t td{font-weight:700;border-top:2px solid #000}.small{color:#666;font-size:11.5px;margin-top:16px}</style>' + body
 	);
 }

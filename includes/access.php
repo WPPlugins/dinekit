@@ -60,8 +60,8 @@ function ensure_roles() {
 			STAFF_ROLE,
 			__( 'DineKit Staff', 'dinekit' ),
 			array(
-				'read'      => true,
-				PAGE_CAP    => true,
+				'read'   => true,
+				PAGE_CAP => true,
 			)
 		);
 	} else {
@@ -95,7 +95,7 @@ function caps_for_spa() {
 function permissions() {
 	return array(
 		'orders'   => __( 'Orders', 'dinekit' ),
-		'refunds'  => __( 'Issue refunds / void paid', 'dinekit' ),
+		'refunds'  => __( 'Refunds, voids, discounts and comps', 'dinekit' ),
 		'bookings' => __( 'Bookings & floor', 'dinekit' ),
 		'events'   => __( 'Events & pre-orders', 'dinekit' ),
 		'staff'    => __( 'Staff & rotas', 'dinekit' ),
@@ -165,7 +165,7 @@ function save_matrix( $input ) {
  */
 function user_role( $user_id = 0 ) {
 	static $cache = array();
-	$user_id = $user_id ? (int) $user_id : get_current_user_id();
+	$user_id      = $user_id ? (int) $user_id : get_current_user_id();
 	if ( isset( $cache[ $user_id ] ) ) {
 		return $cache[ $user_id ];
 	}

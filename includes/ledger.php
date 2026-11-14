@@ -151,6 +151,8 @@ function clean_taken_at( $raw ) {
  *     @type string $currency     ISO 4217 code the processor charged in ('' = venue's).
  *     @type int    $links_to     The record this one reverses or corrects.
  *     @type string $reason       Why (refunded items, manager note).
+ *     @type string $reason_code  Refund reason key (complaint, quality, wrong_item, staff_mistake, cancelled, promotion, other).
+ *     @type string $note         Refund note typed by staff.
  *     @type string $from_method  For a correction: the old method.
  *     @type string $to_method    For a correction: the new method.
  * }
@@ -198,6 +200,8 @@ function record( $args, $fire = true ) {
 		'dinekit_pay_provider_ref' => $provider_ref,
 		'dinekit_pay_links_to'     => (int) ( $args['links_to'] ?? 0 ),
 		'dinekit_pay_reason'       => sanitize_text_field( (string) ( $args['reason'] ?? '' ) ),
+		'dinekit_pay_reason_code'  => sanitize_key( (string) ( $args['reason_code'] ?? '' ) ),
+		'dinekit_pay_note'         => sanitize_text_field( (string) ( $args['note'] ?? '' ) ),
 		'dinekit_pay_from_method'  => sanitize_key( (string) ( $args['from_method'] ?? '' ) ),
 		'dinekit_pay_to_method'    => sanitize_key( (string) ( $args['to_method'] ?? '' ) ),
 		'dinekit_pay_user'         => get_current_user_id(),
@@ -325,6 +329,20 @@ function iso( $utc ) {
 }
 
 /**
+ * The label for a refund reason key, in the site's language ('' when none).
+ *
+ * @param string $code Reason key.
+ * @return string
+ */
+function reason_label( $code ) {
+	if ( '' === $code ) {
+		return '';
+	}
+	require_once DINEKIT_DIR . 'includes/ordering/ordering.php';
+	return (string) ( \DineKit\Ordering\adjustment_reasons()[ $code ] ?? '' );
+}
+
+/**
  * One record in its public shape, or null.
  *
  * @param int $id Record ID.
@@ -363,6 +381,11 @@ function get( $id ) {
 		'provider_ref'  => (string) $m( 'provider_ref' ),
 		'links_to'      => (int) $m( 'links_to' ),
 		'reason'        => (string) $m( 'reason' ),
+		// Why staff gave the money back (refunds): a fixed key, its label in the
+		// site's language, and any note they typed. Empty when none was given.
+		'reason_code'   => (string) $m( 'reason_code' ),
+		'reason_label'  => reason_label( (string) $m( 'reason_code' ) ),
+		'note'          => (string) $m( 'note' ),
 		'from_method'   => (string) $m( 'from_method' ),
 		'to_method'     => (string) $m( 'to_method' ),
 		'user_id'       => (int) $m( 'user' ),

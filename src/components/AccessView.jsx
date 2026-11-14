@@ -86,7 +86,7 @@ export default function AccessView() {
 				</Box>
 			</Card>
 			<Typography sx={ { fontSize: 13, color: tokens.muted, mt: 2, maxWidth: 720 } }>
-				{ tx( __( 'Refunding or voiding paid orders and deposits is controlled by %1$s — keep it to trusted roles. These permissions take effect for a staff member once you give them a login from the Staff screen. Changes save automatically.' ), <strong>{ __( 'Issue refunds / void paid' ) }</strong> ) }
+				{ tx( __( 'Refunds, voids, discounts and complimentary items are controlled by %1$s — keep it to trusted roles. These permissions take effect for a staff member once you give them a login from the Staff screen. Changes save automatically.' ), <strong>{ __( 'Refunds, voids, discounts and comps' ) }</strong> ) }
 			</Typography>
 		</Page>
 	);

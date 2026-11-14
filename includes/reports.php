@@ -29,20 +29,54 @@ function currency() {
 }
 
 /**
+ * Every post ID a query matches, fetched a page at a time. A report must never
+ * stop at a fixed number of records, however many years of orders a site has.
+ *
+ * @param array<string,mixed> $args WP_Query arguments (paging is added here).
+ * @return int[]
+ */
+function all_ids( $args ) {
+	$ids  = array();
+	$page = 1;
+	do {
+		$q     = new \WP_Query(
+			array_merge(
+				$args,
+				array(
+					'fields'                 => 'ids',
+					'posts_per_page'         => 500,
+					'paged'                  => $page,
+					'no_found_rows'          => true,
+					'orderby'                => 'ID',
+					'order'                  => 'ASC',
+					'update_post_term_cache' => false,
+				)
+			)
+		);
+		$batch = array_map( 'intval', $q->posts );
+		if ( $batch ) {
+			update_meta_cache( 'post', $batch );
+		}
+		$ids  = array_merge( $ids, $batch );
+		$more = 500 === count( $batch );
+		++$page;
+	} while ( $more );
+	return array_values( array_unique( $ids ) );
+}
+
+/**
  * Bookings whose dinekit_date falls in [from, to].
  *
  * @param string $from Y-m-d.
  * @param string $to   Y-m-d.
- * @return \WP_Post[]
+ * @return int[] Booking IDs.
  */
 function bookings_between( $from, $to ) {
-	$q = new \WP_Query(
+	return all_ids(
 		array(
-			'post_type'      => 'dinekit_booking',
-			'post_status'    => 'publish',
-			'posts_per_page' => 2000,
-			'no_found_rows'  => true,
-			'meta_query'     => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+			'post_type'   => 'dinekit_booking',
+			'post_status' => 'publish',
+			'meta_query'  => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
 				array(
 					'key'     => 'dinekit_date',
 					'value'   => array( $from, $to ),
@@ -52,7 +86,30 @@ function bookings_between( $from, $to ) {
 			),
 		)
 	);
-	return $q->posts;
+}
+
+/**
+ * Orders placed between two dates (site time, inclusive).
+ *
+ * @param string $from Y-m-d.
+ * @param string $to   Y-m-d.
+ * @return int[] Order IDs.
+ */
+function orders_between( $from, $to ) {
+	return all_ids(
+		array(
+			'post_type'   => 'dinekit_order',
+			'post_status' => 'publish',
+			'date_query'  => array(
+				array(
+					'column'    => 'post_date',
+					'after'     => $from . ' 00:00:00',
+					'before'    => $to . ' 23:59:59',
+					'inclusive' => true,
+				),
+			),
+		)
+	);
 }
 
 /**
@@ -133,6 +190,31 @@ function tax_rows_out( $map ) {
 }
 
 /**
+ * Gross, net and tax added up across rows.
+ *
+ * @param array<int,array<string,mixed>> $rows Output rows.
+ * @return array<string,string>
+ */
+function tax_total( $rows ) {
+	$t = array(
+		'gross' => 0.0,
+		'net'   => 0.0,
+		'tax'   => 0.0,
+	);
+	foreach ( (array) $rows as $r ) {
+		foreach ( $t as $k => $v ) {
+			$t[ $k ] = $v + (float) $r[ $k ];
+		}
+	}
+	return array_map(
+		static function ( $v ) {
+			return number_format( $v, 2, '.', '' );
+		},
+		$t
+	);
+}
+
+/**
  * Money taken and refunded between two dates (site time, inclusive), from
  * the payment ledger: a payment counts on the day it was taken, a refund or
  * removal on the day it was made. Also fills the tax taken back by refunds.
@@ -144,20 +226,42 @@ function tax_rows_out( $map ) {
  */
 function money_between( $from, $to, &$refund_map ) {
 	require_once DINEKIT_DIR . 'includes/ledger.php';
-	$ids  = get_posts(
+	// The range in UTC, a day wider each side for time zones; the exact day is
+	// checked below in site time.
+	$utc_from = gmdate( 'Y-m-d 00:00:00', strtotime( $from ) - DAY_IN_SECONDS );
+	$utc_to   = gmdate( 'Y-m-d 23:59:59', strtotime( $to ) + DAY_IN_SECONDS );
+	// Payments by when the money was taken, however much later their record was
+	// written (offline cash, a record repaired days afterwards)...
+	$ids = all_ids(
 		array(
 			'post_type'   => \DineKit\Ledger\POST_TYPE,
 			'post_status' => 'publish',
-			'numberposts' => 5000, // phpcs:ignore WordPress.WP.PostsPerPage.posts_per_page_numberposts -- a report needs every record in its dates (ids only).
-			'fields'      => 'ids',
-			// Offline cash can be recorded a little after it was taken.
-			'date_query'  => array(
+			'meta_query'  => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
 				array(
-					'after'     => gmdate( 'Y-m-d', strtotime( $from ) - 2 * DAY_IN_SECONDS ),
-					'before'    => gmdate( 'Y-m-d 23:59:59', strtotime( $to ) + 2 * DAY_IN_SECONDS ),
-					'inclusive' => true,
+					'key'     => 'dinekit_pay_taken_at',
+					'value'   => array( $utc_from, $utc_to ),
+					'compare' => 'BETWEEN',
+					'type'    => 'CHAR',
 				),
 			),
+		)
+	);
+	// ...and refunds, removals and corrections by when they were made.
+	$ids  = array_merge(
+		$ids,
+		all_ids(
+			array(
+				'post_type'   => \DineKit\Ledger\POST_TYPE,
+				'post_status' => 'publish',
+				'date_query'  => array(
+					array(
+						'column'    => 'post_date_gmt',
+						'after'     => $utc_from,
+						'before'    => $utc_to,
+						'inclusive' => true,
+					),
+				),
+			)
 		)
 	);
 	$recs = array();
@@ -251,11 +355,11 @@ function range_data( $from, $to, $with_prev = true ) {
 	$by_weekday = array_fill( 0, 7, 0 );
 	$by_hour    = array();
 
-	foreach ( bookings_between( $from, $to ) as $post ) {
-		$status = (string) get_post_meta( $post->ID, 'dinekit_status', true );
-		$party  = (int) get_post_meta( $post->ID, 'dinekit_party', true );
-		$date   = (string) get_post_meta( $post->ID, 'dinekit_date', true );
-		$source = (string) get_post_meta( $post->ID, 'dinekit_source', true );
+	foreach ( bookings_between( $from, $to ) as $booking_id ) {
+		$status = (string) get_post_meta( $booking_id, 'dinekit_status', true );
+		$party  = (int) get_post_meta( $booking_id, 'dinekit_party', true );
+		$date   = (string) get_post_meta( $booking_id, 'dinekit_date', true );
+		$source = (string) get_post_meta( $booking_id, 'dinekit_source', true );
 		$source = '' !== $source ? $source : 'admin';
 
 		if ( 'no_show' === $status ) {
@@ -281,7 +385,7 @@ function range_data( $from, $to, $with_prev = true ) {
 		if ( $ts ) {
 			$by_weekday[ (int) gmdate( 'w', $ts ) ] += $party;
 		}
-		$hour = (int) substr( (string) get_post_meta( $post->ID, 'dinekit_time', true ), 0, 2 );
+		$hour = (int) substr( (string) get_post_meta( $booking_id, 'dinekit_time', true ), 0, 2 );
 		if ( $hour >= 0 && $hour <= 23 ) {
 			$by_hour[ $hour ] = ( $by_hour[ $hour ] ?? 0 ) + $party;
 		}
@@ -289,24 +393,21 @@ function range_data( $from, $to, $with_prev = true ) {
 
 	/* ---- Orders (revenue + top dishes) ---- */
 	require_once DINEKIT_DIR . 'includes/tax.php';
-	$revenue     = 0.0;
-	$orders_n    = 0;
-	$dish_map    = array();
-	$tax_map     = array();
-	$charges     = array(
+	$revenue  = 0.0;
+	$orders_n = 0;
+	$dish_map = array();
+	$tax_map  = array();
+	$charges  = array(
 		'service'  => 0.0,
 		'tips'     => 0.0,
 		'discount' => 0.0,
+		'comps'    => 0.0,
 	);
-	$order_posts = get_posts(
-		array(
-			'post_type'      => 'dinekit_order',
-			'post_status'    => 'publish',
-			'posts_per_page' => 2000,
-			'no_found_rows'  => true,
-		)
-	);
-	foreach ( $order_posts as $post ) {
+	foreach ( orders_between( $from, $to ) as $order_id ) {
+		$post = get_post( $order_id );
+		if ( ! $post ) {
+			continue;
+		}
 		$date = get_post_time( 'Y-m-d', false, $post );
 		if ( $date < $from || $date > $to ) {
 			continue;
@@ -326,9 +427,12 @@ function range_data( $from, $to, $with_prev = true ) {
 		if ( $with_prev ) {
 			$summary = sale_tax( $post->ID );
 			add_tax_rows( $tax_map, $summary ? $summary['rows'] : array() );
-			$charges['service']  += (float) get_post_meta( $post->ID, 'dinekit_order_service', true );
-			$charges['tips']     += (float) get_post_meta( $post->ID, 'dinekit_order_tip', true );
-			$charges['discount'] += (float) get_post_meta( $post->ID, 'dinekit_order_discount', true );
+			$charges['service'] += (float) get_post_meta( $post->ID, 'dinekit_order_service', true );
+			$charges['tips']    += (float) get_post_meta( $post->ID, 'dinekit_order_tip', true );
+			// Complimentary items apart from the other discounts.
+			$comp                 = array_sum( \DineKit\Tax\comp_amounts( $post->ID ) );
+			$charges['comps']    += $comp;
+			$charges['discount'] += max( 0, (float) get_post_meta( $post->ID, 'dinekit_order_discount', true ) - $comp );
 		}
 		$lines = json_decode( (string) get_post_meta( $post->ID, 'dinekit_order_items', true ), true );
 		foreach ( (array) $lines as $line ) {
@@ -384,6 +488,12 @@ function range_data( $from, $to, $with_prev = true ) {
 	$tax_rows     = tax_rows_out( $tax_map );
 	$tax_refunds  = tax_rows_out( $refund_map );
 	$tax_net_rows = $tax_refunds ? tax_rows_out( $net_map ) : $tax_rows;
+	// Gross, net and tax across every rate, for each table.
+	$tax_totals = array(
+		'sales'   => tax_total( $tax_rows ),
+		'refunds' => tax_total( $tax_refunds ),
+		'net'     => tax_total( $tax_net_rows ),
+	);
 
 	// Shape per-day for the client (ordered array).
 	$days = array();
@@ -454,6 +564,9 @@ function range_data( $from, $to, $with_prev = true ) {
 			'tax'          => $tax_rows,
 			'taxRefunds'   => $tax_refunds,
 			'taxNet'       => $tax_net_rows,
+			'taxTotals'    => $tax_totals,
+			// Business details for the printable accounting summary.
+			'business'     => $with_prev ? \DineKit\Tax\business() : array(),
 			// Orders dated in the range: service charges, tips and discounts.
 			'charges'      => array_map(
 				static function ( $v ) {

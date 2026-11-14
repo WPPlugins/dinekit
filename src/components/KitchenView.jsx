@@ -89,17 +89,30 @@ function buildTickets( orders ) {
 				const k = String( li.firedId || li.firedAt || 'r' );
 				( rounds[ k ] = rounds[ k ] || [] ).push( li );
 			} );
+			// Dishes cancelled after they were sent: they stay on their round's
+			// ticket, struck through, until the kitchen taps "Got it".
+			const cancels = {};
+			( o.kitchenCancels || [] ).forEach( ( c ) => {
+				const k = String( c.round || 'r' );
+				( cancels[ k ] = cancels[ k ] || [] ).push( c );
+			} );
+			Object.keys( cancels ).forEach( ( k ) => {
+				if ( ! rounds[ k ] ) {
+					rounds[ k ] = []; // The whole round was cancelled.
+				}
+			} );
 			Object.keys( rounds ).forEach( ( k ) => {
 				const lines = rounds[ k ];
+				const roundCancels = cancels[ k ] || [];
 				// The round's own ticket note (typed at fire time) leads; any
 				// standing order note follows it.
 				const fnote = ( lines.find( ( l ) => l.fnote ) || {} ).fnote || '';
 				out.push( {
 					id: o.id + '|' + k, orderId: o.id, number: o.number, dineIn: true,
-					round: k, stage: lines[ 0 ].kstage || 'new', lines,
+					round: k, stage: lines.length ? lines[ 0 ].kstage || 'new' : 'new', lines, cancels: roundCancels,
 					// Legacy lines fired before round ids carry no firedAt — fall back
 					// to the order's own age so the clock never lies with "0m".
-					table: o.table, fulfilment: o.fulfilment, notes: [ fnote, o.notes ].filter( Boolean ).join( ' — ' ), placed: lines[ 0 ].firedAt || o.placed || null,
+					table: o.table, fulfilment: o.fulfilment, notes: [ fnote, o.notes ].filter( Boolean ).join( ' — ' ), placed: ( lines[ 0 ] || roundCancels[ 0 ] || {} ).firedAt || o.placed || null,
 				} );
 			} );
 		} else {
@@ -150,7 +163,7 @@ export default function KitchenView() {
 			const target = new Date( ( o.whenDate || iso ) + 'T' + ( o.when.length === 4 ? '0' : '' ) + o.when + ':00' ).getTime();
 			return Number.isNaN( target ) || target - Date.now() <= kdsLead.current * 60000;
 		};
-		setOrders( ( list || [] ).filter( ( o ) => ( [ 'new', 'sent', 'preparing', 'ready' ].includes( o.status ) || paidButCooking( o ) ) && ! o.archived && ! ( o.whenDate && o.whenDate > iso ) && dueSoon( o ) ) );
+		setOrders( ( list || [] ).filter( ( o ) => ( [ 'new', 'sent', 'preparing', 'ready' ].includes( o.status ) || paidButCooking( o ) || ( o.kitchenCancels || [] ).length > 0 ) && ! o.archived && ! ( o.whenDate && o.whenDate > iso ) && dueSoon( o ) ) );
 		} catch ( e ) {
 			// Keep the last board on a transient error rather than blanking the kitchen.
 		}
@@ -214,6 +227,19 @@ export default function KitchenView() {
 		} finally {
 			setBusy( ( b ) => { const n = { ...b }; delete n[ t.id ]; return n; } );
 			load(); // Reconcile the board (a round may have merged/left).
+		}
+	};
+
+	// The kitchen has seen a cancelled dish: take it off the ticket.
+	const seenCancel = async ( tk, c ) => {
+		setBusy( ( b ) => ( { ...b, [ c.id ]: true } ) );
+		try {
+			await api.updateOrder( tk.orderId, { action: 'kitchen_cancel_seen', cancelId: c.id } );
+		} catch ( e ) {
+			// Keep it on screen; the next refresh tries again.
+		} finally {
+			setBusy( ( b ) => { const n = { ...b }; delete n[ c.id ]; return n; } );
+			load();
 		}
 	};
 
@@ -330,13 +356,22 @@ export default function KitchenView() {
 																</Box>
 															);
 														} ) }
+														{ ( tk.cancels || [] ).map( ( c ) => (
+															<Stack key={ c.id } direction="row" alignItems="center" spacing={ 1 } data-dk="kds-cancel" sx={ { mt: 0.5, px: 1, py: 0.6, bgcolor: tokens.redSoft || '#fef2f2', border: `1px solid ${ tokens.red || '#dc2626' }`, borderRadius: '6px' } }>
+																<Box sx={ { flex: 1, minWidth: 0 } }>
+																	<Typography sx={ { fontSize: 11.5, fontWeight: 800, color: tokens.red || '#dc2626', textTransform: 'uppercase', letterSpacing: '0.04em' } }>{ __( 'Cancelled — do not make' ) }</Typography>
+																	<Typography sx={ { fontSize: 14, fontWeight: 700, textDecoration: 'line-through', color: tokens.ink2 } }>{ c.qty }× { c.title }{ c.size ? ' · ' + c.size : '' }</Typography>
+																</Box>
+																<Button size="small" variant="outlined" data-dk="kds-cancel-seen" disabled={ !! busy[ c.id ] } onClick={ () => seenCancel( tk, c ) }>{ __( 'Got it' ) }</Button>
+															</Stack>
+														) ) }
 														{ tk.notes && (
 															<Box sx={ { mt: 0.5, px: 1, py: 0.6, bgcolor: '#fef3c7', border: '1px solid #fde68a', borderRadius: '6px' } }>
 																<Typography sx={ { fontSize: 12.5, color: '#92400e', fontWeight: 600 } }>📝 { tk.notes }</Typography>
 															</Box>
 														) }
 													</Stack>
-													<Button
+													{ tk.lines.length > 0 && <Button
 														fullWidth
 														onClick={ () => advance( tk, col.next ) }
 														disabled={ !! busy[ tk.id ] }
@@ -351,7 +386,7 @@ export default function KitchenView() {
 														} }
 													>
 														{ busy[ tk.id ] ? <CircularProgress size={ 16 } color="inherit" /> : col.action }
-													</Button>
+													</Button> }
 												</Box>
 											);
 										} )

@@ -4,7 +4,7 @@ Tags: restaurant menu, online ordering, restaurant reservations, qr menu, allerg
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.2.31
+Stable tag: 1.2.32
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -42,9 +42,9 @@ Official site, live demo and guides: [dinekit.co.uk](https://dinekit.co.uk/).
 * **Live floor plan** — tables coloured by how long they've been seated, with their stage, bookings from the diary and reserved-soon warnings. Walk-ins are booked into the diary automatically.
 * **The till knows the guest** — name, VIP flag, allergies and service notes at the table.
 * **Tabs with coursing** — fire rounds to the kitchen with a ticket note. The final payment waits until every dish has been sent.
-* **Split bills** evenly, by item or in part; service charge, tips, discounts; cash, card reader, pay-by-QR, vouchers and comps.
+* **Split bills** evenly, by item or in part; service charge, tips, discounts (amount or %) and complimentary dishes; cash, card reader, pay-by-QR, vouchers and comps.
 * **Fix mistakes** — change a payment's method, remove a mis-keyed payment, reopen a tab, move tables and merge bills safely; every change logged.
-* **Refunds** of whole orders or single items; a refund the card company refuses changes nothing.
+* **Refunds** of whole orders or single items, with an optional reason; a refund the card company refuses changes nothing.
 * **Keeps working when the internet drops** — tables, rounds, kitchen and cash carry on and sync when you're back.
 * **Cash-up** with X/Z reports, and **loyalty points** redeemed as a bill discount.
 
@@ -58,7 +58,7 @@ Official site, live demo and guides: [dinekit.co.uk](https://dinekit.co.uk/).
 * **Your own tax rates** per menu, section, dish or option; prices can include tax (UK/EU) or have it added at checkout (US/Canada). Past orders keep the tax they were sold at.
 * **Proper receipts** — business details, a tax table, optional receipt numbers that never repeat, a print log and COPY on reprints.
 * **A permanent payment record** of every payment, refund and correction, with the tax of every sale and refund kept for good.
-* **Reports** — covers, sales, money taken and refunds on the day they happened, best sellers, no-shows and tax by rate, with CSV export.
+* **Reports** — covers, sales, money taken and refunds on the day they happened, best sellers, no-shows and tax by rate for any dates, with CSV export and a printable accounting summary.
 * **Payment webhooks** to your accountant's or developer's system, signed and retried, plus WordPress hooks for add-ons.
 
 **Payments, guests & staff**
@@ -118,39 +118,21 @@ Right from your dashboard: DineKit → Support messages our team directly and re
 
 == External services ==
 
-DineKit's optional payments feature (booking deposits and online order payments) uses **Stripe** to take card payments. Stripe is contacted only after you enable it and enter your own Stripe API keys under DineKit → Integrations, and only on requests that involve a payment:
+DineKit works without any outside service. Each service below is optional, off until you set it up, and contacted only for the reason given.
 
-* When a diner pays, DineKit asks Stripe to create a payment by sending the amount, currency, your site URL and the related booking/order reference to Stripe's API (https://api.stripe.com).
-* When you connect Stripe or set up its webhook, DineKit calls Stripe to validate your keys and register payment notifications.
-* On pages where a payment can be made, Stripe's official Stripe.js library is loaded from https://js.stripe.com so card details are entered directly with Stripe and never reach your server (PCI SAQ-A).
+**Stripe** (card payments for deposits and online orders, with your own keys under DineKit → Integrations). When a diner pays, DineKit sends the amount, currency, your site address and the booking/order reference to https://api.stripe.com; saving your keys or webhook also checks them with Stripe. On pages where a payment can be made, Stripe.js loads from https://js.stripe.com so card details go straight to Stripe and never touch your server. Terms: https://stripe.com/legal · Privacy: https://stripe.com/privacy
 
-If you do not enable payments, DineKit makes no external requests. Stripe is a third-party service; by using it you agree to Stripe's terms and privacy policy:
+**Twilio** (text messages, with your own account under DineKit → Integrations → Text messages). Only when a text you switched on is due (booking confirmation or reminder, table ready, collection ready), DineKit sends the guest's phone number and the message to https://api.twilio.com. Your auth token is stored encrypted. Terms: https://www.twilio.com/en-us/legal/tos · Privacy: https://www.twilio.com/en-us/legal/privacy
 
-* Terms: https://stripe.com/legal
-* Privacy: https://stripe.com/privacy
+**Anthropic Claude API** (AI translation, with your own key under DineKit → Wording). Only when you press "Translate new text" or "Redo all AI translations", DineKit sends its own interface phrases and the chosen language to https://api.anthropic.com. No menu, guest, booking, order or other site data is sent. Your key is stored encrypted. Terms: https://www.anthropic.com/legal/commercial-terms · Privacy: https://www.anthropic.com/legal/privacy
 
-DineKit's optional **text message (SMS)** feature uses **Twilio**, with your own Twilio account and credentials (DineKit → Integrations → Text messages). Twilio is contacted only when SMS is enabled and a notification you turned on actually fires (a booking confirmation or reminder, a "table ready" tap, or a collection order marked ready): DineKit sends the recipient's phone number and the message text to Twilio's API (https://api.twilio.com) so Twilio can deliver the text. Your Twilio auth token is stored encrypted on your own site. If you do not set up SMS, Twilio is never contacted. Twilio is a third-party service; by using it you agree to Twilio's terms and privacy policy:
+**Payment webhooks** (DineKit → Integrations → Payment webhooks). Sent only to a web address you enter yourself. Each payment, refund or change sends that record (amount, currency, method, order number and ID, times, processor reference, who recorded it) and your site address, signed with a shared secret. No guest names, contact details or menu content. Clear the address to stop it.
 
-* Terms: https://www.twilio.com/en-us/legal/tos
-* Privacy: https://www.twilio.com/en-us/legal/privacy
+**Web Level Up support** (DineKit → Support, https://weblevelup.co.uk). Only if you use it: your request sends the name, email, subject and message you typed plus your site address, and your WordPress/PHP/DineKit versions only if you tick "include my site details". Opening Support loads your ticket history, and after your first request DineKit checks for replies about every 10 minutes using only your site's support token. The free forum at https://wordpress.org/support/plugin/dinekit/ sends nothing to us.
 
-DineKit's optional **AI translation** feature (DineKit → Wording → Translate with AI) uses **Anthropic's Claude API**, with your own Anthropic API key. Anthropic is contacted only after you save a key and press "Translate new text" or "Redo all AI translations": DineKit then sends DineKit's own interface text (the English phrases listed on the Wording screen) and the language you chose to Anthropic's API (https://api.anthropic.com) and saves the translations it returns as your wording. No menu content, guest, booking or order data, and no other site data, is ever sent. Your API key is stored encrypted on your own site and is never shown again after saving. If you do not save a key, Anthropic is never contacted. Anthropic is a third-party service; by using it you agree to Anthropic's terms and privacy policy:
+**Leaving questionnaire** (on deactivation, to https://weblevelup.co.uk). Nothing is sent unless you pick an answer and press "Send & deactivate"; "Skip & deactivate" contacts nobody. If sent: your answer and comment, DineKit/WordPress/PHP versions, days installed and counts of menus, dishes, orders and bookings (counts only). Email and site address only if you tick "You can email me about this".
 
-* Terms: https://www.anthropic.com/legal/commercial-terms
-* Privacy: https://www.anthropic.com/legal/privacy
-
-DineKit's optional **payment webhooks** feature (DineKit → Integrations → Payment webhooks) sends payment records to a web address that you enter yourself, for example your accountant's or developer's own system. Nothing is sent until you save an address, and nothing is ever sent anywhere else. When a payment, refund, removed payment or payment-method change is recorded, DineKit sends that record (amount, currency, payment method, the order number and ID, the times, the processor reference and who recorded it) plus your site address, signed with a secret only your site and that system know. No guest names, emails, phone numbers or menu content are included. Clear the address to stop it.
-
-DineKit's optional **direct support** feature (DineKit → Support) sends your support request to Web Level Up, the makers of DineKit, at https://weblevelup.co.uk. If you have never used Support, this service is never contacted:
-
-* When you send a request or reply, DineKit transmits the name, email address, subject and message you typed, plus your site address (used to link replies back to your dashboard and keep your ticket history together).
-* If — and only if — you tick the "include my site details" box, your WordPress, PHP and DineKit version numbers are attached to help with debugging.
-* Opening the Support screen fetches your own site's ticket history from the same service.
-* Once you HAVE made a support request, DineKit periodically checks that same service for replies to your own requests (roughly every 10 minutes, sending only your site's support token) so the notification bell can tell you when the team has answered. No other data is sent, and the check stops entirely if you uninstall or never had a request.
-
-If you prefer not to use direct support, the Support screen also links to the plugin's free forum at https://wordpress.org/support/plugin/dinekit/ — using the forum sends nothing to Web Level Up. Web Level Up privacy policy: https://weblevelup.co.uk/privacy-policy/
-
-When you deactivate DineKit, an optional questionnaire asks why, so a free plugin can learn what it got wrong. **Answering is entirely voluntary and nothing is sent unless you choose an answer and press "Send & deactivate"** — choosing "Skip & deactivate" contacts nobody, and deactivation always goes ahead either way. If you do send it, DineKit transmits to Web Level Up at https://weblevelup.co.uk: the answer you picked and anything you typed in the box; your DineKit, WordPress and PHP version numbers; and how far you got with the plugin (days installed, and how many menus, dishes, orders and bookings you had — counts only, never your menu content, your customers or your takings). Your email address and site address are included only if you tick "You can email me about this". The dialog lists all of this before you send. Web Level Up privacy policy: https://weblevelup.co.uk/privacy-policy/
+Web Level Up privacy policy and full data details: https://weblevelup.co.uk/privacy-policy/
 
 == Development ==
 
@@ -176,6 +158,12 @@ To build the admin app from source: `npm install` then `npm run build` (Vite).
 14. The till knows the guest — open a table and see who's sitting there: VIP flag, allergies, the booking's note and their standing service note, right above the order pad.
 
 == Changelog ==
+
+= 1.2.32 =
+* New: addressed customer requests.
+* New: discounts (amount or percentage) and complimentary dishes in Bill & pay, and an optional reason for each refund.
+* Improved: Reports - choose your own dates, see totals across tax rates and print an accounting summary.
+* Improved: the Kitchen Display shows dishes cancelled after they were sent.
 
 = 1.2.31 =
 * New: addressed customer requests.

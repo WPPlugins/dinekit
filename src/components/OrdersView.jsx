@@ -44,6 +44,7 @@ import { api } from '../api/client';
 import { BillSheet, ModifierSheet, canTakePayment, counterOrderDue } from './POSView';
 import { useSyncRevision } from '../lib/useSync';
 import { useToast } from './Toast';
+import { ADJUST_REASONS, adjustmentLabel, reasonText } from '../lib/adjustments';
 import { printDoc, esc } from '../lib/print';
 import { printReceipt } from '../lib/printReceipt';
 import Page from './ui/Page';
@@ -390,9 +391,11 @@ export default function OrdersView() {
 			}
 		} );
 	};
-	const refund = ( id, lines ) => {
-		const body = lines && lines.length ? { action: 'refund', lines } : { action: 'refund' };
-		api.updateOrder( id, body ).then( ( o ) => o && patchLocal( id, o ) );
+	const refund = ( id, lines, why = {} ) => {
+		const body = { action: 'refund', ...( lines && lines.length ? { lines } : {} ), ...why };
+		api.updateOrder( id, body )
+			.then( ( o ) => o && patchLocal( id, o ) )
+			.catch( ( e ) => toast.error( __( 'Refund not made' ), ( e && e.message ) || __( 'Could not refund that order.' ) ) );
 	};
 
 	// History tabs are day-scoped: Completed/All/Archived would otherwise grow
@@ -801,7 +804,7 @@ export default function OrdersView() {
 				</Stack>
 			) }
 			<Drawer anchor="right" open={ !! detail } onClose={ () => setDetail( null ) } disableEnforceFocus sx={ { zIndex: 100000 } }>
-				{ detail && <OrderDetail order={ detail } money={ money } onTakePayment={ () => openPayment( detail ) } onClose={ () => setDetail( null ) } onResend={ () => resend( detail.id ) } onCancel={ () => { reject( detail.id ); setDetail( null ); } } onPrint={ ( st ) => printTicket( detail, st ) } onRefund={ ( lines ) => { refund( detail.id, lines ); setDetail( null ); } } onAmend={ async ( body ) => {
+				{ detail && <OrderDetail order={ detail } money={ money } onTakePayment={ () => openPayment( detail ) } onClose={ () => setDetail( null ) } onResend={ () => resend( detail.id ) } onCancel={ () => { reject( detail.id ); setDetail( null ); } } onPrint={ ( st ) => printTicket( detail, st ) } onRefund={ ( lines, why ) => { refund( detail.id, lines, why ); setDetail( null ); } } onAmend={ async ( body ) => {
 				try {
 					const fresh = await api.updateOrder( detail.id, body );
 					setDetail( fresh );
@@ -1323,6 +1326,8 @@ function OrderDetail( { order, money, onTakePayment, onClose, onResend, onCancel
 	const canPartRefund = canAmendPay && [ 'paid', 'part_refunded' ].includes( order.payment );
 	const refundLines = ( order.items || [] ).map( ( li, i ) => ( { li, i } ) ).filter( ( x ) => ! x.li.refunded );
 	const selAmount = refundLines.filter( ( x ) => refundSel.has( x.i ) ).reduce( ( s, x ) => s + Number( x.li.lineTotal || 0 ), 0 );
+	const [ refundReason, setRefundReason ] = useState( '' );
+	const [ refundNote, setRefundNote ] = useState( '' );
 	const toggleRefund = ( i ) => setRefundSel( ( prev ) => { const n = new Set( prev ); if ( n.has( i ) ) { n.delete( i ); } else { n.add( i ); } return n; } );
 	return (
 		<>
@@ -1359,7 +1364,8 @@ function OrderDetail( { order, money, onTakePayment, onClose, onResend, onCancel
 					size="small"
 					variant="outlined"
 					color="error"
-					onClick={ () => { setRefundSel( new Set() ); setRefundOpen( true ); } }
+					onClick={ () => { setRefundSel( new Set() ); setRefundReason( '' ); setRefundNote( '' ); setRefundOpen( true ); } }
+					data-dk="drawer-refund"
 					sx={ { mb: 2 } }
 				>
 					{ __( 'Refund…' ) }
@@ -1395,22 +1401,62 @@ function OrderDetail( { order, money, onTakePayment, onClose, onResend, onCancel
 						const extra = [ li.priceLabel ].concat( ( li.chosen || [] ).map( ( c ) => c.label ) ).concat( ( li.removed || [] ).map( ( r ) => sprintf( __( 'no %s' ), r ) ) ).filter( Boolean );
 						return (
 							<Stack key={ i } direction="row" justifyContent="space-between" spacing={ 2 }>
-								<Typography sx={ { fontSize: 13.5 } }>{ li.qty }× { li.title }{ extra.length ? ` (${ extra.join( ', ' ) })` : '' }</Typography>
-								<Typography sx={ { fontSize: 13.5, fontWeight: 650, whiteSpace: 'nowrap' } }>{ money( li.lineTotal ) }</Typography>
+								<Typography sx={ { fontSize: 13.5 } }>{ li.qty }× { li.title }{ extra.length ? ` (${ extra.join( ', ' ) })` : '' }{ li.comped ? ' · ' + __( 'Complimentary' ) : '' }{ li.refunded ? ' · ' + __( 'Refunded' ) : '' }</Typography>
+								<Typography sx={ { fontSize: 13.5, fontWeight: 650, whiteSpace: 'nowrap', textDecoration: li.comped ? 'line-through' : 'none' } }>{ money( li.lineTotal ) }</Typography>
 							</Stack>
 						);
 					} ) }
 					<Divider sx={ { my: 0.5 } } />
+					{ Number( order.service ) > 0 && (
+						<Stack direction="row" justifyContent="space-between" sx={ { fontSize: 13.5 } }>
+							<span>{ __( 'Service' ) }</span><span>{ money( order.service ) }</span>
+						</Stack>
+					) }
+					{ Number( order.tip ) > 0 && (
+						<Stack direction="row" justifyContent="space-between" sx={ { fontSize: 13.5 } }>
+							<span>{ __( 'Tip' ) }</span><span>{ money( order.tip ) }</span>
+						</Stack>
+					) }
+					{ /* Each discount and complimentary item: who, why. */ }
+					{ ( order.adjustments || [] ).map( ( a ) => (
+						<Box key={ a.id } data-dk="drawer-adjustment">
+							<Stack direction="row" justifyContent="space-between" sx={ { fontSize: 13.5 } }>
+								<span>{ adjustmentLabel( a ) }</span><span>−{ money( a.amount ) }</span>
+							</Stack>
+							{ ( reasonText( a ) || a.byName ) && (
+								<Typography sx={ { fontSize: 12, color: tokens.muted } }>{ [ reasonText( a ), a.byName ].filter( Boolean ).join( ' · ' ) }</Typography>
+							) }
+						</Box>
+					) ) }
 					{ Number( order.taxAdded ) > 0 && (
 						<Stack direction="row" justifyContent="space-between" sx={ { fontSize: 13.5 } }>
 							<span>{ __( 'Tax' ) }</span><span>{ money( order.taxAdded ) }</span>
 						</Stack>
 					) }
 					<Stack direction="row" justifyContent="space-between" sx={ { fontWeight: 700 } }>
-						<span>{ __( 'Total' ) }</span><span>{ money( Number( order.total ) + ( Number( order.taxAdded ) || 0 ) ) }</span>
+						<span>{ __( 'Total' ) }</span><span>{ money( order.grandTotal ) }</span>
 					</Stack>
 				</Stack>
 			</DSection>
+
+			{ /* Items taken off the bill: never silent. */ }
+			{ ( order.removedLines || [] ).length > 0 && (
+				<DSection title={ __( 'Taken off the bill' ) }>
+					<Stack spacing={ 0.5 } data-dk="drawer-removed">
+						{ order.removedLines.map( ( r, i ) => (
+							<Box key={ i }>
+								<Stack direction="row" justifyContent="space-between" sx={ { fontSize: 13.5 } }>
+									<span>{ r.qty }× { r.title }{ r.fired ? ' · ' + __( 'already sent to the kitchen' ) : '' }</span>
+									<span style={ { textDecoration: 'line-through' } }>{ money( r.lineTotal ) }</span>
+								</Stack>
+								<Typography sx={ { fontSize: 12, color: tokens.muted } }>
+									{ [ r.at ? new Date( r.at ).toLocaleString() : '', r.byName, r.afterPaid ? __( 'after a part payment' ) : '', r.reason ].filter( Boolean ).join( ' · ' ) }
+								</Typography>
+							</Box>
+						) ) }
+					</Stack>
+				</DSection>
+			) }
 
 			{ order.notes && (
 				<DSection title={ __( 'Notes' ) }>
@@ -1564,12 +1610,13 @@ function OrderDetail( { order, money, onTakePayment, onClose, onResend, onCancel
 			title={ __( 'Refund' ) }
 			message={ refundSel.size ? __( 'Refunding just the ticked items.' ) : __( 'Leave everything unticked to refund the whole order, or tick specific items for a partial refund.' ) }
 			confirmLabel={ refundSel.size ? sprintf( __( 'Refund %s' ), money( selAmount ) ) : __( 'Refund whole order' ) }
-			onConfirm={ () => { const lines = Array.from( refundSel ); setRefundOpen( false ); onRefund( lines ); } }
+			onConfirm={ () => { const lines = Array.from( refundSel ); setRefundOpen( false ); onRefund( lines, { reasonCode: refundReason, reasonNote: refundNote } ); } }
 			onCancel={ () => setRefundOpen( false ) }
 			details={
-				refundLines.length ? (
+				<>
+				{ refundLines.length ? (
 					<Stack spacing={ 0.5 } sx={ { maxHeight: 260, overflowY: 'auto' } }>
-						{ refundLines.map( ( { li, i } ) => (
+						{ refundLines.map( ( { li, i } ) => li.comped ? null : (
 							<Stack key={ i } direction="row" alignItems="center" spacing={ 1 } sx={ { py: 0.25 } }>
 								<Checkbox size="small" checked={ refundSel.has( i ) } onChange={ () => toggleRefund( i ) } sx={ { p: 0.25 } } />
 								<Typography sx={ { flex: 1, fontSize: 13 } }>{ li.qty }× { li.title }{ li.priceLabel ? ` (${ li.priceLabel })` : '' }</Typography>
@@ -1579,8 +1626,25 @@ function OrderDetail( { order, money, onTakePayment, onClose, onResend, onCancel
 						{ ( order.items || [] ).some( ( li ) => li.refunded ) && (
 							<Typography sx={ { fontSize: 11.5, color: tokens.muted, pt: 0.5 } }>{ __( 'Already-refunded items are hidden.' ) }</Typography>
 						) }
+						{ ( order.items || [] ).some( ( li ) => li.comped ) && (
+							<Typography sx={ { fontSize: 11.5, color: tokens.muted, pt: 0.5 } }>{ __( 'Complimentary items were not paid for, so they are not listed.' ) }</Typography>
+						) }
+						{ Number( order.discount ) > 0 && ( order.adjustments || [] ).some( ( a ) => 'comp' !== a.kind ) && (
+							<Typography sx={ { fontSize: 11.5, color: tokens.muted, pt: 0.5 } }>{ __( 'This bill had a discount, so each item gives back the price the guest actually paid for it.' ) }</Typography>
+						) }
 					</Stack>
-				) : null
+				) : null }
+				{ /* Why (optional): saved with the refund's payment record. */ }
+				<Stack direction="row" spacing={ 1 } sx={ { mt: 1.5 } } flexWrap="wrap" useFlexGap>
+					<Box component="select" data-dk="refund-reason" aria-label={ __( 'Reason (optional)' ) } value={ refundReason } onChange={ ( e ) => setRefundReason( e.target.value ) }
+						sx={ { px: 1, py: 0.6, border: `1px solid ${ tokens.border2 }`, borderRadius: '8px', fontFamily: 'inherit', fontSize: 13.5, bgcolor: '#fff' } }>
+						<option value="">{ __( 'Reason (optional)' ) }</option>
+						{ ADJUST_REASONS.map( ( r ) => <option key={ r.key } value={ r.key }>{ r.label }</option> ) }
+					</Box>
+					<Box component="input" type="text" maxLength={ 200 } data-dk="refund-note" placeholder={ __( 'Note (optional)' ) } value={ refundNote } onChange={ ( e ) => setRefundNote( e.target.value ) }
+						sx={ { flex: 1, minWidth: 140, px: 1, py: 0.6, border: `1px solid ${ tokens.border2 }`, borderRadius: '8px', fontFamily: 'inherit', fontSize: 13.5, bgcolor: '#fff' } } />
+				</Stack>
+				</>
 			}
 		/>
 		</>

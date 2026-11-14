@@ -16,6 +16,7 @@ import ViewListIcon from '@mui/icons-material/ViewList';
 import HistoryIcon from '@mui/icons-material/History';
 import CloudOffIcon from '@mui/icons-material/CloudOff';
 import { tokens } from '../theme';
+import { ADJUST_REASONS, reasonText, adjustmentLabel } from '../lib/adjustments';
 import { api, isQueued } from '../api/client';
 import FloorCanvas from './FloorCanvas';
 import ConfirmDialog from './ui/ConfirmDialog';
@@ -899,7 +900,10 @@ export default function POSView() {
 			syncOrder( await api.updateOrder( active.order.id, { action: 'void_line', line: idx, lineUid, ref: offlineQueue.newRef() } ) );
 		} catch ( e ) {
 			if ( ! isQueued( e ) ) {
-				throw e;
+				// Refused by the server (the bill has a payment on it, or no
+				// permission): say why rather than doing nothing.
+				setOfflineNote( ( e && e.message ) || __( 'That item could not be removed.' ) );
+				return;
 			}
 			syncOrder( fold.voidLine( active.order, idx ) );
 		} finally {
@@ -924,6 +928,9 @@ export default function POSView() {
 	const lines = ( active && active.order && active.order.items ) || [];
 	const total = active && active.order ? active.order.total : 0;
 	const unfired = lines.filter( ( l ) => ! l.fired ).length;
+	// Money on the bill protects it (see can_change_bill() on the server).
+	const partPaid = !! ( active && active.order && Number( active.order.paid ) > 0 );
+	const billLocked = !! ( active && active.order && [ 'paid', 'part_refunded', 'refunded' ].includes( active.order.payment ) );
 
 	return (
 		<>
@@ -1269,13 +1276,16 @@ export default function POSView() {
 										<Stack direction="row" spacing={ 0.75 } sx={ { mt: 0.25 } }>
 											{ l.course ? <Chip label={ l.course } size="small" sx={ { height: 17, fontSize: 10.5, bgcolor: tokens.soft, color: tokens.muted } } /> : null }
 											<Chip label={ l.fired ? __( 'Fired' ) : __( 'New' ) } size="small" sx={ { height: 17, fontSize: 10.5, bgcolor: l.fired ? tokens.greenSoft : tokens.amberSoft, color: l.fired ? tokens.green : tokens.amber, fontWeight: 700 } } />
+											{ l.comped ? <Chip label={ __( 'Complimentary' ) } size="small" sx={ { height: 17, fontSize: 10.5, bgcolor: tokens.violetSoft, color: tokens.violet, fontWeight: 700 } } /> : null }
 											{ l.unsynced ? (
 												<Chip label={ __( 'On this device' ) } size="small" sx={ { height: 17, fontSize: 10.5, bgcolor: 'transparent', color: tokens.amber, fontWeight: 700, border: `1px solid ${ tokens.amber }` } } />
 											) : null }
 										</Stack>
 									</Box>
-									<Typography sx={ { fontSize: 13, fontWeight: 700, fontVariantNumeric: 'tabular-nums' } }>{ money( l.lineTotal ) }</Typography>
-									{ ( ! l.fired || caps.refunds ) && (
+									<Typography sx={ { fontSize: 13, fontWeight: 700, fontVariantNumeric: 'tabular-nums', textDecoration: l.comped ? 'line-through' : 'none', color: l.comped ? tokens.muted : undefined } }>{ money( l.lineTotal ) }</Typography>
+									{ /* Mirrors the server: once money is on the bill only a manager can
+									     take things off it, and a paid bill changes only through Refund. */ }
+									{ ! l.refunded && ! billLocked && ( caps.refunds || ( ! l.fired && ! partPaid ) ) && (
 										<IconButton size="small" disabled={ busy } onClick={ () => voidLine( i ) } sx={ { color: l.fired ? tokens.red : tokens.muted2, p: 1, touchAction: 'manipulation' } }><DeleteOutlineIcon fontSize="small" /></IconButton>
 									) }
 								</Stack>
@@ -1780,6 +1790,48 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 		setBusy( true );
 		try { onUpdate( await api.updateOrder( order.id, { action: 'set_charges', ...patch } ) ); } finally { setBusy( false ); }
 	};
+	// Discounts and complimentary items: manager actions, online only.
+	const canAdjust = !! caps.refunds && online && ! [ 'paid', 'part_refunded', 'refunded' ].includes( order.payment );
+	const [ adjust, setAdjust ] = useState( null ); // { kind: 'discount' } | { kind: 'comp', line }
+	const [ adjMode, setAdjMode ] = useState( 'pct' );
+	const [ adjValue, setAdjValue ] = useState( '' );
+	const [ adjReason, setAdjReason ] = useState( '' );
+	const [ adjNote, setAdjNote ] = useState( '' );
+	const [ adjMsg, setAdjMsg ] = useState( '' );
+	const openAdjust = ( a ) => {
+		setAdjust( a );
+		setAdjMode( 'pct' );
+		setAdjValue( '' );
+		setAdjReason( '' );
+		setAdjNote( '' );
+		setAdjMsg( '' );
+	};
+	const runAdjust = async ( body ) => {
+		setBusy( true );
+		setAdjMsg( '' );
+		try {
+			onUpdate( await api.updateOrder( order.id, body ) );
+			setAdjust( null );
+		} catch ( e ) {
+			setAdjMsg( ( e && e.message ) || __( 'That could not be saved.' ) );
+		} finally { setBusy( false ); }
+	};
+	const saveAdjust = () => {
+		if ( ! adjust ) {
+			return;
+		}
+		const why = { reasonCode: adjReason, reasonNote: adjNote };
+		if ( 'comp' === adjust.kind ) {
+			runAdjust( { action: 'comp_line', lineUid: adjust.line.uid || '', ...why } );
+			return;
+		}
+		const v = Math.max( 0, Number( adjValue ) || 0 );
+		runAdjust( { action: 'discount', ...( 'pct' === adjMode ? { pct: Math.min( 100, v ) } : { amount: round2( v ) } ), ...why } );
+	};
+	const removeAdjustment = ( a ) => runAdjust( { action: 'remove_adjustment', adjId: a.id } );
+	const adjustments = Array.isArray( order.adjustments ) ? order.adjustments : [];
+	const manualDiscount = adjustments.find( ( a ) => 'discount' === a.kind );
+
 	const toggleService = () => setCharges( { service: svcApplied ? 0 : round2( food * ( Number( servicePct ) || 0 ) / 100 ) } );
 	// Change the service % on the fly; save it back as the venue default, and
 	// re-apply to this bill if service is already on.
@@ -1980,7 +2032,13 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 													<Box component="span" sx={ { fontWeight: 700 } }>{ l.qty }×</Box> { l.title }
 													{ l.priceLabel ? <Box component="span" sx={ { color: tokens.muted } }> ({ l.priceLabel })</Box> : null }
 												</Typography>
-												<Typography sx={ { fontSize: 13, fontWeight: 650, fontVariantNumeric: 'tabular-nums' } }>{ money( l.lineTotal ) }</Typography>
+												<Typography sx={ { fontSize: 13, fontWeight: 650, fontVariantNumeric: 'tabular-nums', textDecoration: l.comped ? 'line-through' : 'none', color: l.comped ? tokens.muted : undefined } }>{ money( l.lineTotal ) }</Typography>
+												{ canAdjust && ! l.comped && ! l.refunded && l.uid && (
+													<Box component="button" type="button" data-dk="bill-comp" disabled={ busy } onClick={ () => openAdjust( { kind: 'comp', line: l } ) }
+														sx={ { border: `1px solid ${ tokens.border2 }`, bgcolor: 'transparent', borderRadius: '7px', px: 0.75, py: 0.2, cursor: 'pointer', fontFamily: 'inherit', fontSize: 11.5, fontWeight: 650, color: tokens.violet } }>
+														{ __( 'Comp' ) }
+													</Box>
+												) }
 											</Stack>
 											{ ( ( l.chosen || [] ).length > 0 || ( l.removed || [] ).length > 0 ) && (
 												<Typography sx={ { fontSize: 12, color: tokens.muted, pl: 2.25, lineHeight: 1.45 } }>
@@ -1997,7 +2055,19 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 						</Box>
 					) }
 					<Row label={ __( 'Items' ) } value={ money( food ) } />
-					{ Number( order.discount ) > 0 && <Row label={ __( 'Discount' ) } value={ '−' + money( order.discount ) } /> }
+					{ adjustments.length > 0 ? adjustments.map( ( a ) => (
+						<Box key={ a.id } data-dk="bill-adjustment">
+							<Stack direction="row" alignItems="center" spacing={ 0.5 }>
+								<Box sx={ { flex: 1, minWidth: 0 } }>
+									<Row label={ adjustmentLabel( a ) } value={ '−' + money( a.amount ) } />
+								</Box>
+								{ canAdjust && 'legacy' !== a.id && (
+									<IconButton size="small" aria-label={ __( 'Take this off' ) } disabled={ busy } onClick={ () => removeAdjustment( a ) } sx={ { p: 0.25 } }><CloseIcon sx={ { fontSize: 15 } } /></IconButton>
+								) }
+							</Stack>
+							{ reasonText( a ) && <Typography sx={ { fontSize: 11.5, color: tokens.muted, mt: -0.25, mb: 0.25 } }>{ reasonText( a ) }</Typography> }
+						</Box>
+					) ) : ( Number( order.discount ) > 0 && <Row label={ __( 'Discount' ) } value={ '−' + money( order.discount ) } /> ) }
 					{ Number( order.service ) > 0 && <Row label={ sprintf( __( 'Service (%s%%)' ), servicePct ) } value={ money( order.service ) } /> }
 					{ Number( order.taxAdded ) > 0 && <Row label={ __( 'Tax' ) } value={ money( order.taxAdded ) } /> }
 					{ Number( order.tip ) > 0 && <Row label={ __( 'Tip' ) } value={ money( order.tip ) } /> }
@@ -2060,7 +2130,52 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 					{ Number( order.tip ) > 0 && (
 						<Chip label={ __( 'Clear tip' ) } onClick={ busy ? undefined : () => { setTipInput( '' ); setCharges( { tip: 0 } ); } } sx={ { cursor: 'pointer', bgcolor: tokens.soft, color: tokens.muted } } />
 					) }
+					{ canAdjust && (
+						<Chip data-dk="bill-discount" label={ manualDiscount ? __( 'Change discount' ) : __( 'Discount…' ) } onClick={ busy ? undefined : () => openAdjust( { kind: 'discount' } ) } sx={ { cursor: 'pointer', fontWeight: 600, bgcolor: tokens.violetSoft, color: tokens.violet } } />
+					) }
 				</Stack>
+
+				{ /* Discount or complimentary item: amount and an optional reason */ }
+				{ adjust && (
+					<Box data-dk="bill-adjust-panel" sx={ { mb: 2, p: 1.5, borderRadius: '10px', border: `1px solid ${ tokens.violet }`, bgcolor: tokens.violetSoft } }>
+						<Typography sx={ { fontSize: 13.5, fontWeight: 700, mb: 1 } }>
+							{ 'comp' === adjust.kind ? sprintf( __( 'Make %1$s× %2$s complimentary (−%3$s)' ), adjust.line.qty, adjust.line.title, money( adjust.line.lineTotal ) ) : __( 'Discount on this bill' ) }
+						</Typography>
+						{ 'discount' === adjust.kind && (
+							<Stack direction="row" spacing={ 1 } alignItems="center" sx={ { mb: 1 } } flexWrap="wrap" useFlexGap>
+								<ToggleButtonGroup size="small" exclusive value={ adjMode } onChange={ ( e, v ) => v && setAdjMode( v ) }>
+									<ToggleButton value="pct" sx={ { px: 1.5 } }>%</ToggleButton>
+									<ToggleButton value="amount" sx={ { px: 1.5 } }>{ __( 'Amount' ) }</ToggleButton>
+								</ToggleButtonGroup>
+								<Box component="input" type="number" inputMode="decimal" step="any" min="0" data-dk="bill-adjust-value" aria-label={ 'pct' === adjMode ? __( 'Discount percent' ) : __( 'Discount amount' ) }
+									value={ adjValue } onChange={ ( e ) => setAdjValue( e.target.value ) } placeholder={ 'pct' === adjMode ? '10' : '5.00' }
+									sx={ { width: 100, px: 1, py: 0.6, border: `1px solid ${ tokens.border2 }`, borderRadius: '8px', fontFamily: 'inherit', fontSize: 14, bgcolor: '#fff' } } />
+								{ 'pct' === adjMode && Number( adjValue ) > 0 && (
+									<Typography sx={ { fontSize: 12.5, color: tokens.muted } }>{ sprintf( __( 'about −%s of the food' ), money( round2( food * Math.min( 100, Number( adjValue ) ) / 100 ) ) ) }</Typography>
+								) }
+							</Stack>
+						) }
+						<Stack direction="row" spacing={ 1 } sx={ { mb: 1 } } flexWrap="wrap" useFlexGap>
+							<Box component="select" data-dk="bill-adjust-reason" aria-label={ __( 'Reason (optional)' ) } value={ adjReason } onChange={ ( e ) => setAdjReason( e.target.value ) }
+								sx={ { px: 1, py: 0.6, border: `1px solid ${ tokens.border2 }`, borderRadius: '8px', fontFamily: 'inherit', fontSize: 13.5, bgcolor: '#fff' } }>
+								<option value="">{ __( 'Reason (optional)' ) }</option>
+								{ ADJUST_REASONS.map( ( r ) => <option key={ r.key } value={ r.key }>{ r.label }</option> ) }
+							</Box>
+							<Box component="input" type="text" maxLength={ 200 } data-dk="bill-adjust-note" placeholder={ __( 'Note (optional)' ) } value={ adjNote } onChange={ ( e ) => setAdjNote( e.target.value ) }
+								sx={ { flex: 1, minWidth: 140, px: 1, py: 0.6, border: `1px solid ${ tokens.border2 }`, borderRadius: '8px', fontFamily: 'inherit', fontSize: 13.5, bgcolor: '#fff' } } />
+						</Stack>
+						{ adjMsg && <Typography sx={ { fontSize: 12.5, color: tokens.red, mb: 1 } }>{ adjMsg }</Typography> }
+						<Stack direction="row" spacing={ 1 }>
+							<Button variant="contained" data-dk="bill-adjust-save" disabled={ busy || ( 'discount' === adjust.kind && ! ( Number( adjValue ) > 0 ) ) } onClick={ saveAdjust }>
+								{ 'comp' === adjust.kind ? __( 'Make complimentary' ) : __( 'Give discount' ) }
+							</Button>
+							{ 'discount' === adjust.kind && manualDiscount && (
+								<Button variant="outlined" disabled={ busy } onClick={ () => removeAdjustment( manualDiscount ) }>{ __( 'Remove discount' ) }</Button>
+							) }
+							<Button variant="text" disabled={ busy } onClick={ () => setAdjust( null ) }>{ __( 'Cancel' ) }</Button>
+						</Stack>
+					</Box>
+				) }
 
 				{ /* Loyalty member */ }
 				<Typography sx={ { fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: tokens.muted, mb: 1 } }>{ __( 'Loyalty' ) }</Typography>

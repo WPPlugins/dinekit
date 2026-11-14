@@ -76,6 +76,38 @@ function seen_version( $user_id ) {
  */
 function entries() {
 	return array(
+		'1.2.32' => array(
+			array(
+				'kind'  => 'important',
+				'title' => __( 'Once a bill has a payment, only a manager can take things off it', 'dinekit' ),
+				'text'  => __( 'Removing items, lowering the service charge or giving a discount on a part-paid bill now needs the “Refunds, voids, discounts and comps” permission, and can never bring the bill below what was already paid. A bill paid in full changes only through Refund. Every item taken off is recorded with who did it.', 'dinekit' ),
+				'view'  => 'access',
+			),
+			array(
+				'kind'  => 'new',
+				'title' => __( 'Discounts and complimentary items in Bill & pay', 'dinekit' ),
+				'text'  => __( 'Give a discount as an amount or a percentage, or make one dish complimentary, with an optional reason. The original prices stay on the bill, receipt and order, and Reports shows discounts and complimentary items separately.', 'dinekit' ),
+				'view'  => 'pos',
+			),
+			array(
+				'kind'  => 'new',
+				'title' => __( 'The kitchen sees cancelled dishes', 'dinekit' ),
+				'text'  => __( 'A dish removed after it was sent stays on its Kitchen Display ticket as “Cancelled — do not make” until the kitchen taps Got it.', 'dinekit' ),
+				'view'  => 'kds',
+			),
+			array(
+				'kind'  => 'new',
+				'title' => __( 'Reports: your own dates, totals and an accounting summary', 'dinekit' ),
+				'text'  => __( 'Choose any From and To dates, see totals across every tax rate, and print a one-page summary for your accountant. Reports now always count every order and payment in the dates, however many you have.', 'dinekit' ),
+				'view'  => 'reports',
+			),
+			array(
+				'kind'  => 'new',
+				'title' => __( 'A reason for each refund', 'dinekit' ),
+				'text'  => __( 'Pick an optional reason and add a note when you refund. It is saved with the refund’s payment record and shown in the order history.', 'dinekit' ),
+				'view'  => 'orders',
+			),
+		),
 		'1.2.31' => array(
 			array(
 				'kind'  => 'important',
