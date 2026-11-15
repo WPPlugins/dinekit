@@ -55,6 +55,151 @@
 			window.setTimeout( function () { live.textContent = msg; }, 30 );
 		}
 
+		// Languages: the menu and every phrase can be swapped for another
+		// language without a reload. Only words change; the basket holds dish
+		// ids and option positions, so it survives the switch untouched.
+		var langs = cfg.languages || [];
+		var curLang = cfg.lang || '';
+		var packs = {};
+		packs[ curLang ] = { menu: cfg.menu, i18n: cfg.i18n, heading: null };
+		var LANG_KEY = 'dinekit_lang';
+		var langSelect = null;
+		function langStored() {
+			try { return window.localStorage.getItem( LANG_KEY ); } catch ( e ) { return null; }
+		}
+		function langStore( code ) {
+			// '-' = the guest chose the restaurant's own language on purpose.
+			try { window.localStorage.setItem( LANG_KEY, code || '-' ); } catch ( e ) {}
+		}
+		function langKnown( code ) {
+			return langs.some( function ( l ) { return l.code === code; } );
+		}
+		// The first of the phone's languages the restaurant offers ("de-AT" → "de").
+		function langOfPhone() {
+			var list = navigator.languages || [ navigator.language || '' ];
+			for ( var i = 0; i < list.length; i++ ) {
+				var want = String( list[ i ] || '' ).toLowerCase();
+				for ( var j = 0; j < langs.length; j++ ) {
+					if ( langs[ j ].code === want || langs[ j ].code.split( '-' )[ 0 ] === want.split( '-' )[ 0 ] ) {
+						return langs[ j ].code;
+					}
+				}
+			}
+			return '';
+		}
+		// Appended to read-only requests so the server answers in this language.
+		function langQuery( sep ) {
+			return curLang ? sep + 'dinekit_lang=' + encodeURIComponent( curLang ) : '';
+		}
+		function buildLangPicker() {
+			if ( ! langs.length ) {
+				return;
+			}
+			var wrap = el( 'label', 'dinekit-order__lang' );
+			wrap.appendChild( el( 'span', 'dinekit-order__sr', cfg.langChoose || 'Language' ) );
+			var globe = el( 'span', 'dinekit-order__lang-icon' );
+			globe.setAttribute( 'aria-hidden', 'true' );
+			globe.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9S14.5 18.4 12 21c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>';
+			wrap.appendChild( globe );
+			langSelect = document.createElement( 'select' );
+			langSelect.className = 'dinekit-order__lang-select';
+			var first = document.createElement( 'option' );
+			first.value = '';
+			first.textContent = cfg.langSource || '';
+			langSelect.appendChild( first );
+			langs.forEach( function ( l ) {
+				var o = document.createElement( 'option' );
+				o.value = l.code;
+				o.textContent = l.name;
+				o.setAttribute( 'lang', l.code );
+				langSelect.appendChild( o );
+			} );
+			langSelect.value = curLang;
+			langSelect.addEventListener( 'change', function () {
+				var code = langSelect.value;
+				langStore( code );
+				switchLang( code );
+			} );
+			wrap.appendChild( langSelect );
+			root.insertBefore( wrap, root.firstChild );
+		}
+		function applyLang( code ) {
+			var p = packs[ code ];
+			// Whatever the guest already typed at checkout is put back afterwards.
+			var typed = {};
+			Array.prototype.forEach.call( app.querySelectorAll( '.dinekit-order__form [name]' ), function ( f ) {
+				if ( f.type === 'radio' || f.type === 'checkbox' ) {
+					if ( f.checked ) { typed[ f.name ] = f.value; }
+				} else {
+					typed[ f.name ] = f.value;
+				}
+			} );
+			cfg.menu = p.menu;
+			cfg.i18n = p.i18n;
+			t = p.i18n || {};
+			curLang = code;
+			cfg.lang = code;
+			var dir = 'ltr';
+			langs.forEach( function ( l ) { if ( l.code === code ) { dir = l.dir || 'ltr'; } } );
+			if ( code ) {
+				root.setAttribute( 'lang', code );
+			} else {
+				root.removeAttribute( 'lang' );
+			}
+			if ( dir === 'rtl' ) {
+				root.setAttribute( 'dir', 'rtl' );
+			} else {
+				root.removeAttribute( 'dir' );
+			}
+			var heading = root.querySelector( '.dinekit-order__heading' );
+			if ( heading && ! heading.hasAttribute( 'data-dk-own' ) && p.heading ) {
+				heading.textContent = p.heading;
+			}
+			if ( langSelect ) {
+				langSelect.value = code;
+			}
+			render();
+			Array.prototype.forEach.call( app.querySelectorAll( '.dinekit-order__form [name]' ), function ( f ) {
+				if ( ! Object.prototype.hasOwnProperty.call( typed, f.name ) || f.name === 'when' || f.name === 'whenDate' ) {
+					return;
+				}
+				if ( f.type === 'radio' || f.type === 'checkbox' ) {
+					f.checked = f.value === typed[ f.name ];
+				} else {
+					f.value = typed[ f.name ];
+				}
+			} );
+		}
+		function switchLang( code, fallback ) {
+			if ( code === curLang ) {
+				if ( fallback ) { fallback(); }
+				return;
+			}
+			if ( packs[ code ] ) {
+				applyLang( code );
+				return;
+			}
+			root.classList.add( 'is-switching' );
+			if ( langSelect ) { langSelect.disabled = true; }
+			fetch( cfg.restUrl + 'order-text?menu=' + encodeURIComponent( cfg.menuId || 0 ) + ( code ? '&dinekit_lang=' + encodeURIComponent( code ) : '' ), { credentials: 'same-origin' } )
+				.then( function ( r ) { return r.ok ? r.json() : null; } )
+				.then( function ( d ) {
+					if ( ! d || ! d.i18n || ! Array.isArray( d.menu ) || ( d.lang || '' ) !== code ) {
+						throw new Error( 'lang' );
+					}
+					packs[ code ] = { menu: d.menu, i18n: d.i18n, heading: d.heading || null };
+					root.classList.remove( 'is-switching' );
+					if ( langSelect ) { langSelect.disabled = state.view === 'pay'; }
+					applyLang( code );
+				} )
+				.catch( function () {
+					// Could not load it: stay in the language already on screen.
+					root.classList.remove( 'is-switching' );
+					if ( langSelect ) { langSelect.disabled = state.view === 'pay'; langSelect.value = curLang; }
+					if ( fallback ) { fallback(); }
+				} );
+		}
+
 		function money( n ) {
 			var v = ( Math.round( n * 100 ) / 100 ).toFixed( 2 );
 			return cfg.currencyPos === 'after' ? v + cfg.currency : cfg.currency + v;
@@ -146,8 +291,11 @@
 				return '';
 			}
 			var parts = [];
-			if ( item.prices.length > 1 && line.priceLabel ) {
-				parts.push( line.priceLabel );
+			// Read from the menu as it is worded now, so a size already in the
+			// basket follows the guest's language like everything else.
+			var sizeLabel = ( item.prices[ line.priceIndex ] || {} ).label || line.priceLabel;
+			if ( item.prices.length > 1 && sizeLabel ) {
+				parts.push( sizeLabel );
 			}
 			Object.keys( line.choices || {} ).forEach( function ( gi ) {
 				( line.choices[ gi ] || [] ).forEach( function ( oi ) {
@@ -191,6 +339,7 @@
 			// The "Order online" heading is redundant once we're on the receipt.
 			var heading = root.querySelector( '.dinekit-order__heading' );
 			if ( heading ) { heading.style.display = state.view === 'done' ? 'none' : ''; }
+			if ( langSelect ) { langSelect.disabled = state.view === 'pay'; }
 			if ( state.view === 'done' ) {
 				renderDone();
 			} else if ( state.view === 'pay' ) {
@@ -668,7 +817,7 @@
 			if ( ! times.length || ! cfg.restUrl ) {
 				return;
 			}
-			fetch( cfg.restUrl + 'checkout-slots?times=' + encodeURIComponent( times.join( ',' ) ) + ( date ? '&date=' + encodeURIComponent( date ) : '' ), { credentials: 'same-origin' } )
+			fetch( cfg.restUrl + 'checkout-slots?times=' + encodeURIComponent( times.join( ',' ) ) + ( date ? '&date=' + encodeURIComponent( date ) : '' ) + langQuery( '&' ), { credentials: 'same-origin' } )
 				.then( function ( r ) {
 					return r.ok ? r.json() : null;
 				} )
@@ -942,7 +1091,7 @@
 						addTimes( buildSlots() );
 						return;
 					}
-					fetch( cfg.restUrl + 'checkout-slots', { credentials: 'same-origin' } )
+					fetch( cfg.restUrl + 'checkout-slots' + langQuery( '?' ), { credentials: 'same-origin' } )
 						.then( function ( r ) { return r.ok ? r.json() : null; } )
 						.then( function ( d ) {
 							if ( seq !== fillSeq ) {
@@ -979,7 +1128,7 @@
 					var seq = ++fillSeq;
 					setClosed( '' );
 					whenSel.innerHTML = '';
-					fetch( cfg.restUrl + 'checkout-slots?date=' + encodeURIComponent( iso ), { credentials: 'same-origin' } )
+					fetch( cfg.restUrl + 'checkout-slots?date=' + encodeURIComponent( iso ) + langQuery( '&' ), { credentials: 'same-origin' } )
 						.then( function ( r ) { return r.ok ? r.json() : null; } )
 						.then( function ( d ) {
 							if ( seq !== fillSeq ) {
@@ -1056,7 +1205,7 @@
 						headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': cfg.nonce },
 						// The note travels with the round: allergies and "no coriander"
 						// are the whole point of the field at a table.
-						body: JSON.stringify( { items: orderItems(), notes: form.notes ? form.notes.value : '' } ),
+						body: JSON.stringify( { items: orderItems(), notes: form.notes ? form.notes.value : '', lang: curLang } ),
 					} )
 						.then( function ( r ) { return r.json().then( function ( d ) { return { ok: r.ok, d: d }; } ); } )
 						.then( function ( res ) {
@@ -1110,6 +1259,7 @@
 						hp: form.hp.value,
 						tableToken: cfg.tableMode ? cfg.tableToken : '',
 						items: orderItems(),
+						lang: curLang,
 					} ),
 				} )
 					.then( function ( r ) { return r.json().then( function ( d ) { return { ok: r.ok, d: d }; } ); } )
@@ -1317,7 +1467,25 @@
 			app.appendChild( box );
 		}
 
-		render();
+		buildLangPicker();
+		var wantLang = '';
+		if ( langs.length ) {
+			if ( /[?&]dinekit_lang=/.test( window.location.search ) ) {
+				langStore( curLang );
+				wantLang = curLang;
+			} else {
+				var stored = langStored();
+				if ( stored === null && cfg.langFirst === 'auto' ) {
+					stored = langOfPhone();
+				}
+				wantLang = stored && stored !== '-' && langKnown( stored ) ? stored : '';
+			}
+		}
+		if ( wantLang !== curLang ) {
+			switchLang( wantLang, render );
+		} else {
+			render();
+		}
 	}
 
 	function init() {

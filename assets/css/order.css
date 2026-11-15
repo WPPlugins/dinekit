@@ -776,3 +776,46 @@
 	padding: 10px 14px;
 	margin-bottom: 12px;
 }
+
+/* Language picker (Languages): shown only when the restaurant offers more than one. */
+.dinekit-order__lang {
+	float: right;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	margin: 4px 0 8px 12px;
+	padding: 0 4px 0 10px;
+	border: 1px solid rgba(0, 0, 0, 0.16);
+	border-radius: 999px;
+	background: #fff;
+	color: #1f2937;
+	font-size: 14px;
+	line-height: 1;
+}
+.dinekit-order[dir="rtl"] .dinekit-order__lang {
+	float: left;
+	margin: 4px 12px 8px 0;
+}
+.dinekit-order__lang-icon {
+	display: inline-flex;
+}
+.dinekit-order__lang-select {
+	appearance: auto;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	min-height: 36px;
+	max-width: 180px;
+	padding: 0 4px;
+	cursor: pointer;
+}
+.dinekit-order__lang-select:focus-visible {
+	outline: 2px solid currentColor;
+	outline-offset: 2px;
+	border-radius: 999px;
+}
+.dinekit-order.is-switching .dinekit-order__app {
+	opacity: 0.55;
+	transition: opacity 0.15s;
+}

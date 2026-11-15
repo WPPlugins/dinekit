@@ -175,6 +175,10 @@ export default function WordingView() {
 				) }
 			/>
 
+			<Alert severity="info" sx={ { mb: 2 } }>
+				{ __( 'This is your main wording: what everyone sees unless they choose another language. To offer guests a second language, or to translate your menu itself, use Setup → Languages.' ) }
+			</Alert>
+
 			{ dirtyAdmin && (
 				<Alert severity="info" sx={ { mb: 2 } } action={ <Button size="small" onClick={ () => window.location.reload() }>{ __( 'Reload now' ) }</Button> }>
 					{ __( 'Saved. Reload the page to see your new wording across the DineKit screens. Your website and emails use it straight away.' ) }

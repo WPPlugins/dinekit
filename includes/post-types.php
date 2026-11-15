@@ -313,19 +313,22 @@ function term_label( $term ) {
 	if ( ! $term instanceof \WP_Term ) {
 		return '';
 	}
+	// A name the restaurant typed itself: shown in the guest's language when
+	// the restaurant has translated it (Languages), else exactly as typed.
+	$own    = function_exists( '\DineKit\Languages\tr' ) ? \DineKit\Languages\tr( $term->name ) : $term->name;
 	$seeded = seeded_term_names( $term->taxonomy );
 	if ( ! isset( $seeded[ $term->slug ] ) ) {
-		return $term->name;
+		return $own;
 	}
 	$labels = 'dinekit_allergen' === $term->taxonomy ? uk_allergens() : default_dietary();
 	if ( ! isset( $labels[ $term->slug ] ) ) {
-		return $term->name;
+		return $own;
 	}
 	// Still the seeded name (in English, or as translated when it was seeded)?
 	if ( $term->name === $seeded[ $term->slug ] || $term->name === $labels[ $term->slug ] ) {
 		return $labels[ $term->slug ];
 	}
-	return $term->name;
+	return $own;
 }
 
 /**

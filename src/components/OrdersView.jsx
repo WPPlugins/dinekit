@@ -1393,6 +1393,7 @@ function OrderDetail( { order, money, onTakePayment, onClose, onResend, onCancel
 				{ order.email && <DRow label={ __( 'Email' ) } value={ order.email } /> }
 				<DRow label={ __( 'Collection' ) } value={ order.when === 'asap' ? __( 'ASAP' ) : order.when } />
 				{ order.source && <DRow label={ __( 'Source' ) } value={ sourceLabel( order.source ) } /> }
+				{ order.guestLanguage && <DRow label={ __( 'Guest was reading' ) } value={ order.guestLanguage.name } /> }
 			</DSection>
 
 			<DSection title={ __( 'Items' ) }>

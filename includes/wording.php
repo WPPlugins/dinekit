@@ -211,10 +211,13 @@ function pot_unescape( $s ) {
  * empty replacements mean "back to the original", and a replacement that loses
  * or invents a placeholder is rejected rather than saved.
  *
- * @param array $input Raw map.
+ * @param array $input     Raw map.
+ * @param bool  $keep_same Keep a replacement identical to the English source
+ *                         (a language set may need English where the site's
+ *                         main wording is in another language).
  * @return array{map:array<string,string>,rejected:string[]}
  */
-function clean( $input ) {
+function clean( $input, $keep_same = false ) {
 	$known = array();
 	foreach ( catalog() as $row ) {
 		$known[ $row['text'] ] = true;
@@ -228,7 +231,7 @@ function clean( $input ) {
 		}
 		$to = false !== strpos( $from, '<' ) ? wp_kses_post( (string) $to ) : sanitize_textarea_field( (string) $to );
 		$to = trim( $to );
-		if ( '' === $to || $to === $from ) {
+		if ( '' === $to || ( $to === $from && ! $keep_same ) ) {
 			continue;
 		}
 		if ( placeholders( $from ) !== placeholders( $to ) ) {
@@ -542,9 +545,11 @@ function rest_translate( $request ) {
  * @param string   $key      The restaurant's Anthropic API key.
  * @param string   $language Target language, as the restaurant wrote it.
  * @param string[] $texts    English phrases.
+ * @param string   $system   Instructions, when the text is not DineKit's own
+ *                           interface text (the menu, see languages.php).
  * @return array<int,string>|\WP_Error
  */
-function call_claude( $key, $language, $texts ) {
+function call_claude( $key, $language, $texts, $system = '' ) {
 	$items = array();
 	foreach ( array_values( $texts ) as $i => $text ) {
 		$items[] = array(
@@ -552,7 +557,7 @@ function call_claude( $key, $language, $texts ) {
 			'text' => $text,
 		);
 	}
-	$system = 'You translate the interface text of DineKit, restaurant software used by restaurant staff and their guests (menus, table bookings, online orders, kitchen screens, receipts, emails). '
+	$system = '' !== $system ? $system : 'You translate the interface text of DineKit, restaurant software used by restaurant staff and their guests (menus, table bookings, online orders, kitchen screens, receipts, emails). '
 		. 'Translate each phrase into the requested language the way a native-speaking restaurant team would naturally say it. '
 		. 'Keep every placeholder exactly as written: %s, %d, %1$s, %2$s, %%, and words in curly braces such as {name}. Keep HTML tags and emoji unchanged. '
 		. 'Keep short labels short (buttons, column headings). Keep brand names (DineKit, Stripe, Twilio, WordPress) as they are. '

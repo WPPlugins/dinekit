@@ -4,7 +4,7 @@ Tags: restaurant menu, online ordering, restaurant reservations, qr menu, allerg
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.2.33
+Stable tag: 1.2.34
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -124,7 +124,7 @@ DineKit works without any outside service. Each service below is optional, off u
 
 **Twilio** (text messages, with your own account under DineKit → Integrations → Text messages). Only when a text you switched on is due (booking confirmation or reminder, table ready, collection ready), DineKit sends the guest's phone number and the message to https://api.twilio.com. Your auth token is stored encrypted. Terms: https://www.twilio.com/en-us/legal/tos · Privacy: https://www.twilio.com/en-us/legal/privacy
 
-**Anthropic Claude API** (AI translation, with your own key under DineKit → Wording). Only when you press "Translate new text" or "Redo all AI translations", DineKit sends its own interface phrases and the chosen language to https://api.anthropic.com. No menu, guest, booking, order or other site data is sent. Your key is stored encrypted. Terms: https://www.anthropic.com/legal/commercial-terms · Privacy: https://www.anthropic.com/legal/privacy
+**Anthropic Claude API** (AI translation, with your own key under DineKit → Wording). Only when you press a Translate button, DineKit sends the text being translated and the chosen language to https://api.anthropic.com: its own interface phrases, or on the Languages screen your menu wording (dish names, descriptions, options). No prices, guest, booking, order or other site data is sent. Your key is stored encrypted. Terms: https://www.anthropic.com/legal/commercial-terms · Privacy: https://www.anthropic.com/legal/privacy
 
 **Payment webhooks** (DineKit → Integrations → Payment webhooks). Sent only to a web address you enter yourself. Each payment, refund or change sends that record (amount, currency, method, order number and ID, times, processor reference, who recorded it) and your site address, signed with a shared secret. No guest names, contact details or menu content. Clear the address to stop it.
 
@@ -158,6 +158,11 @@ To build the admin app from source: `npm install` then `npm run build` (Vite).
 14. The till knows the guest — open a table and see who's sitting there: VIP flag, allergies, the booking's note and their standing service note, right above the order pad.
 
 == Changelog ==
+
+= 1.2.34 =
+* New: addressed customer requests.
+* New: Languages. Offer your menu, Order Online and Table QR pages in more than one language, translated by hand, in a spreadsheet or with AI using your own key.
+* New: each person on your team can choose the language of their own DineKit screens.
 
 = 1.2.33 =
 * New: addressed customer requests.

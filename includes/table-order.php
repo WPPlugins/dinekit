@@ -212,6 +212,9 @@ function rest_place( $request ) {
 		update_post_meta( $oid, 'dinekit_order_items', '[]' );
 	}
 	\DineKit\Ordering\unlock_table( $table_id );
+	if ( function_exists( '\DineKit\Languages\remember_order_language' ) ) {
+		\DineKit\Languages\remember_order_language( $oid, $request->get_param( 'lang' ) );
+	}
 
 	// The guest's note for THIS round ("no coriander", "nut allergy at seat 2").
 	// It rides on the round's own lines exactly as a staff-fired round's note

@@ -67,6 +67,10 @@ final class Plugin {
 		if ( $this->load( 'wording.php' ) ) {
 			Wording\init();
 		}
+		// Extra languages for guests and staff, on top of the main wording.
+		if ( $this->load( 'languages.php' ) ) {
+			Languages\init();
+		}
 		// Access control (role → permission matrix). Loaded early so module
 		// permission callbacks can consult it.
 		if ( $this->load( 'access.php' ) ) {

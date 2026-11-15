@@ -76,6 +76,20 @@ function seen_version( $user_id ) {
  */
 function entries() {
 	return array(
+		'1.2.34' => array(
+			array(
+				'kind'  => 'new',
+				'title' => __( 'Your menu in more than one language', 'dinekit' ),
+				'text'  => __( 'Add the languages your guests read and translate your dishes, sizes and options by hand, in a spreadsheet, or with AI using your own key. Guests then choose their language on your menu, Order Online and Table QR pages. Your own menu, prices, orders and kitchen tickets stay exactly as they are. Nothing changes until you add a language.', 'dinekit' ),
+				'view'  => 'languages',
+			),
+			array(
+				'kind'  => 'new',
+				'title' => __( 'Each person can pick the language of their own screens', 'dinekit' ),
+				'text'  => __( 'Once a language is added, everyone on your team can choose it for their own DineKit screens from the globe in the top bar.', 'dinekit' ),
+				'view'  => 'languages',
+			),
+		),
 		'1.2.33' => array(
 			array(
 				'kind'  => 'new',

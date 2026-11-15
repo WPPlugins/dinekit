@@ -41,7 +41,9 @@ import OrdersView from './components/OrdersView';
 import POSView from './components/POSView';
 import EmailsView from './components/EmailsView';
 import WordingView from './components/WordingView';
+import LanguagesView from './components/LanguagesView';
 import TranslateIcon from '@mui/icons-material/Translate';
+import LanguageIcon from '@mui/icons-material/Language';
 import MailOutlineIcon from '@mui/icons-material/MailOutline';
 import DashboardView from './components/DashboardView';
 import ReportsView from './components/ReportsView';
@@ -81,6 +83,7 @@ const NAV = [
 	{ key: 'integrations', label: __( 'Integrations' ), icon: <ExtensionIcon fontSize="small" /> },
 	{ key: 'emails', label: __( 'Emails' ), icon: <MailOutlineIcon fontSize="small" /> },
 	{ key: 'wording', label: __( 'Wording' ), icon: <TranslateIcon fontSize="small" /> },
+	{ key: 'languages', label: __( 'Languages' ), icon: <LanguageIcon fontSize="small" /> },
 	{ key: 'access', label: __( 'Access Control' ), icon: <LockIcon fontSize="small" /> },
 	{ key: 'activity', label: __( 'Activity' ), icon: <HistoryIcon fontSize="small" /> },
 	{ key: 'settings', label: __( 'Settings' ), icon: <SettingsIcon fontSize="small" /> },
@@ -97,7 +100,7 @@ const NAV_PERM = {
 	bookings: 'bookings', floor: 'bookings', guests: 'bookings',
 	orders: 'orders', kds: 'orders', pos: 'orders', events: 'events', reviews: 'settings', staff: 'staff',
 	builder: 'menu', design: 'menu', qr: 'menu', hours: 'menu',
-	integrations: 'settings', emails: 'settings', wording: 'settings', access: 'owner', activity: 'staff', settings: 'settings',
+	integrations: 'settings', emails: 'settings', wording: 'settings', languages: 'settings', access: 'owner', activity: 'staff', settings: 'settings',
 	support: 'access',
 };
 
@@ -310,6 +313,7 @@ export default function App() {
 							{ activeView === 'integrations' && <IntegrationsView /> }
 							{ activeView === 'emails' && <EmailsView /> }
 							{ activeView === 'wording' && <WordingView /> }
+							{ activeView === 'languages' && <LanguagesView navigate={ navigate } /> }
 							{ activeView === 'access' && <AccessView /> }
 							{ activeView === 'activity' && <AuditView /> }
 							{ activeView === 'settings' && <SettingsView /> }

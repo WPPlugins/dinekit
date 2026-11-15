@@ -1,17 +1,37 @@
 import React, { useState } from 'react';
-import { Box, Typography, Stack, Button, Menu, MenuItem, ListItemIcon } from '../ui';
+import { Box, Typography, Stack, Button, IconButton, Tooltip, Menu, MenuItem, ListItemIcon } from '../ui';
 import AddIcon from '@mui/icons-material/Add';
 import EventSeatIcon from '@mui/icons-material/EventSeat';
 import PeopleAltIcon from '@mui/icons-material/PeopleAlt';
 import RestaurantMenuIcon from '@mui/icons-material/RestaurantMenu';
 import CelebrationIcon from '@mui/icons-material/Celebration';
+import LanguageIcon from '@mui/icons-material/Language';
+import CheckIcon from '@mui/icons-material/Check';
 import { tokens } from '../theme';
 import { __ } from '../lib/i18n';
+import { api } from '../api/client';
 import NotificationCenter from './NotificationCenter';
 import SavePill from './ui/SavePill';
 
 export default function Topbar( { saveStatus, title, navigate, businessType, onQuick } ) {
 	const [ anchor, setAnchor ] = useState( null );
+	// My own screens' language (Languages). Shown only when the restaurant has
+	// added languages; choosing one reloads so every screen picks it up.
+	const [ langAnchor, setLangAnchor ] = useState( null );
+	const uiLanguages = ( window.DINEKIT && window.DINEKIT.uiLanguages ) || [];
+	const uiLanguage = ( window.DINEKIT && window.DINEKIT.uiLanguage ) || '';
+	const chooseLanguage = ( code ) => {
+		setLangAnchor( null );
+		if ( code === uiLanguage ) {
+			return;
+		}
+		api.setMyLanguage( code ).then( () => window.location.reload() ).catch( () => {} );
+	};
+	const langChoices = [
+		{ code: '', label: __( 'The restaurant’s choice' ) },
+		{ code: '_main', label: __( 'The restaurant’s main wording' ) },
+		...uiLanguages.map( ( l ) => ( { code: l.code, label: l.name } ) ),
+	];
 
 	// Quick captures (a phone booking, a walk-in) pop up over the CURRENT
 	// screen — no navigation, no lost place. Authoring work (a dish, an
@@ -50,6 +70,30 @@ export default function Topbar( { saveStatus, title, navigate, businessType, onQ
 
 				{ /* Notification center — actionable items, on every screen */ }
 				<NotificationCenter navigate={ navigate } />
+
+				{ uiLanguages.length > 0 && (
+					<>
+						<Tooltip title={ __( 'Language of my screens' ) }>
+							<IconButton size="small" data-dk="my-language" onClick={ ( e ) => setLangAnchor( e.currentTarget ) } aria-label={ __( 'Language of my screens' ) }>
+								<LanguageIcon fontSize="small" />
+							</IconButton>
+						</Tooltip>
+						<Menu
+							anchorEl={ langAnchor }
+							open={ !! langAnchor }
+							onClose={ () => setLangAnchor( null ) }
+							anchorOrigin={ { vertical: 'bottom', horizontal: 'right' } }
+							transformOrigin={ { vertical: 'top', horizontal: 'right' } }
+						>
+							{ langChoices.map( ( c ) => (
+								<MenuItem key={ c.code || 'default' } data-dk-lang={ c.code || 'default' } onClick={ () => chooseLanguage( c.code ) } sx={ { fontSize: 13.5, fontWeight: 500, minWidth: 210 } }>
+									<ListItemIcon sx={ { color: tokens.muted, minWidth: '30px !important' } }>{ c.code === uiLanguage ? <CheckIcon fontSize="small" /> : null }</ListItemIcon>
+									{ c.label }
+								</MenuItem>
+							) ) }
+						</Menu>
+					</>
+				) }
 
 				{ /* Global quick-create */ }
 				<Button

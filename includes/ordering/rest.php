@@ -276,6 +276,9 @@ function order_response( $id ) {
 		// still has to be told were cancelled.
 		'removedLines'   => (array) ( json_decode( (string) get_post_meta( $id, 'dinekit_order_removed_lines', true ), true ) ?? array() ),
 		'kitchenCancels' => (array) ( json_decode( (string) get_post_meta( $id, 'dinekit_order_kitchen_cancels', true ), true ) ?? array() ),
+		// The language the guest was reading when they ordered (null = the
+		// restaurant's own). Information for staff; the order is not translated.
+		'guestLanguage'  => function_exists( '\DineKit\Languages\order_language' ) ? \DineKit\Languages\order_language( $id ) : null,
 		// Tax added on top of the prices ('0.00' when prices include tax).
 		'taxAdded'       => number_format( $tax_added, 2, '.', '' ),
 		'taxMode'        => \DineKit\Tax\order_exclusive( $id ) ? 'exclusive' : 'inclusive',
@@ -1502,6 +1505,11 @@ function place_order( $request ) {
 	);
 	if ( is_wp_error( $post_id ) ) {
 		return new \WP_Error( 'dinekit_order_save', __( 'Could not place your order. Please try again.', 'dinekit' ), array( 'status' => 500 ) );
+	}
+	// Which language the guest was reading, for staff to see. The order itself
+	// is always kept in the restaurant's own language.
+	if ( function_exists( '\DineKit\Languages\remember_order_language' ) ) {
+		\DineKit\Languages\remember_order_language( $post_id, $request->get_param( 'lang' ) );
 	}
 
 	// Auto-accept sends it straight to the kitchen; otherwise it's held as "new"

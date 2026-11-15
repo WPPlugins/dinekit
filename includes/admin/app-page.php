@@ -230,6 +230,12 @@ function screens() {
 			'can'   => \DineKit\Access\can( 'settings' ),
 		),
 		array(
+			'route' => 'languages',
+			'label' => __( 'Languages', 'dinekit' ),
+			'icon'  => 'dashicons-admin-site-alt3',
+			'can'   => \DineKit\Access\can( 'settings' ),
+		),
+		array(
 			'route' => 'access',
 			'label' => __( 'Access Control', 'dinekit' ),
 			'icon'  => 'dashicons-lock',

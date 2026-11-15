@@ -205,6 +205,18 @@ export const api = {
 	saveWording: ( overrides ) => request( 'POST', 'wording', { overrides } ),
 	saveWordingAi: ( data ) => request( 'POST', 'wording/ai', data ),
 	translateWording: ( texts, mode ) => request( 'POST', 'wording/translate', { texts, mode } ),
+
+	// Languages — the menu and DineKit's own text in more than one language.
+	getLanguages: () => request( 'GET', 'languages' ),
+	saveLanguages: ( data ) => request( 'POST', 'languages', data ),
+	getLanguageMenu: ( lang ) => request( 'GET', `languages/content?lang=${ encodeURIComponent( lang ) }` ),
+	saveLanguageMenu: ( lang, changes ) => request( 'POST', 'languages/content', { lang, changes } ),
+	getLanguageText: ( lang ) => request( 'GET', `languages/wording?lang=${ encodeURIComponent( lang ) }` ),
+	saveLanguageText: ( lang, overrides ) => request( 'POST', 'languages/wording', { lang, overrides } ),
+	translateLanguage: ( lang, what, items, mode ) => request( 'POST', 'languages/translate', { lang, what, items, mode } ),
+	exportLanguages: ( langs, what ) => request( 'GET', `languages/export?langs=${ encodeURIComponent( langs.join( ',' ) ) }&what=${ what }` ),
+	importLanguages: ( csv ) => request( 'POST', 'languages/import', { csv } ),
+	setMyLanguage: ( lang ) => request( 'POST', 'languages/me', { lang } ),
 	saveMenuSchedule: ( id, schedule ) => request( 'POST', `menus/${ id }/schedule`, schedule ),
 	duplicateMenu: ( id ) => request( 'POST', `menus/${ id }/duplicate` ),
 	getMenuUsed: ( id ) => request( 'GET', `menus/${ id }/used` ),

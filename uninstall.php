@@ -58,6 +58,20 @@ wp_unschedule_hook( 'dinekit_webhook_retry' );
 delete_option( 'dinekit_wording' );
 delete_option( 'dinekit_wording_ai' );
 delete_option( 'dinekit_wording_ai_made' );
+// Languages: the list, and each language's translations (menu text and DineKit's own).
+$dinekit_languages = get_option( 'dinekit_languages', array() );
+if ( is_array( $dinekit_languages ) && isset( $dinekit_languages['languages'] ) && is_array( $dinekit_languages['languages'] ) ) {
+	foreach ( $dinekit_languages['languages'] as $dinekit_language ) {
+		$dinekit_code = is_array( $dinekit_language ) && isset( $dinekit_language['code'] ) ? preg_replace( '/[^a-z0-9-]/', '', (string) $dinekit_language['code'] ) : '';
+		if ( '' !== $dinekit_code ) {
+			delete_option( 'dinekit_tr_' . $dinekit_code );
+			delete_option( 'dinekit_ui_' . $dinekit_code );
+			delete_option( 'dinekit_ui_ai_' . $dinekit_code );
+		}
+	}
+}
+delete_option( 'dinekit_languages' );
+delete_metadata( 'user', 0, 'dinekit_ui_lang', '', true );
 delete_option( 'dinekit_terminal' );
 delete_option( 'dinekit_archived_repaired' );
 delete_option( 'dinekit_kitchen_repaired' );

@@ -18,6 +18,50 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
+ * A piece of the restaurant's own menu text in the guest's language (the
+ * original when there is no translation, or no language was chosen).
+ *
+ * @param string $text Original text.
+ * @return string
+ */
+function lt( $text ) {
+	return function_exists( '\DineKit\Languages\tr' ) ? \DineKit\Languages\tr( (string) $text ) : (string) $text;
+}
+
+/**
+ * The links that switch the menu between the restaurant's languages. Plain
+ * links (?dinekit_lang=xx), so they work with page caches and without scripts.
+ *
+ * @return string
+ */
+function render_languages() {
+	if ( ! function_exists( '\DineKit\Languages\guest_languages' ) ) {
+		return '';
+	}
+	$langs = \DineKit\Languages\guest_languages();
+	if ( ! $langs ) {
+		return '';
+	}
+	wp_enqueue_script( 'dinekit-lang' );
+	$current = \DineKit\Languages\current();
+	$here    = remove_query_arg( 'dinekit_lang' );
+	$links   = array(
+		array( '', \DineKit\Languages\source_name(), $here ),
+	);
+	foreach ( $langs as $code => $name ) {
+		$links[] = array( $code, $name, add_query_arg( 'dinekit_lang', $code, $here ) );
+	}
+	$out = '<nav class="dinekit-lang" aria-label="' . esc_attr__( 'Language', 'dinekit' ) . '" data-dinekit-lang="' . esc_attr( $current ) . '" data-first="' . esc_attr( \DineKit\Languages\config()['first'] ) . '">';
+	foreach ( $links as $link ) {
+		$on   = $link[0] === $current;
+		$out .= '<a class="dinekit-lang__link' . ( $on ? ' is-current' : '' ) . '" href="' . esc_url( $link[2] ) . '" data-lang="' . esc_attr( $link[0] ) . '"' .
+			( '' !== $link[0] ? ' hreflang="' . esc_attr( $link[0] ) . '" lang="' . esc_attr( $link[0] ) . '"' : '' ) .
+			( $on ? ' aria-current="true"' : '' ) . ' rel="nofollow">' . esc_html( $link[1] ) . '</a>';
+	}
+	return $out . '</nav>';
+}
+
+/**
  * Default render arguments.
  *
  * @return array<string,mixed>
@@ -144,7 +188,7 @@ function menu( $args = array() ) {
 			return '<div class="dinekit-menu dinekit-coming"' . ( $style ? ' style="' . esc_attr( $style ) . '"' : '' ) . '>' .
 				'<div class="dinekit-coming__card">' .
 				'<span class="dinekit-coming__badge">' . esc_html__( 'Coming soon', 'dinekit' ) . '</span>' .
-				'<h3 class="dinekit-coming__title">' . esc_html( $term ? $term->name : '' ) . '</h3>' .
+				'<h3 class="dinekit-coming__title">' . esc_html( $term ? lt( $term->name ) : '' ) . '</h3>' .
 				'<p class="dinekit-coming__when">' . esc_html( $menu_status['label'] ) . '</p>' .
 				'</div></div>';
 		}
@@ -189,8 +233,15 @@ function menu( $args = array() ) {
 	<div
 		class="dinekit-menu dinekit-menu--<?php echo esc_attr( $layout ); ?><?php echo esc_attr( $col_class ); ?><?php echo esc_attr( $tpl_class ); ?><?php echo esc_attr( $badge_mode ); ?>"
 		<?php echo $style ? 'style="' . esc_attr( $style ) . '"' : ''; ?>
+		<?php
+		$dinekit_lang = function_exists( '\DineKit\Languages\current' ) ? \DineKit\Languages\current() : '';
+		if ( '' !== $dinekit_lang ) {
+			echo 'lang="' . esc_attr( $dinekit_lang ) . '"' . ( \DineKit\Languages\is_rtl( $dinekit_lang ) ? ' dir="rtl"' : '' );
+		}
+		?>
 	>
 		<?php
+		echo render_languages(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts.
 		if ( ! empty( $args['order_link'] ) ) {
 			echo render_order_cta(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 		}
@@ -202,12 +253,12 @@ function menu( $args = array() ) {
 		<?php foreach ( $groups as $group ) : ?>
 			<section class="dinekit-section">
 				<?php if ( $group['term'] ) : ?>
-					<h3 class="dinekit-section__title"><?php echo esc_html( $group['term']->name ); ?></h3>
+					<h3 class="dinekit-section__title"><?php echo esc_html( lt( $group['term']->name ) ); ?></h3>
 					<?php
 					$desc = term_description( $group['term']->term_id );
 					if ( $desc ) :
 						?>
-						<p class="dinekit-section__desc"><?php echo esc_html( wp_strip_all_tags( $desc ) ); ?></p>
+						<p class="dinekit-section__desc"><?php echo esc_html( lt( wp_strip_all_tags( $desc ) ) ); ?></p>
 					<?php endif; ?>
 					<?php echo render_section_media( $group['term']->term_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts. ?>
 				<?php endif; ?>
@@ -313,7 +364,13 @@ function video_embed( $url ) {
 function render_item( $post, $args, $allergen_map ) {
 	$prices = get_post_meta( $post->ID, 'dinekit_prices', true );
 	$prices = is_array( $prices ) ? $prices : array();
-	$badge  = (string) get_post_meta( $post->ID, 'dinekit_badge', true );
+	// Size labels ("Small", "Large") in the guest's language; amounts untouched.
+	foreach ( $prices as $dinekit_pi => $dinekit_price ) {
+		if ( is_array( $dinekit_price ) && isset( $dinekit_price['label'] ) ) {
+			$prices[ $dinekit_pi ]['label'] = lt( $dinekit_price['label'] );
+		}
+	}
+	$badge = (string) get_post_meta( $post->ID, 'dinekit_badge', true );
 	// 86'd / out of stock: keep the dish visible (SEO + popular items stay on the
 	// menu) but mark it so staff/diners know it can't be ordered right now.
 	$out = 'out' === (string) get_post_meta( $post->ID, 'dinekit_stock', true );
@@ -360,9 +417,9 @@ function render_item( $post, $args, $allergen_map ) {
 		<div class="dinekit-item__body">
 			<div class="dinekit-item__head">
 				<h4 class="dinekit-item__name">
-					<?php echo esc_html( get_the_title( $post ) ); ?>
+					<?php echo esc_html( lt( get_the_title( $post ) ) ); ?>
 					<?php if ( $badge ) : ?>
-						<span class="<?php echo esc_attr( badge_classes( $badge ) ); ?>"><?php echo esc_html( $badge ); ?></span>
+						<span class="<?php echo esc_attr( badge_classes( $badge ) ); ?>"><?php echo esc_html( lt( $badge ) ); ?></span>
 					<?php endif; ?>
 				</h4>
 				<?php if ( $out ) : ?>
@@ -377,7 +434,7 @@ function render_item( $post, $args, $allergen_map ) {
 			</div>
 
 			<?php if ( $post->post_content ) : ?>
-				<p class="dinekit-item__desc"><?php echo esc_html( wp_strip_all_tags( $post->post_content ) ); ?></p>
+				<p class="dinekit-item__desc"><?php echo esc_html( lt( wp_strip_all_tags( $post->post_content ) ) ); ?></p>
 			<?php endif; ?>
 
 			<?php
@@ -814,7 +871,7 @@ function render_matrix( $groups, $allergen_map ) {
 							$traces = trace_ids( $post->ID, $ids, $allergen_map );
 							?>
 							<tr>
-								<th scope="row"><?php echo esc_html( get_the_title( $post ) ); ?></th>
+								<th scope="row"><?php echo esc_html( lt( get_the_title( $post ) ) ); ?></th>
 								<?php foreach ( $allergen_map as $term_id => $data ) : ?>
 									<?php if ( in_array( $term_id, $ids, true ) ) : ?>
 										<td class="is-yes">&#10003;</td>
@@ -855,10 +912,10 @@ function schema_jsonld( $groups, $args ) {
 		foreach ( $group['items'] as $post ) {
 			$node = array(
 				'@type' => 'MenuItem',
-				'name'  => get_the_title( $post ),
+				'name'  => lt( get_the_title( $post ) ),
 			);
 			if ( $post->post_content ) {
-				$node['description'] = wp_strip_all_tags( $post->post_content );
+				$node['description'] = lt( wp_strip_all_tags( $post->post_content ) );
 			}
 			$prices = get_post_meta( $post->ID, 'dinekit_prices', true );
 			if ( is_array( $prices ) && $prices ) {
@@ -880,7 +937,7 @@ function schema_jsonld( $groups, $args ) {
 		}
 		$section_node = array(
 			'@type'       => 'MenuSection',
-			'name'        => $group['term'] ? $group['term']->name : __( 'Menu', 'dinekit' ),
+			'name'        => $group['term'] ? lt( $group['term']->name ) : __( 'Menu', 'dinekit' ),
 			'hasMenuItem' => $items,
 		);
 		$sections[]   = $section_node;

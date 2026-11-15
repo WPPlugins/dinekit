@@ -280,6 +280,12 @@ function orderable_menu( $menu_id = 0 ) {
 			'items' => $unsectioned,
 		);
 	}
+	// A guest reading in another language sees the translated words; the ids,
+	// positions and prices underneath are the same, so the basket and the
+	// server's price check are unaffected. Staff screens never set a language.
+	if ( function_exists( '\DineKit\Languages\translate_menu' ) ) {
+		$list = \DineKit\Languages\translate_menu( $list );
+	}
 	return $list;
 }
 
