@@ -11,6 +11,7 @@
 
 import { __ } from './i18n';
 import { syncAdjustments } from './adjustments';
+import { roundCash } from './cashRounding';
 
 const round2 = ( n ) => Math.round( ( Number( n ) || 0 ) * 100 ) / 100;
 const fixed2 = ( n ) => round2( n ).toFixed( 2 );
@@ -182,7 +183,9 @@ export function recalc( input ) {
 	const tip = Number( order.tip ) || 0;
 	const discount = Number( order.discount ) || 0;
 	const taxAdded = taxOnTop( order );
-	const grand = round2( food + service + tip - discount + taxAdded );
+	// Cash rounding rides on the cash payments that were rounded.
+	const rounding = round2( ( order.tenders || [] ).reduce( ( sum, t ) => sum + ( Number( t.rounding ) || 0 ), 0 ) );
+	const grand = round2( food + service + tip - discount + taxAdded + rounding );
 	const paid = ( order.tenders || [] ).reduce( ( sum, t ) => sum + ( Number( t.amount ) || 0 ), 0 );
 	return {
 		...order,
@@ -191,6 +194,7 @@ export function recalc( input ) {
 		tip: fixed2( tip ),
 		discount: fixed2( discount ),
 		taxAdded: fixed2( taxAdded ),
+		cashRounding: fixed2( rounding ),
 		grandTotal: fixed2( grand ),
 		paid: fixed2( paid ),
 		balance: fixed2( grand - paid ),
@@ -274,10 +278,15 @@ export const fold = {
 	setCharges: ( order, patch ) => recalc( { ...order, ...patch, unsynced: true } ),
 
 	// Cash only — card tenders never reach this path.
-	tender: ( order, type, amount, ref ) => {
+	// Mirrors the server: the cash taken is the amount due rounded to the
+	// venue's step, and the difference is kept on the payment.
+	tender: ( order, type, amount, ref, step = 0 ) => {
+		const due = round2( amount );
+		const taken = 'cash' === type ? round2( roundCash( due, step ) ) : due;
+		const rounding = round2( taken - due );
 		const next = recalc( {
 			...order,
-			tenders: [ ...( order.tenders || [] ), { type, amount: round2( amount ), ref, at: new Date().toISOString() } ],
+			tenders: [ ...( order.tenders || [] ), { type, amount: taken, ref, at: new Date().toISOString(), ...( rounding ? { rounding } : {} ) } ],
 			unsynced: true,
 		} );
 		if ( Number( next.balance ) <= 0 ) {

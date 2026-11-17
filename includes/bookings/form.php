@@ -65,6 +65,7 @@ function render( $atts = array() ) {
 					'reqDeposit'    => __( 'Available — request it below · deposit applies', 'dinekit' ),
 					'notAvailable'  => __( 'Not available then — try another time', 'dinekit' ),
 					'closedDay'     => __( 'Sorry, we’re closed that day.', 'dinekit' ),
+					'cutoffDay'     => __( 'Online booking for today has closed. Please call us, or choose another day.', 'dinekit' ),
 					'nextFree'      => __( 'Next free:', 'dinekit' ),
 					/* translators: %s: a suggested booking time, e.g. 7:30 PM. */
 					'chooseTime'    => __( 'Choose %s', 'dinekit' ),

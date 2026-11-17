@@ -449,6 +449,7 @@ function get_settings() {
 		'delivery_area'    => '',    // Free-text note about the delivery area/zones.
 		'table_qr_pay'     => false, // Table QR orders: false = add to tab (pay later), true = pay upfront.
 		'service_pct'      => 12.5,  // Default dine-in service charge %, editable at the till (saves back here).
+		'cash_rounding'    => 0,     // Round each cash payment to this step (0 = off; 0.05, 0.1, 0.5, 1, 5 or 10).
 		// Venues with more than one menu or order page pick which one each
 		// channel uses. 0 = automatic (all menus / the oldest order page).
 		'pos_menu'         => 0,     // Menu Take Order and New Order show.
@@ -941,6 +942,10 @@ function save_settings( $data ) {
 	}
 	if ( isset( $data['service_pct'] ) ) {
 		$current['service_pct'] = max( 0, min( 100, (float) $data['service_pct'] ) );
+	}
+	if ( isset( $data['cash_rounding'] ) ) {
+		$step                     = round( (float) $data['cash_rounding'], 2 );
+		$current['cash_rounding'] = in_array( $step, cash_rounding_steps(), true ) ? $step : 0;
 	}
 	if ( isset( $data['emails_enabled'] ) ) {
 		$current['emails_enabled'] = (bool) $data['emails_enabled'];
@@ -1940,8 +1945,70 @@ function options_error( $computed ) {
 }
 
 /**
+ * The steps a venue can round cash payments to (0 = no rounding).
+ *
+ * @return float[]
+ */
+function cash_rounding_steps() {
+	return array( 0.0, 0.05, 0.1, 0.5, 1.0, 5.0, 10.0 );
+}
+
+/**
+ * The step cash payments are rounded to, in the venue's currency (0 = off).
+ * Cash only: card, voucher and online payments are never rounded.
+ *
+ * @return float
+ */
+function cash_rounding_step() {
+	$step = round( (float) ( namespace\get_settings()['cash_rounding'] ?? 0 ), 2 );
+	/**
+	 * Filter the step cash payments are rounded to (0 = no rounding).
+	 *
+	 * @param float $step Step in the venue's currency, e.g. 1.0 or 0.05.
+	 */
+	$step = (float) apply_filters( 'dinekit_cash_rounding_step', $step );
+	return $step > 0 ? round( $step, 2 ) : 0.0;
+}
+
+/**
+ * A cash amount rounded to the venue's cash step (halves round up). Returned
+ * unchanged when rounding is off.
+ *
+ * @param float $amount Amount due in cash.
+ * @return float
+ */
+function round_cash( $amount ) {
+	$amount = round( (float) $amount, 2 );
+	$step   = namespace\cash_rounding_step();
+	if ( $step <= 0 ) {
+		return $amount;
+	}
+	// Work in whole cents so 0.05 steps never pick up float noise.
+	$cents = (int) round( $amount * 100 );
+	$unit  = max( 1, (int) round( $step * 100 ) );
+	return round( ( floor( ( $cents + $unit / 2 ) / $unit ) * $unit ) / 100, 2 );
+}
+
+/**
+ * The cash rounding on an order: the total of each cash payment's rounding
+ * difference (cash received minus the amount it settled). Positive when
+ * rounding went up, negative when it went down, 0 when there is none.
+ *
+ * @param int $order_id Order id.
+ * @return float
+ */
+function cash_rounding_total( $order_id ) {
+	$tenders = json_decode( (string) get_post_meta( $order_id, 'dinekit_order_tenders', true ), true );
+	$sum     = 0.0;
+	foreach ( is_array( $tenders ) ? $tenders : array() as $t ) {
+		$sum += (float) ( $t['rounding'] ?? 0 );
+	}
+	return round( $sum, 2 );
+}
+
+/**
  * Grand total of an order = food subtotal + service + tip − discount, plus
- * the tax when this order's prices are before tax.
+ * the tax when this order's prices are before tax, plus any cash rounding.
  *
  * @param int $order_id Order id.
  * @return float
@@ -1953,7 +2020,8 @@ function grand_total( $order_id ) {
 		+ (float) get_post_meta( $order_id, 'dinekit_order_service', true )
 		+ (float) get_post_meta( $order_id, 'dinekit_order_tip', true )
 		- (float) get_post_meta( $order_id, 'dinekit_order_discount', true )
-		+ \DineKit\Tax\added( $order_id ), // Tax on top (0 when prices include it).
+		+ \DineKit\Tax\added( $order_id ) // Tax on top (0 when prices include it).
+		+ namespace\cash_rounding_total( $order_id ),
 		2
 	);
 }
@@ -1972,11 +2040,16 @@ function grand_total( $order_id ) {
  *                                 confirmed by Stripe, cash taken offline): it is then
  *                                 always kept, even if its payment record must wait.
  *                                 Null = work it out (pay-by-QR / card webhook).
+ * @param float     $rounding      Cash rounding on this payment: the cash received minus
+ *                                 the amount it settles (0 = none). $amount is always the
+ *                                 money actually received.
  * @return true|\WP_Error
  */
-function add_tender( $order_id, $type, $amount, $via = '', $ref = '', $taken_at = '', $already_taken = null ) {
-	$amount = round( (float) $amount, 2 );
-	if ( $amount <= 0 ) {
+function add_tender( $order_id, $type, $amount, $via = '', $ref = '', $taken_at = '', $already_taken = null, $rounding = 0.0 ) {
+	$amount   = round( (float) $amount, 2 );
+	$rounding = round( (float) $rounding, 2 );
+	// A small balance can round down to no cash at all: that still settles it.
+	if ( $amount < 0 || ( $amount <= 0 && 0.0 === $rounding ) ) {
 		return true;
 	}
 	// Card payments arrive here after Stripe has taken the money.
@@ -1985,7 +2058,7 @@ function add_tender( $order_id, $type, $amount, $via = '', $ref = '', $taken_at 
 	// pay link) belongs to the bill that now holds its food.
 	$merged_into = (int) get_post_meta( $order_id, 'dinekit_order_merged_into', true );
 	if ( $merged_into ) {
-		return namespace\add_tender( $merged_into, $type, $amount, $via, $ref, $taken_at, $already_taken );
+		return namespace\add_tender( $merged_into, $type, $amount, $via, $ref, $taken_at, $already_taken, $rounding );
 	}
 	$tenders = json_decode( (string) get_post_meta( $order_id, 'dinekit_order_tenders', true ), true );
 	$tenders = is_array( $tenders ) ? $tenders : array();
@@ -2010,6 +2083,9 @@ function add_tender( $order_id, $type, $amount, $via = '', $ref = '', $taken_at 
 	if ( '' !== $ref ) {
 		$tender['ref'] = $ref;
 	}
+	if ( 0.0 !== $rounding ) {
+		$tender['rounding'] = $rounding;
+	}
 	// The permanent ledger record; its ID rides on the tender so a later removal
 	// or method change can point back at it.
 	require_once DINEKIT_DIR . 'includes/ledger.php';
@@ -2022,6 +2098,7 @@ function add_tender( $order_id, $type, $amount, $via = '', $ref = '', $taken_at 
 		'via'          => '' !== $via ? $via : 'pos',
 		'ref'          => 'qr' === $via ? '' : $ref,
 		'provider_ref' => 'qr' === $via ? $ref : '',
+		'rounding'     => $rounding,
 	);
 	$pid  = \DineKit\Ledger\record( $args, false );
 	if ( ! $pid ) {
@@ -2053,6 +2130,10 @@ function add_tender( $order_id, $type, $amount, $via = '', $ref = '', $taken_at 
 	}
 	/* translators: 1: tender type, 2: amount. */
 	log_event( $order_id, sprintf( __( 'Payment taken: %1$s %2$s', 'dinekit' ), tender_word( $type ), number_format( $amount, 2 ) ) );
+	if ( 0.0 !== $rounding ) {
+		/* translators: 1: amount before rounding, 2: cash amount after rounding. */
+		log_event( $order_id, sprintf( __( 'Cash rounding: %1$s became %2$s', 'dinekit' ), number_format( $amount - $rounding, 2 ), number_format( $amount, 2 ) ) );
+	}
 
 	$paid = 0.0;
 	foreach ( $tenders as $t ) {
@@ -2339,6 +2420,7 @@ function remove_tender( $order_id, $idx, $type, $amount, $reason = '' ) {
 			'via'      => 'manager',
 			'links_to' => (int) $links_to,
 			'reason'   => sanitize_text_field( (string) $reason ),
+			'rounding' => (float) ( $t['rounding'] ?? 0 ), // The rounding this removal takes back.
 		)
 	);
 	if ( ! $vid ) {
@@ -2388,6 +2470,11 @@ function retype_tender( $order_id, $idx, $type, $amount, $new_type, $reason = ''
 	}
 	if ( $new_type === (string) $t['type'] ) {
 		return true;
+	}
+	// A rounded cash payment is not the bill's exact amount, so it can't simply
+	// become a card payment: it comes off and is taken again.
+	if ( 0.0 !== round( (float) ( $t['rounding'] ?? 0 ), 2 ) ) {
+		return new \WP_Error( 'dinekit_amend_rounded', __( 'This cash payment was rounded, so its method cannot be changed. Remove the payment and take it again instead.', 'dinekit' ), array( 'status' => 400 ) );
 	}
 	$links_to = namespace\ensure_tender_record( $order_id, $tenders, $idx );
 	if ( false === $links_to ) {

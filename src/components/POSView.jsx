@@ -30,6 +30,7 @@ import PageHeader from './ui/PageHeader';
 import Card from './ui/Card';
 import { __, _n, sprintf } from '../lib/i18n';
 import { tenderLabel, tenderWord, readerStatusLabel } from '../lib/orderLabels';
+import { cashStep, setCashStep, roundCash } from '../lib/cashRounding';
 
 // A dine-in tab stays open (and payable) in Take Order for ANY status except the
 // terminal ones — so a status change made on the Orders board or another tablet
@@ -448,6 +449,9 @@ export default function POSView() {
 			}
 			if ( s.servicePct != null ) {
 				setServicePct( Number( s.servicePct ) || 0 );
+			}
+			if ( s.cashRounding != null ) {
+				setCashStep( s.cashRounding );
 			}
 			// Default the floor's zone to the first area with tables.
 			const firstZone = ( ( f && f.areas ) || [] ).find( ( a ) => ( ( f.tables || [] ).some( ( t ) => ( t.areaId || 0 ) === a.id ) ) );
@@ -1763,6 +1767,16 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 	useEffect( () => () => window.clearInterval( readerPoll.current ), [] );
 	useEffect( () => { if ( isSettled( order ) ) { onSettled(); } }, [ order.status, order.payment ] );
 	useEffect( () => { api.getTerminal().then( setTerm ).catch( () => setTerm( { paired: false } ) ); }, [] );
+	// Cash rounding step (0 = off): the remembered one first, then the venue's current one.
+	const [ cashRound, setCashRound ] = useState( cashStep() );
+	useEffect( () => {
+		api.getState().then( ( s ) => {
+			if ( s && s.cashRounding != null ) {
+				setCashStep( s.cashRounding );
+				setCashRound( cashStep() );
+			}
+		} ).catch( () => {} );
+	}, [] );
 
 	const food = Number( order.total );
 	const svcApplied = Number( order.service ) > 0;
@@ -1776,7 +1790,10 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 	const charge = 'item' === mode
 		? round2( Math.min( sel.length ? selSubtotal : balance, balance ) )
 		: round2( Math.min( shares > 1 ? balance / Math.max( 1, shares - sharesPaid ) : balance, balance ) );
-	const change = cashN > charge ? round2( cashN - charge ) : 0;
+	// Cash is rounded to the venue's step; card and the rest pay the exact amount.
+	const cashCharge = round2( roundCash( charge, cashRound ) );
+	const cashRounded = cashCharge !== charge;
+	const change = cashN > cashCharge ? round2( cashN - cashCharge ) : 0;
 	// Dishes on a dine-in tab not yet sent to the kitchen. Part payments are
 	// fine, but the payment that settles the bill waits until they're sent
 	// (the server enforces the same rule).
@@ -1881,7 +1898,7 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 				if ( ! isQueued( e ) ) {
 					throw e;
 				}
-				updated = fold.tender( order, type, amount, ref );
+				updated = fold.tender( order, type, amount, ref, cashRound );
 				setReaderMsg( __( 'Cash recorded on this device — it will post to the books when you reconnect.' ) );
 			}
 			onUpdate( updated );
@@ -1908,8 +1925,11 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 			setReaderMsg( type === 'cash' ? sprintf( __( 'Payment didn’t go through — %s' ), e.message ) : sprintf( __( 'Card payment didn’t go through — %s' ), e.message ) );
 		} finally { setBusy( false ); }
 	};
-	// Empty cash box = exact amount; a smaller amount = a partial payment.
-	const takeCash = () => tender( 'cash', cashN > 0 && cashN < charge ? round2( cashN ) : charge );
+	// Empty cash box = exact amount; a smaller amount = a partial payment. The
+	// till sends the amount due and the server rounds it to the cash step, so
+	// cash that covers the rounded amount counts as paying the whole charge.
+	const cashPart = cashN > 0 && cashN < Math.min( charge, cashCharge );
+	const takeCash = () => tender( 'cash', cashPart ? round2( cashN ) : charge );
 
 	// Card reader (Stripe Terminal): charge the reader, then poll the tab until
 	// the webhook records the card tender.
@@ -2085,6 +2105,11 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 					{ Number( order.service ) > 0 && <Row label={ sprintf( __( 'Service (%s%%)' ), servicePct ) } value={ money( order.service ) } /> }
 					{ Number( order.taxAdded ) > 0 && <Row label={ __( 'Tax' ) } value={ money( order.taxAdded ) } /> }
 					{ Number( order.tip ) > 0 && <Row label={ __( 'Tip' ) } value={ money( order.tip ) } /> }
+					{ Number( order.cashRounding ) !== 0 && ! isNaN( Number( order.cashRounding ) ) && (
+						<Box data-dk="bill-rounding-row">
+							<Row label={ __( 'Cash rounding' ) } value={ ( Number( order.cashRounding ) < 0 ? '−' : '+' ) + money( Math.abs( Number( order.cashRounding ) ) ) } />
+						</Box>
+					) }
 					<Box sx={ { borderTop: `1px solid ${ tokens.soft }`, mt: 0.75, pt: 0.75 } }>
 						<Row label={ __( 'Total' ) } value={ money( grand ) } bold />
 						{ 'exclusive' !== order.taxMode && order.tax && Number( order.tax.tax ) > 0 && (
@@ -2270,11 +2295,16 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 					</Box>
 				) }
 				<Stack direction="row" spacing={ 1 } alignItems="center" sx={ { mb: 1.5 } } flexWrap="wrap" useFlexGap>
-					<Box component="input" type="number" inputMode="decimal" placeholder={ charge < balance ? sprintf( __( 'Cash for %s' ), money( charge ) ) : __( 'Cash received' ) } value={ cash } onChange={ ( e ) => setCash( e.target.value ) }
+					<Box component="input" type="number" inputMode="decimal" data-dk="bill-cash-input" placeholder={ charge < balance ? sprintf( __( 'Cash for %s' ), money( cashCharge ) ) : __( 'Cash received' ) } value={ cash } onChange={ ( e ) => setCash( e.target.value ) }
 						sx={ { width: 160, px: 1.25, py: 1, border: `1px solid ${ tokens.border2 }`, borderRadius: '9px', fontFamily: 'inherit', fontSize: 14, boxShadow: 'none', outline: 'none' } } />
-					<Button variant="contained" disabled={ busy || balance <= 0 || ( unsent > 0 && settles( cashN > 0 && cashN < charge ? cashN : charge ) ) } onClick={ takeCash } data-dk="bill-take-cash">{ __( 'Take cash' ) }</Button>
+					<Button variant="contained" disabled={ busy || balance <= 0 || ( unsent > 0 && settles( cashPart ? cashN : charge ) ) } onClick={ takeCash } data-dk="bill-take-cash">{ __( 'Take cash' ) }</Button>
 					{ change > 0 && <Typography sx={ { fontWeight: 700, color: tokens.green } }>{ sprintf( __( 'Change %s' ), money( change ) ) }</Typography> }
 				</Stack>
+				{ cashRounded && balance > 0 && (
+					<Typography data-dk="bill-cash-rounded" sx={ { fontSize: 12.5, color: tokens.muted, mt: -1, mb: 1.5 } }>
+						{ sprintf( __( 'In cash: %1$s (%2$s rounded). Card pays the exact amount.' ), money( cashCharge ), money( charge ) ) }
+					</Typography>
+				) }
 				{ /* Every non-cash tender needs a live authorisation, so they're all
 				     off while we're down — deliberately disabled rather than queued. */ }
 				<Stack direction="row" spacing={ 1 } flexWrap="wrap" useFlexGap>

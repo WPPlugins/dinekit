@@ -376,6 +376,15 @@ function register_routes() {
 			'permission_callback' => __NAMESPACE__ . '\\can_manage_settings',
 		)
 	);
+	register_rest_route(
+		'dinekit/v1',
+		'/emails/test',
+		array(
+			'methods'             => \WP_REST_Server::CREATABLE,
+			'callback'            => __NAMESPACE__ . '\\test_email',
+			'permission_callback' => __NAMESPACE__ . '\\can_manage_settings',
+		)
+	);
 
 	register_rest_route(
 		'dinekit/v1',
@@ -681,6 +690,19 @@ function preview_email( $request ) {
 	require_once DINEKIT_DIR . 'includes/emails.php';
 	$key = sanitize_key( (string) $request->get_param( 'key' ) );
 	return rest_ensure_response( \DineKit\Emails\preview( $key ) );
+}
+
+/**
+ * POST /emails/test — send one template, with sample details, to an address
+ * the restaurant types in. Reports whether the website handed it over.
+ *
+ * @param \WP_REST_Request $request Request.
+ * @return \WP_REST_Response
+ */
+function test_email( $request ) {
+	require_once DINEKIT_DIR . 'includes/emails.php';
+	$key = sanitize_key( (string) $request->get_param( 'key' ) );
+	return rest_ensure_response( \DineKit\Emails\send_test( (string) $request->get_param( 'to' ), $key ) );
 }
 
 /**
@@ -1260,6 +1282,7 @@ function get_state() {
 			'currency'              => isset( \DineKit\Settings\get()['currency'] ) ? \DineKit\Settings\get()['currency'] : '£',
 			'currencyPosition'      => isset( \DineKit\Settings\get()['currencyPosition'] ) ? \DineKit\Settings\get()['currencyPosition'] : 'before',
 			'servicePct'            => (float) \DineKit\Ordering\get_settings()['service_pct'],
+			'cashRounding'          => (float) \DineKit\Ordering\cash_rounding_step(),
 		)
 	);
 }

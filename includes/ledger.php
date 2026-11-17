@@ -155,6 +155,7 @@ function clean_taken_at( $raw ) {
  *     @type string $note         Refund note typed by staff.
  *     @type string $from_method  For a correction: the old method.
  *     @type string $to_method    For a correction: the new method.
+ *     @type float  $rounding     Cash rounding: the cash received minus the amount settled (0 = none).
  * }
  * @param bool $fire Fire the action now. Pass false when the caller still has
  *                   order data to save, then call fire() once it has.
@@ -206,6 +207,11 @@ function record( $args, $fire = true ) {
 		'dinekit_pay_to_method'    => sanitize_key( (string) ( $args['to_method'] ?? '' ) ),
 		'dinekit_pay_user'         => get_current_user_id(),
 	);
+	// Cash rounding: only stored when there is some, so older records read as 0.
+	$rounding = round( (float) ( $args['rounding'] ?? 0 ), 2 );
+	if ( 0.0 !== $rounding ) {
+		$meta['dinekit_pay_rounding'] = number_format( $rounding, 2, '.', '' );
+	}
 	// A refund keeps the tax it reverses, by rate, and the order lines it covers.
 	if ( ! empty( $args['tax'] ) && is_array( $args['tax'] ) ) {
 		$meta['dinekit_pay_tax'] = wp_slash( wp_json_encode( $args['tax'] ) );
@@ -365,34 +371,41 @@ function get( $id ) {
 		'correction' => 0,
 	);
 	return array(
-		'id'            => (int) $post->ID,
-		'order_id'      => (int) $m( 'order' ),
-		'order_number'  => (int) $m( 'order_number' ),
-		'kind'          => $kind,
-		'method'        => (string) $m( 'method' ),
-		'received'      => (bool) (int) $m( 'received' ),
-		'amount'        => number_format( $amount, 2, '.', '' ),
-		'signed_amount' => number_format( $amount * ( $sign[ $kind ] ?? 0 ), 2, '.', '' ),
-		'currency'      => (string) $m( 'currency' ),
-		'taken_at'      => iso( (string) $m( 'taken_at' ) ),
-		'recorded_at'   => iso( $post->post_date_gmt ),
-		'via'           => (string) $m( 'via' ),
-		'ref'           => (string) $m( 'ref' ),
-		'provider_ref'  => (string) $m( 'provider_ref' ),
-		'links_to'      => (int) $m( 'links_to' ),
-		'reason'        => (string) $m( 'reason' ),
+		'id'                     => (int) $post->ID,
+		'order_id'               => (int) $m( 'order' ),
+		'order_number'           => (int) $m( 'order_number' ),
+		'kind'                   => $kind,
+		'method'                 => (string) $m( 'method' ),
+		'received'               => (bool) (int) $m( 'received' ),
+		'amount'                 => number_format( $amount, 2, '.', '' ),
+		'signed_amount'          => number_format( $amount * ( $sign[ $kind ] ?? 0 ), 2, '.', '' ),
+		// Cash rounding. `amount` is always the money actually received;
+		// `rounding_adjustment` is that minus the amount the payment settled
+		// (positive = rounded up, negative = rounded down, 0.00 = none), and
+		// `amount_before_rounding` is what was due before rounding. On a void
+		// they describe the payment that was removed.
+		'rounding_adjustment'    => number_format( (float) $m( 'rounding' ), 2, '.', '' ),
+		'amount_before_rounding' => number_format( $amount - (float) $m( 'rounding' ), 2, '.', '' ),
+		'currency'               => (string) $m( 'currency' ),
+		'taken_at'               => iso( (string) $m( 'taken_at' ) ),
+		'recorded_at'            => iso( $post->post_date_gmt ),
+		'via'                    => (string) $m( 'via' ),
+		'ref'                    => (string) $m( 'ref' ),
+		'provider_ref'           => (string) $m( 'provider_ref' ),
+		'links_to'               => (int) $m( 'links_to' ),
+		'reason'                 => (string) $m( 'reason' ),
 		// Why staff gave the money back (refunds): a fixed key, its label in the
 		// site's language, and any note they typed. Empty when none was given.
-		'reason_code'   => (string) $m( 'reason_code' ),
-		'reason_label'  => reason_label( (string) $m( 'reason_code' ) ),
-		'note'          => (string) $m( 'note' ),
-		'from_method'   => (string) $m( 'from_method' ),
-		'to_method'     => (string) $m( 'to_method' ),
-		'user_id'       => (int) $m( 'user' ),
+		'reason_code'            => (string) $m( 'reason_code' ),
+		'reason_label'           => reason_label( (string) $m( 'reason_code' ) ),
+		'note'                   => (string) $m( 'note' ),
+		'from_method'            => (string) $m( 'from_method' ),
+		'to_method'              => (string) $m( 'to_method' ),
+		'user_id'                => (int) $m( 'user' ),
 		// Refunds: the tax reversed, by rate (positive amounts), or null when the
 		// order carries no tax. Lines: the order lines the refund covers.
-		'tax'           => json_decode( (string) $m( 'tax' ), true ),
-		'lines'         => (array) ( json_decode( (string) $m( 'lines' ), true ) ?? array() ),
+		'tax'                    => json_decode( (string) $m( 'tax' ), true ),
+		'lines'                  => (array) ( json_decode( (string) $m( 'lines' ), true ) ?? array() ),
 	);
 }
 

@@ -70,6 +70,7 @@ function order_data( $id ) {
 		'service'    => (float) get_post_meta( $id, 'dinekit_order_service', true ),
 		'tip'        => (float) get_post_meta( $id, 'dinekit_order_tip', true ),
 		'tax_added'  => $tax_added,
+		'rounding'   => \DineKit\Ordering\cash_rounding_total( $id ), // Cash rounding (signed, 0 when none).
 		'name'       => (string) get_post_meta( $id, 'dinekit_order_name', true ),
 		'email'      => (string) get_post_meta( $id, 'dinekit_order_email', true ),
 		'phone'      => (string) get_post_meta( $id, 'dinekit_order_phone', true ),
@@ -154,6 +155,9 @@ function order_inner( $d ) {
 	}
 	if ( ! empty( $d['tax_added'] ) ) {
 		$html .= '<tr><td style="padding:4px 10px;color:#64748b">' . esc_html__( 'Tax', 'dinekit' ) . '</td><td style="padding:4px 10px;text-align:right;color:#64748b">' . esc_html( money( $d['tax_added'] ) ) . '</td></tr>';
+	}
+	if ( ! empty( $d['rounding'] ) ) {
+		$html .= '<tr><td style="padding:4px 10px;color:#64748b">' . esc_html__( 'Cash rounding', 'dinekit' ) . '</td><td style="padding:4px 10px;text-align:right;color:#64748b">' . esc_html( ( $d['rounding'] < 0 ? '−' : '+' ) . money( abs( (float) $d['rounding'] ) ) ) . '</td></tr>';
 	}
 	$html .= '<tr><td style="padding:8px 10px;font-weight:800">' . esc_html__( 'Total', 'dinekit' ) . '</td>' .
 		'<td style="padding:8px 10px;text-align:right;font-weight:800">' . esc_html( money( $d['total'] ) ) . '</td></tr>';

@@ -19,12 +19,27 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Sitting length in minutes — from booking settings ("turn time"), filterable.
  *
+ * Larger parties can be given their own, longer turn time.
+ *
+ * @param int $party Party size (0 = the standard turn time).
  * @return int
  */
-function duration() {
+function duration( $party = 0 ) {
 	require_once DINEKIT_DIR . 'includes/bookings/settings.php';
-	$turn = (int) \DineKit\Bookings\Settings\get()['turn_time'];
-	return (int) apply_filters( 'dinekit_booking_duration', $turn > 0 ? $turn : 120 );
+	$s    = \DineKit\Bookings\Settings\get();
+	$turn = (int) $s['turn_time'];
+	$turn = $turn > 0 ? $turn : 120;
+	$big  = (int) ( $s['turn_big_party'] ?? 0 );
+	if ( $big > 0 && (int) $party >= $big && (int) ( $s['turn_big_mins'] ?? 0 ) > 0 ) {
+		$turn = (int) $s['turn_big_mins'];
+	}
+	/**
+	 * Filters how long a table is held for a booking, in minutes.
+	 *
+	 * @param int $turn  Minutes.
+	 * @param int $party Party size (0 when not known).
+	 */
+	return (int) apply_filters( 'dinekit_booking_duration', $turn, (int) $party );
 }
 
 /**
@@ -99,6 +114,24 @@ function service_periods( $date ) {
 }
 
 /**
+ * Has online booking for this date closed for the day? True only for today,
+ * once the venue's same-day cut-off time has passed. Guests can still book
+ * other days, and staff can still add bookings for today themselves.
+ *
+ * @param string $date Y-m-d.
+ * @return bool
+ */
+function same_day_closed( $date ) {
+	require_once DINEKIT_DIR . 'includes/bookings/settings.php';
+	$cut = (string) ( \DineKit\Bookings\Settings\get()['same_day_cutoff'] ?? '' );
+	if ( ! preg_match( '/^\d{2}:\d{2}$/', $cut ) ) {
+		return false;
+	}
+	$now = new \DateTimeImmutable( 'now', wp_timezone() );
+	return $now->format( 'Y-m-d' ) === (string) $date && $now->format( 'H:i' ) >= $cut;
+}
+
+/**
  * Bookable time slots (H:i) for a date — service periods sliced by the slot
  * interval, honouring min-notice lead time for today. Empty = closed that day.
  *
@@ -113,6 +146,9 @@ function slots_for( $date, $ignore_floor = false ) {
 
 	$floor = -1;
 	if ( ! $ignore_floor ) {
+		if ( same_day_closed( $date ) ) {
+			return array(); // Past today's cut-off: nothing left to book online today.
+		}
 		$now = new \DateTimeImmutable( 'now', wp_timezone() );
 		if ( $now->format( 'Y-m-d' ) === $date ) {
 			$floor = (int) $now->format( 'H' ) * 60 + (int) $now->format( 'i' ) + (int) $s['min_notice'] * 60;
@@ -125,6 +161,32 @@ function slots_for( $date, $ignore_floor = false ) {
 		$close = to_minutes( $p['close'] );
 		if ( $close <= $open ) {
 			$close += 1440; // Over-midnight service (e.g. 18:00 → 01:00).
+		}
+		// Fixed sittings: a service that contains one or more of the restaurant's
+		// set times offers only those (e.g. dinner at 18:00 and 20:00). A service
+		// with none of them keeps a time every $step minutes.
+		$sittings = array();
+		foreach ( (array) ( $s['fixed_times'] ?? array() ) as $fixed ) {
+			$fm = to_minutes( (string) $fixed );
+			if ( $fm < $open ) {
+				$fm += 1440; // After midnight in an over-midnight service.
+			}
+			if ( $fm >= $open && $fm < $close ) {
+				$sittings[] = $fm;
+			}
+		}
+		if ( $sittings ) {
+			foreach ( $sittings as $m ) {
+				if ( $m < $floor ) {
+					continue;
+				}
+				$wrapped = $m % 1440;
+				$label   = sprintf( '%02d:%02d', (int) floor( $wrapped / 60 ), $wrapped % 60 );
+				if ( ! isset( $by_label[ $label ] ) ) {
+					$by_label[ $label ] = $m;
+				}
+			}
+			continue;
 		}
 		// Stop before closing time: a table booked at the moment the doors shut is
 		// not a real booking.
@@ -283,20 +345,20 @@ function all_combos() {
  * @param string $date       Y-m-d.
  * @param string $time       H:i.
  * @param int    $exclude_id Booking id to ignore (editing).
+ * @param int    $party      Size of the party asking (decides how long it stays).
  * @return array<int,bool> Map of table_id => true.
  */
-function occupied_ids( $date, $time, $exclude_id = 0 ) {
+function occupied_ids( $date, $time, $exclude_id = 0, $party = 0 ) {
 	$bookings  = bookings_on( $date, $exclude_id );
-	$dur       = duration();
 	$buf       = buffer();
 	$req_start = to_minutes( $time );
-	$req_end   = $req_start + $dur;
+	$req_end   = $req_start + duration( $party );
 	$combos    = null; // Loaded lazily only if a combo booking exists.
 
 	$occupied = array();
 	foreach ( $bookings as $booking ) {
 		$b_start = to_minutes( $booking['time'] );
-		$b_end   = $b_start + $dur;
+		$b_end   = $b_start + duration( (int) ( $booking['party'] ?? 0 ) ); // Each booking holds its table for its own length.
 		if ( ! ( $req_start < $b_end + $buf && $b_start < $req_end + $buf ) ) {
 			continue; // No time overlap.
 		}
@@ -426,7 +488,7 @@ function within_pacing( $date, $time, $party, $hour_cap, $exclude_id = 0 ) {
  */
 function available_tables( $date, $time, $party, $exclude_id = 0 ) {
 	$party    = max( 1, (int) $party );
-	$occupied = occupied_ids( $date, $time, $exclude_id );
+	$occupied = occupied_ids( $date, $time, $exclude_id, $party );
 
 	$free = array();
 	foreach ( all_tables() as $table ) {
@@ -464,7 +526,7 @@ function available_tables( $date, $time, $party, $exclude_id = 0 ) {
  */
 function available_combos( $date, $time, $party, $exclude_id = 0 ) {
 	$party    = max( 1, (int) $party );
-	$occupied = occupied_ids( $date, $time, $exclude_id );
+	$occupied = occupied_ids( $date, $time, $exclude_id, $party );
 
 	$by_id = array();
 	foreach ( all_tables() as $t ) {

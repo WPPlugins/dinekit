@@ -157,8 +157,10 @@ export const api = {
 	updateTerm: ( tax, id, name, extra = {} ) => request( 'PATCH', `terms/${ tax }/${ id }`, { name, ...extra } ),
 	deleteTerm: ( tax, id ) => request( 'DELETE', `terms/${ tax }/${ id }` ),
 	saveOrder: ( payload ) => request( 'POST', 'order', payload ),
-	exportMenu: () => request( 'GET', 'menu/export' ),
-	importMenu: ( csv ) => request( 'POST', 'menu/import', { csv } ),
+	// menu = a menu id, or 0 for every dish on the site.
+	exportMenu: ( menu = 0 ) => request( 'GET', menu ? `menu/export?menu=${ menu }` : 'menu/export' ),
+	// dryRun = true changes nothing and reports what the import would do.
+	importMenu: ( csv, menu = 0, dryRun = false ) => request( 'POST', 'menu/import', { csv, menu, dryRun } ),
 	getHours: () => request( 'GET', 'hours' ),
 	saveHours: ( hours ) => request( 'POST', 'hours', hours ),
 	getQr: ( url ) => request( 'GET', 'qr?url=' + encodeURIComponent( url ) ),
@@ -201,6 +203,7 @@ export const api = {
 	getEmails: () => request( 'GET', 'emails' ),
 	saveEmails: ( data ) => request( 'POST', 'emails', data ),
 	previewEmail: ( key ) => request( 'POST', 'emails/preview', { key } ),
+	testEmail: ( to, key ) => request( 'POST', 'emails/test', { to, key } ),
 	getWording: () => request( 'GET', 'wording' ),
 	saveWording: ( overrides ) => request( 'POST', 'wording', { overrides } ),
 	saveWordingAi: ( data ) => request( 'POST', 'wording/ai', data ),

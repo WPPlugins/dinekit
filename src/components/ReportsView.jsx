@@ -102,8 +102,8 @@ export default function ReportsView( { businessType } ) {
 		const taxRows = taxTable( ( d.taxRefunds || [] ).length ? __( 'tax on sales' ) : __( 'tax by rate' ), d.tax, tt.sales );
 		const refundRows = ( d.taxRefunds || [] ).length ? [ ...taxTable( __( 'tax taken back by refunds' ), d.taxRefunds, tt.refunds ), ...taxTable( __( 'tax after refunds' ), d.taxNet, tt.net ) ] : [];
 		const moneyRows = d.money
-			? [ '', line( [ __( 'money taken' ) ] ), line( [ __( 'payments taken' ), __( 'refunds' ), __( 'taken after refunds' ), __( 'comps and on account' ), __( 'service charge' ), __( 'tips' ), __( 'discounts' ), __( 'complimentary items' ) ] ),
-				line( [ d.money.taken, d.money.refunds, d.money.net, d.money.unreceived, d.charges ? d.charges.service : '', d.charges ? d.charges.tips : '', d.charges ? d.charges.discount : '', d.charges ? ( d.charges.comps || '0.00' ) : '' ] ) ]
+			? [ '', line( [ __( 'money taken' ) ] ), line( [ __( 'payments taken' ), __( 'refunds' ), __( 'taken after refunds' ), __( 'comps and on account' ), __( 'service charge' ), __( 'tips' ), __( 'discounts' ), __( 'complimentary items' ), __( 'cash rounding' ) ] ),
+				line( [ d.money.taken, d.money.refunds, d.money.net, d.money.unreceived, d.charges ? d.charges.service : '', d.charges ? d.charges.tips : '', d.charges ? d.charges.discount : '', d.charges ? ( d.charges.comps || '0.00' ) : '', d.charges ? ( d.charges.rounding || '0.00' ) : '' ] ) ]
 			: [];
 		const csv = [ head, ...rows, ...dishes, ...taxRows, ...refundRows, ...moneyRows ].join( '\n' );
 		const a = document.createElement( 'a' );
@@ -224,6 +224,11 @@ export default function ReportsView( { businessType } ) {
 							{ d.charges && (
 								<Typography sx={ { fontSize: 13, color: tokens.ink2, mb: 1 } }>
 									{ sprintf( __( 'On these orders: service charge %1$s · tips %2$s · discounts %3$s · complimentary items %4$s' ), money( d.charges.service ), money( d.charges.tips ), money( d.charges.discount ), money( d.charges.comps || 0 ) ) }
+								</Typography>
+							) }
+							{ d.charges && Number( d.charges.rounding ) !== 0 && ! isNaN( Number( d.charges.rounding ) ) && (
+								<Typography data-dk="reports-cash-rounding" sx={ { fontSize: 13, color: tokens.ink2, mb: 1 } }>
+									{ sprintf( __( 'Cash rounding on these orders: %s (what rounding cash payments added, less what it took off).' ), ( Number( d.charges.rounding ) < 0 ? '−' : '+' ) + money( Math.abs( Number( d.charges.rounding ) ) ) ) }
 								</Typography>
 							) }
 							<Muted>{ __( 'Payments count on the day the money was taken, refunds and removed payments on the day they were made. Comps and payments on account are not money received, so they are shown on their own. Food & drink sales above is different: it is the menu price of every order placed in these dates (not cancelled), paid yet or not, before service charge, tips, discounts, refunds and any tax added on top.' ) }</Muted>

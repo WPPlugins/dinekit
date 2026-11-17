@@ -41,8 +41,14 @@ export default function BookingSettingsView( { onBack } ) {
 	const [ copied, setCopied ] = useState( false );
 	const debounce = useRef( null );
 
+	// Fixed sittings are typed as text ("18:00, 20:00") and saved as a list.
+	const [ fixedText, setFixedText ] = useState( '' );
+
 	useEffect( () => {
-		api.getBookingSettings().then( setCfg );
+		api.getBookingSettings().then( ( c ) => {
+			setCfg( c );
+			setFixedText( ( c.fixed_times || [] ).join( ', ' ) );
+		} );
 	}, [] );
 
 	const patch = ( p ) => {
@@ -136,9 +142,36 @@ export default function BookingSettingsView( { onBack } ) {
 					<Stack direction="row" spacing={ 1.5 } flexWrap="wrap" useFlexGap sx={ { mt: 1.5 } }>
 						{ num( __( 'Slot gap (min)' ), 'slot_interval', 5, 240 ) }
 						{ num( __( 'Turn time (min)' ), 'turn_time', 15, 480, __( 'How long a table is held' ) ) }
+						{ num( __( 'Longer for parties of' ), 'turn_big_party', 0, 100, __( 'Guests or more · 0 = same for all' ), 190 ) }
+						{ cfg.turn_big_party > 0 && num( __( 'Their turn time (min)' ), 'turn_big_mins', 15, 600, __( 'How long a large party’s table is held' ), 190 ) }
 						{ num( __( 'Buffer (min)' ), 'buffer', 0, 120, __( 'Gap between sittings' ) ) }
 						{ num( __( '"Check table" alert (min)' ), 'check_mins', 0, 120, __( 'Flash a table nobody has visited in N min on the Take Order floor · 0 = off' ) ) }
 					</Stack>
+					<TextField
+						label={ __( 'Fixed sitting times (optional)' ) }
+						size="small"
+						value={ fixedText }
+						onChange={ ( e ) => {
+							setFixedText( e.target.value );
+							patch( { fixed_times: e.target.value.split( /[\s,;]+/ ).filter( Boolean ) } );
+						} }
+						placeholder="18:00, 20:00" // wording-ignore
+						data-dk="booking-fixed-times"
+						fullWidth
+						sx={ { mt: 1.5, maxWidth: 520 } }
+						helperText={ __( 'For set sittings, type the arrival times guests may choose, for example 18:00, 20:00. A service (lunch, dinner) that contains one of these times offers only these times; your other services keep a time every “Slot gap” minutes. Leave empty to offer times all through every service.' ) }
+					/>
+					<TextField
+						label={ __( 'Stop online bookings for today at (optional)' ) }
+						size="small"
+						type="time"
+						value={ cfg.same_day_cutoff || '' }
+						onChange={ ( e ) => patch( { same_day_cutoff: e.target.value } ) }
+						data-dk="booking-same-day-cutoff"
+						sx={ { mt: 1.5, width: 320, display: 'block' } }
+						InputLabelProps={ { shrink: true } }
+						helperText={ __( 'After this time, guests can no longer book online for the same day, whatever time they want to come. Tomorrow and later stay open, and you can still add bookings for today yourself. Leave empty for no cut-off.' ) }
+					/>
 					<Typography sx={ { fontSize: 12, color: tokens.muted2, mt: 1.5 } }>
 						{ tx( __( 'Bookable times follow your %1$s — set separate lunch & dinner services, closed days and holidays there and the widget updates automatically. First/Last booking above are only used as a fallback until you’ve set your Opening Hours.' ), <strong>{ __( 'Opening Hours' ) }</strong> ) }
 					</Typography>

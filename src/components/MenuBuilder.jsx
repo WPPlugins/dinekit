@@ -188,7 +188,7 @@ export default function MenuBuilder( { store, openItemId, onOpenItem } ) {
 	const exportCsv = async () => {
 		setCsvBusy( true );
 		try {
-			const res = await api.exportMenu();
+			const res = await api.exportMenu( selectedMenu );
 			const blob = new Blob( [ res.csv ], { type: 'text/csv;charset=utf-8;' } );
 			const url = URL.createObjectURL( blob );
 			const a = document.createElement( 'a' );
@@ -205,14 +205,34 @@ export default function MenuBuilder( { store, openItemId, onOpenItem } ) {
 			setCsvBusy( false );
 		}
 	};
-	const importCsv = async ( file ) => {
+	// Import is two steps: a preview that changes nothing, then the real thing.
+	const [ csvPreview, setCsvPreview ] = useState( null ); // { csv, name, r }
+	const previewCsv = async ( file ) => {
 		if ( ! file ) {
 			return;
 		}
 		setCsvBusy( true );
 		try {
 			const csv = await file.text();
-			const r = await api.importMenu( csv );
+			const r = await api.importMenu( csv, selectedMenu, true );
+			setCsvPreview( { csv, name: file.name, r } );
+		} catch ( e ) {
+			toast.error( __( 'Import failed' ), e.message );
+		} finally {
+			setCsvBusy( false );
+			if ( fileRef.current ) {
+				fileRef.current.value = '';
+			}
+		}
+	};
+	const importCsv = async () => {
+		if ( ! csvPreview ) {
+			return;
+		}
+		setCsvBusy( true );
+		try {
+			const r = await api.importMenu( csvPreview.csv, selectedMenu, false );
+			setCsvPreview( null );
 			await store.reload();
 			const bits = [];
 			if ( r.created ) {
@@ -223,6 +243,9 @@ export default function MenuBuilder( { store, openItemId, onOpenItem } ) {
 			}
 			if ( r.sectionsCreated ) {
 				bits.push( sprintf( _n( '%d new section', '%d new sections', r.sectionsCreated ), r.sectionsCreated ) );
+			}
+			if ( r.unchanged ) {
+				bits.push( sprintf( __( '%d unchanged' ), r.unchanged ) );
 			}
 			if ( r.skipped ) {
 				bits.push( sprintf( __( '%d skipped' ), r.skipped ) );
@@ -757,7 +780,11 @@ export default function MenuBuilder( { store, openItemId, onOpenItem } ) {
 					<Typography sx={ { fontSize: 12.5, color: tokens.muted, mr: 0.5 } }>{ __( 'Bulk edit' ) }</Typography>
 					<Button size="small" variant="outlined" startIcon={ <FileDownloadIcon /> } disabled={ csvBusy } onClick={ exportCsv }>{ __( 'Export CSV' ) }</Button>
 					<Button size="small" variant="outlined" startIcon={ <FileUploadIcon /> } disabled={ csvBusy } onClick={ () => fileRef.current && fileRef.current.click() }>{ __( 'Import CSV' ) }</Button>
-					<Typography sx={ { fontSize: 11.5, color: tokens.muted2 } }>{ __( 'Export to a spreadsheet, edit, and re-import — dishes keep their ID so edits update the right dish. Importing never deletes anything.' ) }</Typography>
+					<Typography sx={ { fontSize: 11.5, color: tokens.muted2 } }>
+						{ selectedMenuName
+							? sprintf( __( 'Exports the dishes on “%s” and imports into it. Dishes keep their ID so edits update the right dish, and you see what will change before anything is saved. Importing never deletes anything.' ), selectedMenuName )
+							: __( 'Exports every dish. Dishes keep their ID so edits update the right dish, and you see what will change before anything is saved. Importing never deletes anything.' ) }
+					</Typography>
 				</Stack>
 			) }
 
@@ -834,7 +861,7 @@ export default function MenuBuilder( { store, openItemId, onOpenItem } ) {
 				ref={ fileRef }
 				type="file"
 				accept=".csv,text/csv"
-				onChange={ ( e ) => importCsv( e.target.files && e.target.files[ 0 ] ) }
+				onChange={ ( e ) => previewCsv( e.target.files && e.target.files[ 0 ] ) }
 				sx={ { display: 'none' } }
 			/>
 
@@ -856,6 +883,52 @@ export default function MenuBuilder( { store, openItemId, onOpenItem } ) {
 				/>
 			) }
 
+			<ConfirmDialog
+				open={ !! csvPreview }
+				destructive={ false }
+				title={ __( 'Check before you import' ) }
+				message={ csvPreview ? ( selectedMenuName
+					? sprintf( __( '%1$s, into “%2$s”. Nothing has been changed yet.' ), csvPreview.name, selectedMenuName )
+					: sprintf( __( '%s. Nothing has been changed yet.' ), csvPreview.name ) ) : '' }
+				confirmLabel={ __( 'Import' ) }
+				cancelLabel={ __( 'Cancel' ) }
+				busy={ csvBusy }
+				confirmDisabled={ !! csvPreview && ! csvPreview.r.created && ! csvPreview.r.updated }
+				onConfirm={ importCsv }
+				onCancel={ () => setCsvPreview( null ) }
+				details={ csvPreview && (
+					<Box data-dk="csv-preview">
+						<Stack direction="row" spacing={ 1 } flexWrap="wrap" useFlexGap sx={ { mb: 1 } }>
+							<Chip size="small" data-dk="csv-preview-created" label={ sprintf( _n( '%d new dish', '%d new dishes', csvPreview.r.created ), csvPreview.r.created ) } sx={ { bgcolor: tokens.soft, fontWeight: 600 } } />
+							<Chip size="small" data-dk="csv-preview-updated" label={ sprintf( _n( '%d dish updated', '%d dishes updated', csvPreview.r.updated ), csvPreview.r.updated ) } sx={ { bgcolor: tokens.soft, fontWeight: 600 } } />
+							<Chip size="small" data-dk="csv-preview-unchanged" label={ sprintf( __( '%d unchanged' ), csvPreview.r.unchanged || 0 ) } sx={ { bgcolor: tokens.soft, fontWeight: 600 } } />
+							{ csvPreview.r.skipped > 0 && <Chip size="small" data-dk="csv-preview-skipped" label={ sprintf( __( '%d skipped' ), csvPreview.r.skipped ) } sx={ { bgcolor: tokens.soft, fontWeight: 600 } } /> }
+							{ csvPreview.r.sectionsCreated > 0 && <Chip size="small" label={ sprintf( _n( '%d new section', '%d new sections', csvPreview.r.sectionsCreated ), csvPreview.r.sectionsCreated ) } sx={ { bgcolor: tokens.soft, fontWeight: 600 } } /> }
+						</Stack>
+						{ csvPreview.r.sharedUpdated > 0 && (
+							<Alert severity="warning" sx={ { mb: 1 } } data-dk="csv-preview-shared">
+								{ sprintf( _n( '%d of the dishes being updated is also on another menu. The change will show there too.', '%d of the dishes being updated are also on other menus. The changes will show there too.', csvPreview.r.sharedUpdated ), csvPreview.r.sharedUpdated ) }
+							</Alert>
+						) }
+						{ ( csvPreview.r.warnings || [] ).length > 0 && (
+							<Box data-dk="csv-preview-warnings" sx={ { maxHeight: 160, overflowY: 'auto', border: `1px solid ${ tokens.border }`, borderRadius: 1, p: 1 } }>
+								{ csvPreview.r.warnings.map( ( w, i ) => (
+									<Typography key={ i } sx={ { fontSize: 12.5, color: tokens.ink2, mb: 0.5 } }>{ w }</Typography>
+								) ) }
+								{ csvPreview.r.moreWarnings > 0 && <Typography sx={ { fontSize: 12.5, color: tokens.muted } }>{ sprintf( __( 'And %d more.' ), csvPreview.r.moreWarnings ) }</Typography> }
+							</Box>
+						) }
+						{ ( csvPreview.r.unknownAllergens || [] ).length > 0 && (
+							<Typography sx={ { fontSize: 12.5, color: tokens.ink2, mt: 1 } }>
+								{ sprintf( __( 'Allergens not recognised, which will be left off: %s. Add them under Allergens first.' ), csvPreview.r.unknownAllergens.join( ', ' ) ) }
+							</Typography>
+						) }
+						{ ! csvPreview.r.created && ! csvPreview.r.updated && (
+							<Typography sx={ { fontSize: 12.5, color: tokens.muted, mt: 1 } }>{ __( 'There is nothing to import: every dish in the file already matches your menu, or was skipped.' ) }</Typography>
+						) }
+					</Box>
+				) }
+			/>
 			<ConfirmDialog
 				open={ !! deletingSection }
 				title={ sprintf( __( 'Delete the “%s” section?' ), deletingSection?.name ) }

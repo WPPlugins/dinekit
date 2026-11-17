@@ -620,6 +620,7 @@ function upcoming_table_bookings( $table_ids ) {
 			'date'      => (string) get_post_meta( $post->ID, 'dinekit_date', true ),
 			'time'      => (string) get_post_meta( $post->ID, 'dinekit_time', true ),
 			'party'     => (int) get_post_meta( $post->ID, 'dinekit_party', true ),
+			'duration'  => booking_minutes( (int) get_post_meta( $post->ID, 'dinekit_party', true ) ),
 			'name'      => (string) get_post_meta( $post->ID, 'dinekit_name', true ),
 			'tableId'   => $tid,
 			'tableName' => get_the_title( $tid ),
@@ -1209,9 +1210,20 @@ function guest_no_show_count( $email, $phone ) {
 }
 
 /**
- * Serialize a booking.
+ * How long a booking of this size holds its table, in minutes.
  *
- * @param int $id Booking post id.
+ * @param int $party Party size.
+ * @return int
+ */
+function booking_minutes( $party ) {
+	require_once DINEKIT_DIR . 'includes/bookings/availability.php';
+	return Availability\duration( (int) $party );
+}
+
+/**
+ * One booking, shaped for the admin screens.
+ *
+ * @param int $id Booking id.
  * @return array<string,mixed>
  */
 function booking_response( $id ) {
@@ -1226,6 +1238,7 @@ function booking_response( $id ) {
 		'date'            => (string) get_post_meta( $id, 'dinekit_date', true ),
 		'time'            => (string) get_post_meta( $id, 'dinekit_time', true ),
 		'party'           => (int) get_post_meta( $id, 'dinekit_party', true ),
+		'duration'        => booking_minutes( (int) get_post_meta( $id, 'dinekit_party', true ) ),
 		'tableId'         => $table_id,
 		'comboId'         => $combo_id,
 		'table'           => $combo_id ? get_the_title( $combo_id ) : ( $table_id ? get_the_title( $table_id ) : '' ),
@@ -1375,6 +1388,9 @@ function create_booking( $request ) {
 	require_once DINEKIT_DIR . 'includes/bookings/emails.php';
 	\DineKit\Bookings\Emails\new_booking( $post_id, false );
 
+	/** This action is documented in includes/bookings/rest.php (public_book). */
+	do_action( 'dinekit_booking_created', (int) $post_id, booking_response( (int) $post_id ), 'admin' );
+
 	// Optional confirmation SMS (module guards toggles/config/phone/dedupe).
 	require_once DINEKIT_DIR . 'includes/sms.php';
 	\DineKit\SMS\booking_confirmed( $post_id );
@@ -1477,6 +1493,15 @@ function update_booking( $request ) {
 				\DineKit\Activity\log( 'booking', sprintf( __( 'Cancelled booking — %s', 'dinekit' ), $who ) );
 			}
 		}
+		/**
+		 * Fires when a booking moves to another status (confirmed, seated, cancelled …).
+		 *
+		 * @param int                 $id         Booking id.
+		 * @param string              $new_status The status it has now.
+		 * @param string              $old_status The status it had.
+		 * @param array<string,mixed> $booking    The booking, as the admin screens read it.
+		 */
+		do_action( 'dinekit_booking_status_changed', (int) $id, $new_status, $old_status, booking_response( (int) $id ) );
 	}
 
 	// Archive / restore (bookings are never hard-deleted).
@@ -1921,6 +1946,9 @@ function validate_when( $date, $time, $party, $cfg ) {
 	if ( $ts < $now + (int) $cfg['min_notice'] * HOUR_IN_SECONDS ) {
 		return 'notice';
 	}
+	if ( Availability\same_day_closed( $date ) ) {
+		return 'cutoff'; // Online booking for today has closed.
+	}
 	if ( $ts > $now + (int) $cfg['max_days_ahead'] * DAY_IN_SECONDS ) {
 		return 'toofar';
 	}
@@ -1954,6 +1982,8 @@ function public_slots( $request ) {
 			// ("7:30 PM" on a US site). Values stay H:i — that's the API.
 			'slotLabels' => time_labels( $slots ),
 			'closed'     => empty( $slots ),
+			// True when the day is open but online booking for today has closed.
+			'cutoff'     => empty( $slots ) && Availability\same_day_closed( $date ),
 		)
 	);
 }
@@ -2123,6 +2153,15 @@ function public_book( $request ) {
 
 	require_once DINEKIT_DIR . 'includes/bookings/emails.php';
 	\DineKit\Bookings\Emails\new_booking( $post_id );
+
+	/**
+	 * Fires once a new booking has been saved (and its emails sent).
+	 *
+	 * @param int                 $post_id Booking id.
+	 * @param array<string,mixed> $booking The booking, as the admin screens read it.
+	 * @param string              $source  'online' (the public form) or 'admin' (entered by staff).
+	 */
+	do_action( 'dinekit_booking_created', (int) $post_id, booking_response( (int) $post_id ), 'online' );
 
 	// Auto-confirmed online booking → optional confirmation SMS.
 	require_once DINEKIT_DIR . 'includes/sms.php';

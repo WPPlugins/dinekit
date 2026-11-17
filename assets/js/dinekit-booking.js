@@ -191,7 +191,7 @@
 					if ( ! slots.length ) {
 						timeEl.innerHTML = '';
 						submitEl.disabled = true;
-						say( availEl, '✗ ' + ( t.closedDay || 'Sorry, we’re closed that day.' ), 'is-no' );
+						say( availEl, '✗ ' + ( d && d.cutoff && t.cutoffDay ? t.cutoffDay : ( t.closedDay || 'Sorry, we’re closed that day.' ) ), 'is-no' );
 						return;
 					}
 					submitEl.disabled = false;

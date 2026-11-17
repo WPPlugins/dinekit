@@ -1213,8 +1213,16 @@ function OrderSettings() {
 			</SGroup>
 
 			<SGroup title={ __( 'Money' ) }>
-				<SRow title={ __( 'Minimum order' ) } desc={ __( 'The smallest basket the checkout accepts. 0 = no minimum.' ) } last>
+				<SRow title={ __( 'Minimum order' ) } desc={ __( 'The smallest basket the checkout accepts. 0 = no minimum.' ) }>
 					<TextField type="number" size="small" value={ cfg.min_order } onChange={ ( e ) => patch( { min_order: Math.max( 0, parseFloat( e.target.value ) || 0 ) } ) } sx={ { width: 110 } } />
+				</SRow>
+				<SRow title={ __( 'Round cash payments' ) } desc={ __( 'For countries where small coins are not used. Each cash payment at the till is rounded to the nearest step, for example 99.70 becomes 100.00. Card and online payments are always the exact amount.' ) } last>
+					<Select size="small" data-dk="order-cash-rounding" value={ String( Number( cfg.cash_rounding ) || 0 ) } onChange={ ( e ) => patch( { cash_rounding: Number( e.target.value ) || 0 } ) } sx={ { width: 200, fontSize: 13 } }>
+						<MenuItem value="0" sx={ { fontSize: 13 } }>{ __( 'No rounding' ) }</MenuItem>
+						{ [ 0.05, 0.1, 0.5, 1, 5, 10 ].map( ( s ) => (
+							<MenuItem key={ s } value={ String( s ) } sx={ { fontSize: 13 } }>{ sprintf( __( 'To the nearest %s' ), s < 1 ? s.toFixed( 2 ) : String( s ) ) }</MenuItem>
+						) ) }
+					</Select>
 				</SRow>
 			</SGroup>
 

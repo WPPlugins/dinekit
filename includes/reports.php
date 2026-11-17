@@ -402,7 +402,9 @@ function range_data( $from, $to, $with_prev = true ) {
 		'tips'     => 0.0,
 		'discount' => 0.0,
 		'comps'    => 0.0,
+		'rounding' => 0.0, // Cash rounding: up minus down (signed).
 	);
+	require_once DINEKIT_DIR . 'includes/ordering/ordering.php';
 	foreach ( orders_between( $from, $to ) as $order_id ) {
 		$post = get_post( $order_id );
 		if ( ! $post ) {
@@ -427,8 +429,9 @@ function range_data( $from, $to, $with_prev = true ) {
 		if ( $with_prev ) {
 			$summary = sale_tax( $post->ID );
 			add_tax_rows( $tax_map, $summary ? $summary['rows'] : array() );
-			$charges['service'] += (float) get_post_meta( $post->ID, 'dinekit_order_service', true );
-			$charges['tips']    += (float) get_post_meta( $post->ID, 'dinekit_order_tip', true );
+			$charges['service']  += (float) get_post_meta( $post->ID, 'dinekit_order_service', true );
+			$charges['tips']     += (float) get_post_meta( $post->ID, 'dinekit_order_tip', true );
+			$charges['rounding'] += \DineKit\Ordering\cash_rounding_total( $post->ID );
 			// Complimentary items apart from the other discounts.
 			$comp                 = array_sum( \DineKit\Tax\comp_amounts( $post->ID ) );
 			$charges['comps']    += $comp;

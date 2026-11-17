@@ -28,11 +28,15 @@ function defaults() {
 		'min_party'       => 1,
 		'max_party'       => 8,
 		'min_notice'      => 2,     // Hours of lead time required.
+		'same_day_cutoff' => '',    // H:i after which guests can no longer book online for today ('' = off).
 		'max_days_ahead'  => 90,
 		'slot_interval'   => 30,    // Minutes between selectable times.
+		'fixed_times'     => array(), // Fixed sittings (H:i). A service containing any of them offers only those.
 		'open_time'       => '12:00',
 		'close_time'      => '22:00',
 		'turn_time'       => 120,   // Minutes a table is held per sitting.
+		'turn_big_party'  => 0,     // Parties of this size or more get their own turn time (0 = off).
+		'turn_big_mins'   => 180,   // Their turn time, minutes.
 		'buffer'          => 0,     // Minutes between sittings on the same table.
 		'check_mins'      => 0,     // Flash an occupied table not visited in N mins (0 = off).
 		'deposit_over'    => 0,     // Party >= this needs a deposit (0 = off).
@@ -93,6 +97,8 @@ function save( $data ) {
 		'max_days_ahead'  => array( 1, 730 ),
 		'slot_interval'   => array( 5, 240 ),
 		'turn_time'       => array( 15, 480 ),
+		'turn_big_party'  => array( 0, 100 ),
+		'turn_big_mins'   => array( 15, 600 ),
 		'buffer'          => array( 0, 120 ),
 		'check_mins'      => array( 0, 120 ),
 		'deposit_over'    => array( 0, 100 ),
@@ -133,6 +139,24 @@ function save( $data ) {
 	}
 	if ( isset( $data['intro'] ) ) {
 		$current['intro'] = sanitize_text_field( (string) $data['intro'] );
+	}
+	// Same-day cut-off: a time of day, or empty for none.
+	if ( isset( $data['same_day_cutoff'] ) ) {
+		$cut                        = trim( (string) $data['same_day_cutoff'] );
+		$current['same_day_cutoff'] = ( preg_match( '/^(\d{1,2})[:.](\d{2})$/', $cut, $m ) && (int) $m[1] < 24 && (int) $m[2] < 60 ) ? sprintf( '%02d:%02d', (int) $m[1], (int) $m[2] ) : '';
+	}
+	// Fixed sittings: a list, or text such as "18:00, 20:00" / "18.00 20:00".
+	if ( isset( $data['fixed_times'] ) ) {
+		$raw   = is_array( $data['fixed_times'] ) ? $data['fixed_times'] : preg_split( '/[\s,;]+/', (string) $data['fixed_times'] );
+		$times = array();
+		foreach ( (array) $raw as $t ) {
+			if ( preg_match( '/^(\d{1,2})[:.](\d{2})$/', trim( (string) $t ), $m ) && (int) $m[1] < 24 && (int) $m[2] < 60 ) {
+				$times[] = sprintf( '%02d:%02d', (int) $m[1], (int) $m[2] );
+			}
+		}
+		$times = array_values( array_unique( $times ) );
+		sort( $times );
+		$current['fixed_times'] = array_slice( $times, 0, 24 );
 	}
 
 	update_option( OPTION, $current );

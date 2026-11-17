@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Box, Stack, Typography, TextField, MenuItem, Select, Chip, CircularProgress, Divider } from '../ui';
+import { Box, Stack, Typography, TextField, MenuItem, Select, Chip, CircularProgress, Divider, Button } from '../ui';
 import { tokens } from '../theme';
 import { copyToClipboard } from '../lib/copy-text';
 import { api } from '../api/client';
@@ -16,6 +16,9 @@ export default function EmailsView() {
 	const [ sel, setSel ] = useState( '' );
 	const [ preview, setPreview ] = useState( null );
 	const debounce = useRef( null );
+	const [ testTo, setTestTo ] = useState( '' );
+	const [ testing, setTesting ] = useState( false );
+	const [ testResult, setTestResult ] = useState( null );
 
 	useEffect( () => {
 		api.getEmails().then( ( c ) => {
@@ -39,6 +42,18 @@ export default function EmailsView() {
 		debounce.current = setTimeout( () => {
 			api.saveEmails( next ).then( () => api.previewEmail( sel ).then( setPreview ) );
 		}, 500 );
+	};
+
+	// Test send: save any pending edit first, so the test uses what is on screen.
+	const sendTest = () => {
+		setTesting( true );
+		setTestResult( null );
+		clearTimeout( debounce.current );
+		api.saveEmails( cfg )
+			.then( () => api.testEmail( testTo.trim(), sel ) )
+			.then( setTestResult )
+			.catch( ( e ) => setTestResult( { ok: false, error: ( e && e.message ) || '' } ) )
+			.finally( () => setTesting( false ) );
 	};
 
 	const setBrand = ( patch ) => persist( { ...cfg, ...patch } );
@@ -83,7 +98,20 @@ export default function EmailsView() {
 								<TextField label={ __( 'Logo URL' ) } size="small" value={ cfg.logo } onChange={ ( e ) => setBrand( { logo: e.target.value } ) } placeholder="https://…/logo.png" sx={ { flex: 1 } } helperText={ __( 'Optional — falls back to your site name' ) } />
 							</Stack>
 							<TextField label={ __( 'Sender name' ) } size="small" value={ cfg.from_name } onChange={ ( e ) => setBrand( { from_name: e.target.value } ) } fullWidth />
-							<TextField label={ __( 'Reply-to email' ) } size="small" type="email" value={ cfg.reply_to } onChange={ ( e ) => setBrand( { reply_to: e.target.value } ) } fullWidth />
+							<TextField
+								label={ __( 'Sender email address' ) }
+								size="small"
+								type="email"
+								value={ cfg.from_email || '' }
+								onChange={ ( e ) => setBrand( { from_email: e.target.value } ) }
+								fullWidth
+								placeholder={ cfg.site_email || '' }
+								data-dk="emails-from-email"
+								helperText={ cfg.site_email
+									? sprintf( __( 'The address guests see your emails come from. Leave empty to use your website’s own address (%s). Use an address at your own website’s domain, otherwise emails may land in spam.' ), cfg.site_email )
+									: __( 'The address guests see your emails come from. Use an address at your own website’s domain, otherwise emails may land in spam.' ) }
+							/>
+							<TextField label={ __( 'Reply-to email' ) } size="small" type="email" value={ cfg.reply_to } onChange={ ( e ) => setBrand( { reply_to: e.target.value } ) } fullWidth helperText={ __( 'Where a guest’s reply goes when they answer one of your emails.' ) } />
 							<TextField label={ __( 'Footer text' ) } size="small" value={ cfg.footer } onChange={ ( e ) => setBrand( { footer: e.target.value } ) } fullWidth placeholder={ __( 'e.g. 12 High St · 01234 567890 · Reply to change your booking' ) } />
 						</Stack>
 					</Card>
@@ -109,6 +137,39 @@ export default function EmailsView() {
 								</Stack>
 							</Box>
 						</Stack>
+					</Card>
+
+					<Card sx={ { p: 2.5 } }>
+						<Typography sx={ { fontWeight: 650, fontSize: 15, mb: 0.5 } }>{ __( 'Send a test email' ) }</Typography>
+						<Typography sx={ { fontSize: 13, color: tokens.muted, mb: 1.5 } }>
+							{ __( 'Sends the email chosen above, with sample details, to any address. Use it to check that your website’s emails arrive and how they look.' ) }
+						</Typography>
+						<Stack direction="row" spacing={ 1 } alignItems="flex-start">
+							<TextField
+								label={ __( 'Send it to' ) }
+								size="small"
+								type="email"
+								value={ testTo }
+								onChange={ ( e ) => { setTestTo( e.target.value ); setTestResult( null ); } }
+								sx={ { flex: 1 } }
+								data-dk="emails-test-to"
+							/>
+							<Button variant="contained" onClick={ sendTest } disabled={ testing || ! testTo.trim() } data-dk="emails-test-send">
+								{ testing ? __( 'Sending…' ) : __( 'Send test' ) }
+							</Button>
+						</Stack>
+						{ testResult && testResult.ok && (
+							<Typography data-dk="emails-test-ok" sx={ { fontSize: 13, color: tokens.green, mt: 1.25 } }>
+								{ sprintf( __( 'Sent to %1$s from %2$s. If it has not arrived in a few minutes, check the spam folder. If it is not there either, your website’s email service is not delivering, and whoever looks after your website or hosting can fix that.' ), testResult.to, testResult.from ) }
+							</Typography>
+						) }
+						{ testResult && ! testResult.ok && (
+							<Typography data-dk="emails-test-fail" sx={ { fontSize: 13, color: tokens.red, mt: 1.25 } }>
+								{ testResult.error
+									? sprintf( __( 'Your website could not send the email. It said: %s' ), testResult.error )
+									: __( 'Your website could not send the email. Whoever looks after your website or hosting can check its email setup.' ) }
+							</Typography>
+						) }
 					</Card>
 				</Stack>
 

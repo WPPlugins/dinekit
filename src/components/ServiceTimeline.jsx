@@ -89,7 +89,9 @@ export default function ServiceTimeline( { bookings, tables, areas, combos, even
 				return false;
 			}
 			const os = toMin( o.time );
-			return os < startMin + turnMin && os + turnMin > startMin;
+			// Each booking holds its table for its own length (large parties may stay longer).
+			const mine = ( bookings.find( ( x ) => x.id === selfId ) || {} ).duration || turnMin;
+			return os < startMin + mine && os + ( o.duration || turnMin ) > startMin;
 		} );
 
 	// The drag listens on WINDOW, not the block: React re-renders while the
@@ -173,7 +175,7 @@ export default function ServiceTimeline( { bookings, tables, areas, combos, even
 	const Block = ( { b } ) => {
 		const start = Math.max( openMin, toMin( b.time ) );
 		const left = ( ( start - openMin ) / span ) * 100;
-		const width = Math.max( 4, Math.min( 100 - left, ( turnMin / span ) * 100 ) );
+		const width = Math.max( 4, Math.min( 100 - left, ( ( b.duration || turnMin ) / span ) * 100 ) );
 		const soft = 'provisional' === b.status || 'waitlist' === b.status;
 		const isOrigin = drag && drag.id === b.id;
 		let tip = sprintf( __( '%1$s · %2$s · %3$sp · %4$s' ), b.time, b.name || __( 'Guest' ), b.party, 'waitlist' === b.status ? __( 'Waitlist' ) : statusMeta( b.status ).label );
@@ -234,7 +236,8 @@ export default function ServiceTimeline( { bookings, tables, areas, combos, even
 	// the row under the pointer. Red = collides with another booking there.
 	const DragPreview = () => {
 		const left = ( ( drag.min - openMin ) / span ) * 100;
-		const width = Math.max( 4, Math.min( 100 - left, ( turnMin / span ) * 100 ) );
+		const dragged = ( bookings.find( ( x ) => x.id === drag.id ) || {} ).duration || turnMin;
+		const width = Math.max( 4, Math.min( 100 - left, ( dragged / span ) * 100 ) );
 		return (
 			<Box
 				sx={ {

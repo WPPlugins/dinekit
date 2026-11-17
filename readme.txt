@@ -4,7 +4,7 @@ Tags: restaurant menu, online ordering, restaurant reservations, qr menu, allerg
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.2.34
+Stable tag: 1.2.36
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -158,6 +158,14 @@ To build the admin app from source: `npm install` then `npm run build` (Vite).
 14. The till knows the guest — open a table and see who's sitting there: VIP flag, allergies, the booking's note and their standing service note, right above the order pad.
 
 == Changelog ==
+
+= 1.2.36 =
+* New: addressed customer requests.
+* New: choose the address your guest emails are sent from, and send yourself a test email.
+* New: fixed sitting times, a longer table time for large parties, and a time to stop online bookings for today, in the booking settings.
+* New: round cash payments at the till to a step you choose. Card payments stay exact.
+* Improved: menu CSV export per menu that opens correctly in Excel, and an import preview before anything is saved.
+* New for developers: actions when a booking is created or changes status, and cash rounding fields on payment records.
 
 = 1.2.34 =
 * New: addressed customer requests.

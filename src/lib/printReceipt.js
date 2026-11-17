@@ -41,6 +41,7 @@ export function printReceipt( o, changeGiven, money ) {
 		extra.push( `<tr><td>${ esc( __( 'Discount' ) ) }</td><td class="r">−${ money( o.discount ) }</td></tr>` );
 	}
 	if ( Number( o.taxAdded ) ) extra.push( `<tr><td>${ esc( __( 'Tax' ) ) }</td><td class="r">${ money( o.taxAdded ) }</td></tr>` );
+	if ( Number( o.cashRounding ) ) extra.push( `<tr class="dinekit-receipt-rounding"><td>${ esc( __( 'Cash rounding' ) ) }</td><td class="r">${ Number( o.cashRounding ) < 0 ? '−' : '+' }${ money( Math.abs( Number( o.cashRounding ) ) ) }</td></tr>` ); // wording-ignore
 	const tenders = ( o.tenders || [] ).map( ( t ) => `<tr><td>${ esc( tenderLabel( t.type ) ) }</td><td class="r">${ money( t.amount ) }</td></tr>` ).join( '' );
 	printDoc(
 		sprintf( __( 'Receipt #%s' ), o.number ),

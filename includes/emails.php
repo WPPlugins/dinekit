@@ -66,15 +66,18 @@ function template_defaults() {
  */
 function get() {
 	$defaults = array(
-		'accent'    => '#4f46e5',
-		'logo'      => '',
-		'footer'    => '',
-		'from_name' => (string) wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ),
-		'reply_to'  => (string) get_option( 'admin_email' ),
-		'templates' => array(),
+		'accent'     => '#4f46e5',
+		'logo'       => '',
+		'footer'     => '',
+		'from_name'  => (string) wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ),
+		'from_email' => '',
+		'reply_to'   => (string) get_option( 'admin_email' ),
+		'templates'  => array(),
 	);
 	$stored   = get_option( OPTION );
 	$s        = is_array( $stored ) ? wp_parse_args( $stored, $defaults ) : $defaults;
+	// The address used when no sender address is set (shown on the Emails screen, never saved).
+	$s['site_email'] = (string) get_option( 'admin_email' );
 	// Merge each template over its default so new templates appear automatically.
 	$tpl = array();
 	foreach ( template_defaults() as $key => $def ) {
@@ -112,6 +115,10 @@ function save( $data ) {
 	if ( isset( $data['from_name'] ) ) {
 		$current['from_name'] = sanitize_text_field( (string) $data['from_name'] );
 	}
+	if ( isset( $data['from_email'] ) ) {
+		$email                 = sanitize_email( (string) $data['from_email'] );
+		$current['from_email'] = is_email( $email ) ? $email : '';
+	}
 	if ( isset( $data['reply_to'] ) ) {
 		$email               = sanitize_email( (string) $data['reply_to'] );
 		$current['reply_to'] = is_email( $email ) ? $email : '';
@@ -132,13 +139,13 @@ function save( $data ) {
 		$stored              = get_option( OPTION );
 		$stored              = is_array( $stored ) ? $stored : array();
 		$stored['templates'] = $save_tpl;
-		$branding            = array_intersect_key( $current, array_flip( array( 'accent', 'logo', 'footer', 'from_name', 'reply_to' ) ) );
+		$branding            = array_intersect_key( $current, array_flip( array( 'accent', 'logo', 'footer', 'from_name', 'from_email', 'reply_to' ) ) );
 		update_option( OPTION, array_merge( $stored, $branding ) );
 		return get();
 	}
 	$stored = get_option( OPTION );
 	$stored = is_array( $stored ) ? $stored : array();
-	update_option( OPTION, array_merge( $stored, array_intersect_key( $current, array_flip( array( 'accent', 'logo', 'footer', 'from_name', 'reply_to' ) ) ) ) );
+	update_option( OPTION, array_merge( $stored, array_intersect_key( $current, array_flip( array( 'accent', 'logo', 'footer', 'from_name', 'from_email', 'reply_to' ) ) ) ) );
 	return get();
 }
 
@@ -176,6 +183,61 @@ function template( $key, $vars = array() ) {
 }
 
 /**
+ * The address guest emails are sent from: the restaurant's own choice on the
+ * Emails screen, otherwise the website's admin address (as before 1.2.36).
+ *
+ * @return string
+ */
+function sender_address() {
+	$s = get();
+	if ( ! empty( $s['from_email'] ) && is_email( $s['from_email'] ) ) {
+		return (string) $s['from_email'];
+	}
+	return (string) get_option( 'admin_email' );
+}
+
+/**
+ * Send one template, filled with sample details, to an address the restaurant
+ * types in, and report plainly whether the website handed it to the mail system.
+ *
+ * @param string $to  Recipient.
+ * @param string $key Template key.
+ * @return array{ok:bool,to:string,from:string,error:string}
+ */
+function send_test( $to, $key ) {
+	$to = sanitize_email( (string) $to );
+	if ( ! is_email( $to ) ) {
+		return array(
+			'ok'    => false,
+			'to'    => '',
+			'from'  => sender_address(),
+			'error' => __( 'That does not look like an email address.', 'dinekit' ),
+		);
+	}
+	$defaults = template_defaults();
+	if ( ! isset( $defaults[ $key ] ) ) {
+		$key = 'booking_confirmation';
+	}
+	$error   = '';
+	$catcher = function ( $wp_error ) use ( &$error ) {
+		if ( is_wp_error( $wp_error ) ) {
+			$error = (string) $wp_error->get_error_message();
+		}
+	};
+	add_action( 'wp_mail_failed', $catcher );
+	$p = preview( $key );
+	/* translators: %s: the email's normal subject. */
+	$ok = (bool) wp_mail( $to, sprintf( __( 'Test: %s', 'dinekit' ), $p['subject'] ), $p['html'], headers() );
+	remove_action( 'wp_mail_failed', $catcher );
+	return array(
+		'ok'    => $ok,
+		'to'    => $to,
+		'from'  => sender_address(),
+		'error' => $ok ? '' : $error,
+	);
+}
+
+/**
  * wp_mail headers (HTML + optional From / Reply-To from branding).
  *
  * @return string[]
@@ -184,9 +246,11 @@ function headers() {
 	$s       = get();
 	$headers = array( 'Content-Type: text/html; charset=UTF-8' );
 	$from    = trim( (string) $s['from_name'] );
-	$admin   = (string) get_option( 'admin_email' );
-	if ( '' !== $from && is_email( $admin ) ) {
-		$headers[] = 'From: ' . wp_specialchars_decode( $from, ENT_QUOTES ) . ' <' . $admin . '>';
+	$address = sender_address();
+	if ( '' !== $from && is_email( $address ) ) {
+		$headers[] = 'From: ' . wp_specialchars_decode( $from, ENT_QUOTES ) . ' <' . $address . '>';
+	} elseif ( ! empty( $s['from_email'] ) && is_email( $address ) ) {
+		$headers[] = 'From: ' . $address;
 	}
 	if ( ! empty( $s['reply_to'] ) && is_email( $s['reply_to'] ) ) {
 		$headers[] = 'Reply-To: ' . $s['reply_to'];

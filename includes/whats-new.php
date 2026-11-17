@@ -76,6 +76,44 @@ function seen_version( $user_id ) {
  */
 function entries() {
 	return array(
+		'1.2.36' => array(
+			array(
+				'kind'  => 'new',
+				'title' => __( 'Round cash payments', 'dinekit' ),
+				'text'  => __( 'For countries where small coins are not used: each cash payment at the till can be rounded to the nearest step you choose, for example 99.70 becomes 100.00. Card payments stay exact. It is under Orders, Settings, Money, and is off until you choose a step.', 'dinekit' ),
+				'view'  => 'orders',
+			),
+			array(
+				'kind'  => 'new',
+				'title' => __( 'Stop online bookings for today at a set time', 'dinekit' ),
+				'text'  => __( 'Choose a time after which guests can no longer book online for the same day. Other days stay open and you can still add bookings yourself. It is in the booking settings and is empty until you set it.', 'dinekit' ),
+				'view'  => 'bookings',
+			),
+			array(
+				'kind'  => 'improved',
+				'title' => __( 'Menu spreadsheets: one menu at a time, with a preview', 'dinekit' ),
+				'text'  => __( 'Export CSV now covers the menu you are looking at and opens correctly in Excel. Import CSV first shows how many dishes will be added, updated or left as they are, and nothing is saved until you press Import. The file also carries each dish’s tax rate, shared option groups and kitchen or bar station.', 'dinekit' ),
+				'view'  => 'builder',
+			),
+			array(
+				'kind'  => 'new',
+				'title' => __( 'Choose the address your emails come from, and send yourself a test', 'dinekit' ),
+				'text'  => __( 'On the Emails screen you can now set the address guests see your emails come from, and send any email to yourself to check that it arrives and how it looks.', 'dinekit' ),
+				'view'  => 'emails',
+			),
+			array(
+				'kind'  => 'new',
+				'title' => __( 'Fixed sitting times', 'dinekit' ),
+				'text'  => __( 'Run set sittings, such as 18:00 and 20:00 for dinner, while lunch keeps a time every half hour. You will find it in the booking settings. Nothing changes until you type your times.', 'dinekit' ),
+				'view'  => 'bookings',
+			),
+			array(
+				'kind'  => 'new',
+				'title' => __( 'A longer table time for large parties', 'dinekit' ),
+				'text'  => __( 'Give parties of a size you choose a longer turn time, so a table of eight is not offered again too soon. It is in the booking settings and is switched off until you set a party size.', 'dinekit' ),
+				'view'  => 'bookings',
+			),
+		),
 		'1.2.34' => array(
 			array(
 				'kind'  => 'new',

@@ -231,11 +231,14 @@ function order_response( $id ) {
 	$tip       = (float) get_post_meta( $id, 'dinekit_order_tip', true );
 	$discount  = (float) get_post_meta( $id, 'dinekit_order_discount', true );
 	$tax_added = \DineKit\Tax\added( $id );
-	$grand     = round( $food + $service + $tip - $discount + $tax_added, 2 );
+	$rounding  = 0.0; // Cash rounding: what the rounded cash payments added or took off.
 	$paid      = 0.0;
 	foreach ( $tenders as $t ) {
-		$paid += (float) $t['amount'];
+		$paid     += (float) $t['amount'];
+		$rounding += (float) ( $t['rounding'] ?? 0 );
 	}
+	$rounding = round( $rounding, 2 );
+	$grand    = round( $food + $service + $tip - $discount + $tax_added + $rounding, 2 );
 	return array(
 		'id'             => (int) $id,
 		'number'         => (int) get_post_meta( $id, 'dinekit_order_number', true ),
@@ -285,6 +288,8 @@ function order_response( $id ) {
 		// So the till can keep the tax right while it is offline (see posOffline.js).
 		'taxRates'       => \DineKit\Tax\order_exclusive( $id ) ? (object) wp_list_pluck( \DineKit\Tax\rates(), 'rate' ) : null,
 		'taxCharge'      => \DineKit\Tax\order_exclusive( $id ) ? \DineKit\Tax\charge_rate( $id ) : null,
+		// Cash rounding already inside grandTotal (signed; '0.00' when none).
+		'cashRounding'   => number_format( $rounding, 2, '.', '' ),
 		'grandTotal'     => number_format( $grand, 2, '.', '' ),
 		'paid'           => number_format( $paid, 2, '.', '' ),
 		'balance'        => number_format( round( $grand - $paid, 2 ), 2, '.', '' ),
@@ -964,8 +969,16 @@ function update_order( $request ) {
 				return $ok;
 			}
 		}
+		// Cash rounding: the till sends the amount due; the cash actually taken is
+		// that amount rounded to the venue's step, and the difference is kept.
+		$due_amt  = $amt;
+		$rounding = 0.0;
+		if ( 'cash' === $ttype && $amt > 0 ) {
+			$amt      = Ordering\round_cash( $due_amt );
+			$rounding = round( $amt - $due_amt, 2 );
+		}
 		require_once DINEKIT_DIR . 'includes/ledger.php';
-		$saved = Ordering\add_tender( $id, $ttype, $amt, '', sanitize_text_field( (string) $request->get_param( 'ref' ) ), \DineKit\Ledger\clean_taken_at( (string) $request->get_param( 'takenAt' ) ), $replayed );
+		$saved = Ordering\add_tender( $id, $ttype, $amt, '', sanitize_text_field( (string) $request->get_param( 'ref' ) ), \DineKit\Ledger\clean_taken_at( (string) $request->get_param( 'takenAt' ) ), $replayed, $rounding );
 		if ( is_wp_error( $saved ) ) {
 			forget_action_ref( $id, $action_ref );
 			return $saved;

@@ -421,6 +421,7 @@ export default function BookingsView() {
 						<Tooltip title={ __( 'Booking settings & the public form' ) }>
 							<IconButton
 								onClick={ () => setSettingsOpen( ( v ) => ! v ) }
+								aria-label={ __( 'Booking settings' ) }
 								sx={ { border: `1px solid ${ tokens.border }`, borderRadius: 2, color: settingsOpen ? tokens.accent : tokens.muted } }
 							>
 								<TuneIcon />
@@ -731,6 +732,8 @@ function onTableTimer( seatedAt, turnMin ) {
 
 function BookingRow( { booking, turnMin, onStatus, onDelete, onRequestReview, onOpen, selectMode, selected, onToggleSelect } ) {
 	const meta = statusMeta( booking.status );
+	// A large party may have its own, longer turn time.
+	turnMin = booking.duration || turnMin;
 	const onTable = 'seated' === booking.status ? onTableTimer( booking.seatedAt, turnMin ) : null;
 	const [ menuEl, setMenuEl ] = useState( null );
 	const closeMenu = () => setMenuEl( null );
