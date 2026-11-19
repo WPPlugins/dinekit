@@ -108,6 +108,28 @@ function config( $fresh = false ) {
 }
 
 /**
+ * Run something in one language (emails to a guest, say) and put the
+ * request's own language back afterwards, whatever happens.
+ *
+ * @param string   $code Language code ('' = the original).
+ * @param callable $work What to run.
+ * @return mixed Whatever $work returns.
+ */
+function with_language( $code, $work ) {
+	$before = current();
+	$code   = clean_code( $code );
+	if ( $code === $before || ( '' !== $code && ! isset( config()['languages'][ $code ] ) ) ) {
+		return $work();
+	}
+	current( $code );
+	try {
+		return $work();
+	} finally {
+		current( $before );
+	}
+}
+
+/**
  * What the guest's selector calls the restaurant's own language.
  *
  * @return string
@@ -689,15 +711,9 @@ function ui_map( $code, $fresh = false ) {
 	if ( isset( $cache[ $code ] ) && ! $fresh ) {
 		return $cache[ $code ];
 	}
-	$raw = get_option( UI_PREFIX . $code, array() );
-	$map = array();
-	foreach ( is_array( $raw ) ? $raw : array() as $from => $to ) {
-		if ( is_string( $from ) && is_string( $to ) && '' !== $to ) {
-			$map[ $from ] = $to;
-		}
-	}
-	$cache[ $code ] = $map;
-	return $map;
+	require_once DINEKIT_DIR . 'includes/wording.php';
+	$cache[ $code ] = \DineKit\Wording\read_map( UI_PREFIX . $code );
+	return $cache[ $code ];
 }
 
 /**
@@ -1078,7 +1094,10 @@ function rest_save_wording( $request ) {
 	require_once DINEKIT_DIR . 'includes/wording.php';
 	$body   = (array) $request->get_json_params();
 	$result = \DineKit\Wording\clean( isset( $body['overrides'] ) ? (array) $body['overrides'] : array(), ! is_builtin( $code ) );
-	update_option( UI_PREFIX . $code, $result['map'], false );
+	$stored = \DineKit\Wording\store_map( UI_PREFIX . $code, $result['map'], false );
+	if ( is_wp_error( $stored ) ) {
+		return $stored;
+	}
 	return rest_ensure_response(
 		array(
 			'overrides' => (object) ui_map( $code, true ),
@@ -1262,8 +1281,11 @@ function rest_translate( $request ) {
 			$all_made[ $text ] = $out;
 			++$done;
 		}
-		update_option( UI_PREFIX . $code, $map, false );
-		update_option( UI_AI_PREFIX . $code, $all_made, false );
+		$stored = \DineKit\Wording\store_map( UI_PREFIX . $code, $map, false );
+		if ( is_wp_error( $stored ) ) {
+			return $stored;
+		}
+		\DineKit\Wording\store_map( UI_AI_PREFIX . $code, $all_made, false );
 	}
 	return rest_ensure_response(
 		array(
@@ -1574,14 +1596,20 @@ function rest_import( $request ) {
 	}
 	foreach ( $text_changes as $code => $changes ) {
 		$before = ui_map( $code, true );
-		$result = \DineKit\Wording\clean( array_merge( $before, $changes ), ! is_builtin( $code ) );
+		// array_replace, not array_merge: a phrase that is only digits ("86")
+		// is a number to PHP, and array_merge would renumber it away.
+		$result = \DineKit\Wording\clean( array_replace( $before, $changes ), ! is_builtin( $code ) );
 		$diff   = 0;
 		foreach ( $result['map'] as $from => $to ) {
 			if ( ! isset( $before[ $from ] ) || $before[ $from ] !== $to ) {
 				++$diff;
 			}
 		}
-		update_option( UI_PREFIX . $code, $result['map'], false );
+		// Never report "updated" for words the database did not keep.
+		$stored = \DineKit\Wording\store_map( UI_PREFIX . $code, $result['map'], false );
+		if ( is_wp_error( $stored ) ) {
+			return $stored;
+		}
 		ui_map( $code, true );
 		$updated[ $code ] = ( isset( $updated[ $code ] ) ? $updated[ $code ] : 0 ) + $diff;
 	}

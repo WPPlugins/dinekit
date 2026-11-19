@@ -4,7 +4,7 @@ Tags: restaurant menu, online ordering, restaurant reservations, qr menu, allerg
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.2.36
+Stable tag: 1.2.37
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -158,6 +158,17 @@ To build the admin app from source: `npm install` then `npm run build` (Vite).
 14. The till knows the guest — open a table and see who's sitting there: VIP flag, allergies, the booking's note and their standing service note, right above the order pad.
 
 == Changelog ==
+
+= 1.2.37 =
+* New: addressed customer requests.
+* New: let guests ordering for collection choose to pay when they collect, when card payments are on.
+* New: loyalty settings. Set your own points rates and offer points at your online checkout.
+* New: the DineKit app shows who is signed in, with a Sign out button.
+* Improved: a price typed with a comma or a currency symbol is read the same way on the menu, the order page and the till.
+* Fixed: the DineKit app now follows each person's screen language and your own wording, and two small things in the guest language picker.
+* Fixed: a translations import now reports honestly when the website could not save it; emoji phrases save on older databases; the DineKit menu in WordPress follows your screen language.
+* Fixed: on phones, a dish with several prices no longer makes the menu page scroll sideways, and the app's side menu starts narrow.
+* New for developers: webhooks for bookings and orders, and actions when an order is created or changes status.
 
 = 1.2.36 =
 * New: addressed customer requests.
@@ -321,54 +332,8 @@ To build the admin app from source: `npm install` then `npm run build` (Vite).
 * Fixed: the event pre-order link no longer auto-picks a dish — each guest actively chooses per course.
 * Fixed: walk-ins respect your covers-per-hour cap, staff are archived (restorable) instead of hard-deleted, and various confirmations are now proper on-screen dialogs.
 
-= 1.2.10 =
-* New: Kitchen Display. A live kitchen board that shows incoming orders as they move through New → Preparing → Ready, with a timer on every ticket, clear item lists and kitchen notes, and one tap to move an order along. It auto-refreshes and has a full-screen mode, so you can run it on any tablet or a kitchen TV.
-
-= 1.2.9 =
-* New: attach screenshots to your support messages. Paste an image straight into the Support screen (or pick a file) and it's added to your request — so you can show us the problem, not just describe it. Images are saved to your own site's media library; we only receive the link.
-
-= 1.2.8 =
-* New: set your country and restaurant address in Settings. DineKit now speaks your local language for addresses — "ZIP code" and "State" in the US, "Postcode" and "County" in the UK, "Postal code" elsewhere — across the dashboard and your delivery form.
-* Better local SEO worldwide: your address now feeds Google-friendly LocalBusiness structured data (street, town/city, postal code, region and country).
-* Fix: menu prices now report your real currency to search engines. Previously the menu's structured data always said GBP, even for non-UK restaurants.
-
-= 1.2.7 =
-* New: a notification bell in the top bar, on every screen, shows what needs your attention right now — orders to accept, bookings to confirm, your waitlist and pending holiday requests — and each one is a single click straight to where you deal with it. It only shows things you have permission to action.
-
-= 1.2.6 =
-* Support conversations now open at the newest message, so you don't have to scroll to see the latest reply.
-* Long support threads stay light — only the most recent messages load, with a "Show earlier messages" button for the rest.
-* Emoji in support messages now display correctly.
-
-= 1.2.5 =
-* Fix: replies from the support team now appear in your Support screen straight away. On some hosts a cache could hold an older copy of the conversation, so a reply looked like it hadn't arrived — support replies are now always fetched fresh.
-
-= 1.2.4 =
-* New: Support — message the DineKit team straight from your dashboard. No account or key needed: type your name, email and question; replies land back in the same screen (and your inbox). Track all your requests, reply, and mark them solved without leaving WordPress. Optional — the wordpress.org forum works too, and nothing is ever sent in the background.
-* New: a "Common fixes" panel on the Support screen answers the most frequent questions (QR 404s, missing emails, Stripe test mode…) in under a minute, before you even need to ask.
-* New: after your first accepted order or confirmed booking, DineKit asks (once, politely) whether you'd leave a review — fully dismissible, and "no thanks" means never again.
-* Housekeeping: the review-request schedule is now cleaned up when the plugin is deactivated or uninstalled.
-
-= 1.2.3 =
-* Floor plan: deleting a zone now asks first and lets you move its tables to another zone (or remove them) — and if any of those tables have upcoming bookings, you can reassign each one to a free table before it goes.
-* Nothing is lost: deleted zones and tables now live in a new "History" tab on the floor plan, restorable with one click.
-* Joined tables are colour-matched on the plan so you can see your table groupings at a glance; a table shared by two joins blends both colours.
-* Tables show a small orientation marker, so you can tell which way one faces after rotating it.
-* Fixes: the "Out of service" toggle now responds wherever you click it; moving a table to another zone updates the plan straight away; the rotate button lines up with the zone selector; and the min/max party boxes are tidier.
-
-= 1.2.2 =
-* Smoother onboarding: the setup wizard now walks you through your opening hours, and you can skip ahead and pick up the rest from your dashboard whenever you like.
-* Menu, ordering and booking pages are created as drafts for you to review and publish — with a clear "review & publish" prompt, and a checklist that only ticks a page off once it's actually live.
-* Dishes are never lost: removing a dish now archives it (kept for your past orders and reports) and you can restore it any time — with a heads-up if it's on an order the kitchen is cooking right now.
-* Online ordering follows your opening hours: orders are only taken while you're open, with an optional "last orders" cut-off before closing time.
-* Table bookings read your opening hours directly, so your service times live in one place.
-* Polish: tidier fields inside pop-out panels, your cursor stays put while typing, and assorted small performance improvements.
-
-= 1.2.1 =
-* Release-pipeline fix only — no plugin changes. Superseded by 1.2.2, which carries this line's content.
-
-= 1.2.0 =
-* Release-pipeline fix only — no plugin changes. Superseded by 1.2.2, which carries this line's content.
+= 1.2.0 to 1.2.10 =
+* Kitchen Display, a Support screen inside your dashboard, a notification bell on every screen, country and address settings with local search data, floor plan history and zone tools, a smoother setup wizard, dish archiving, and online ordering that follows your opening hours.
 
 = 1.1.0 =
 * Commission-free online ordering — takeaway, collection and delivery, with a diner-facing menu, dish customizations, and printable kitchen/bar tickets.

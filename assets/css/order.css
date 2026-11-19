@@ -534,6 +534,44 @@
 	box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
 }
 
+/* Pay now or on collection, and the loyalty tick-box (checkout). */
+.dinekit-order__paychoice {
+	margin: 4px 0 0;
+}
+.dinekit-order__paychoice-title {
+	font-weight: 700;
+	font-size: 14px;
+	color: var(--dko-ink);
+	margin: 0 0 8px;
+}
+.dinekit-order__loyalty {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	margin: 0 0 16px;
+	cursor: pointer;
+}
+.dinekit-order__loyalty input {
+	margin: 3px 0 0;
+	width: 18px;
+	height: 18px;
+	flex-shrink: 0;
+}
+.dinekit-order__loyalty-text {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+.dinekit-order__loyalty-title {
+	font-weight: 600;
+	font-size: 14px;
+	color: var(--dko-ink);
+}
+.dinekit-order__loyalty-help {
+	font-size: 12.5px;
+	color: var(--dko-muted);
+}
+
 /* Order payment step (Stripe Payment Element). */
 .dinekit-order__pay-element {
 	margin: 18px 0;
@@ -810,10 +848,18 @@
 	padding: 0 4px;
 	cursor: pointer;
 }
+/* Focus is shown on the pill, in its own shape, not as a dark ring on the
+   square select inside it (which also lingered after a tap in Chrome). */
+.dinekit-order__lang-select:focus,
 .dinekit-order__lang-select:focus-visible {
-	outline: 2px solid currentColor;
-	outline-offset: 2px;
-	border-radius: 999px;
+	outline: none;
+}
+.dinekit-order__lang:focus-within {
+	border-color: var(--dko-accent, #4338ca);
+}
+.dinekit-order__lang:has(.dinekit-order__lang-select:focus-visible) {
+	border-color: var(--dko-accent, #4338ca);
+	box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.28);
 }
 .dinekit-order.is-switching .dinekit-order__app {
 	opacity: 0.55;

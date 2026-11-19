@@ -135,10 +135,14 @@ export default function App() {
 	const store = useDineKit();
 	// Collapsed is a preference, not a session whim — remember it.
 	const [ navCollapsed, setNavCollapsed ] = useState( () => {
+		// A saved choice wins. With none, a phone starts with the narrow icon
+		// menu: the full one leaves too little room for the screen itself.
+		const narrow = typeof window !== 'undefined' && window.innerWidth < 600;
 		try {
-			return '1' === window.localStorage.getItem( 'dinekitNavCollapsed' );
+			const saved = window.localStorage.getItem( 'dinekitNavCollapsed' );
+			return null === saved ? narrow : '1' === saved;
 		} catch ( e ) {
-			return false;
+			return narrow;
 		}
 	} );
 	const toggleNavCollapsed = () => {

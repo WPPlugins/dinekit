@@ -583,8 +583,15 @@ export default function IntegrationsView() {
 }
 
 // ---- SMS via the venue's own Twilio account (BYO — no middleman, no markup).
-// Payment webhooks: one web address of the restaurant's own system that hears
-// about every payment, refund, void and correction (see includes/webhooks.php).
+// Webhooks: one web address of the restaurant's own system that hears about
+// every payment, refund, void and correction, and (when ticked) bookings and
+// orders (see includes/webhooks.php).
+const WEBHOOK_TOPICS = [
+	{ key: 'payments', label: __( 'Payments' ), hint: __( 'Every payment, refund, removed payment and payment-method change.' ) },
+	{ key: 'bookings', label: __( 'Bookings' ), hint: __( 'A new booking, and each change of its status (confirmed, seated, cancelled and so on).' ) },
+	{ key: 'orders', label: __( 'Orders' ), hint: __( 'A new order, and each change of its status (accepted, ready, completed, cancelled and so on).' ) },
+];
+
 function WebhooksCard() {
 	const [ cfg, setCfg ] = useState( null );
 	const [ url, setUrl ] = useState( '' );
@@ -621,7 +628,7 @@ function WebhooksCard() {
 	return (
 		<Card sx={ { p: 2.5, mt: 2 } } data-dk="webhooks-card">
 			<Stack direction="row" alignItems="center" spacing={ 1.25 } sx={ { mb: 0.5 } }>
-				<Typography sx={ { fontWeight: 700, fontSize: 16 } }>{ __( 'Payment webhooks' ) }</Typography>
+				<Typography sx={ { fontWeight: 700, fontSize: 16 } }>{ __( 'Webhooks' ) }</Typography>
 				{ cfg.url ? (
 					<Chip icon={ <CheckCircleIcon sx={ { fontSize: 15 } } /> } label={ __( 'On' ) } size="small" sx={ { bgcolor: tokens.greenSoft, color: tokens.green, fontWeight: 700 } } />
 				) : (
@@ -629,7 +636,7 @@ function WebhooksCard() {
 				) }
 			</Stack>
 			<Typography sx={ { fontSize: 13, color: tokens.muted, mb: 2 } }>
-				{ __( 'For your accountant’s or developer’s system. DineKit sends every payment, refund, removed payment and payment-method change to this web address the moment it happens, signed with your secret. Leave it empty if you don’t need it.' ) }
+				{ __( 'For your accountant’s or developer’s system. DineKit tells this web address about payments the moment they happen, signed with your secret, and about bookings and orders too if you tick them. Leave it empty if you don’t need it.' ) }
 			</Typography>
 			<Stack direction={ { xs: 'column', sm: 'row' } } spacing={ 1 } alignItems={ { sm: 'center' } }>
 				<TextField
@@ -640,7 +647,7 @@ function WebhooksCard() {
 					sx={ { flex: 1, maxWidth: 480 } }
 					inputProps={ { 'aria-label': __( 'Webhook web address' ), 'data-dk': 'webhook-url' } }
 				/>
-				<Button variant="contained" size="small" disabled={ busy || ! dirty } onClick={ () => run( api.saveWebhooks( { url: url.trim() } ), url.trim() ? __( 'Saved. Payments will be sent here from now on.' ) : __( 'Saved. Webhooks are off.' ) ) } data-dk="webhook-save">
+				<Button variant="contained" size="small" disabled={ busy || ! dirty } onClick={ () => run( api.saveWebhooks( { url: url.trim() } ), url.trim() ? __( 'Saved. DineKit will send here from now on.' ) : __( 'Saved. Webhooks are off.' ) ) } data-dk="webhook-save">
 					{ __( 'Save' ) }
 				</Button>
 				{ cfg.url && (
@@ -653,6 +660,31 @@ function WebhooksCard() {
 				<Typography sx={ { fontSize: 13, mt: 1, color: msg.ok ? tokens.green : tokens.red } } role="status">{ msg.text }</Typography>
 			) }
 			{ cfg.url && (
+				<Box sx={ { mt: 2 } } data-dk="webhook-topics">
+					<Typography sx={ { fontSize: 12.5, fontWeight: 650, mb: 0.5 } }>{ __( 'What to send' ) }</Typography>
+					{ WEBHOOK_TOPICS.map( ( tp ) => {
+						const on = ( cfg.topics || [] ).includes( tp.key );
+						return (
+							<Box key={ tp.key } component="label" sx={ { display: 'flex', alignItems: 'flex-start', gap: 1, py: 0.4, cursor: 'pointer', fontSize: 13 } }>
+								<Box
+									component="input"
+									type="checkbox"
+									checked={ on }
+									disabled={ busy }
+									data-dk={ 'webhook-topic-' + tp.key }
+									onChange={ () => run( api.saveWebhooks( { topics: on ? ( cfg.topics || [] ).filter( ( k ) => k !== tp.key ) : [ ...( cfg.topics || [] ), tp.key ] } ), __( 'Saved.' ) ) }
+									sx={ { mt: '3px' } }
+								/>
+								<Box>
+									<Box component="span" sx={ { fontWeight: 600 } }>{ tp.label }</Box>
+									<Box component="span" sx={ { color: tokens.muted } }>{ ' · ' + tp.hint }</Box>
+								</Box>
+							</Box>
+						);
+					} ) }
+				</Box>
+			) }
+			{ cfg.url && (
 				<Box sx={ { mt: 2 } }>
 					<Typography sx={ { fontSize: 12.5, fontWeight: 650, mb: 0.5 } }>{ __( 'Signing secret' ) }</Typography>
 					<Stack direction="row" spacing={ 1 } alignItems="center" flexWrap="wrap" useFlexGap>
@@ -663,7 +695,7 @@ function WebhooksCard() {
 						<Button size="small" disabled={ busy } onClick={ () => run( api.saveWebhooks( { regenerate: true } ), __( 'New secret made. Update your system with it.' ) ) }>{ __( 'Make a new secret' ) }</Button>
 					</Stack>
 					<Typography sx={ { fontSize: 12, color: tokens.muted, mt: 0.75 } }>
-						{ __( 'Each delivery carries an X-DineKit-Signature header: t=<time>,v1=<HMAC-SHA256 of "<time>.<body>">. Failed deliveries are retried after 5 minutes, 30 minutes, 2 hours and 6 hours, then listed here to send again. Anything missed can be caught up from the payments API (GET /wp-json/dinekit/v1/payments?after=<last id>).' ) }
+						{ __( 'Each delivery carries an X-DineKit-Signature header: t={time},v1={signature}, where {signature} is the HMAC-SHA256 of “{time}.{body}” made with your secret. Failed deliveries are retried after 5 minutes, 30 minutes, 2 hours and 6 hours, then listed here to send again. Anything missed can be caught up from the payments API (GET /wp-json/dinekit/v1/payments?after={last id}).' ) }
 					</Typography>
 					{ ( cfg.log || [] ).length > 0 && (
 						<Box sx={ { mt: 1.5 } } data-dk="webhook-log">
@@ -686,7 +718,7 @@ function WebhooksCard() {
 						<Box sx={ { mt: 1.5, p: 1.5, borderRadius: '10px', bgcolor: tokens.redSoft } } data-dk="webhook-failed">
 							<Stack direction="row" alignItems="center" spacing={ 1 } flexWrap="wrap" useFlexGap sx={ { mb: 0.75 } }>
 								<Typography sx={ { flex: 1, fontSize: 13, fontWeight: 650 } }>
-									{ sprintf( _n( '%d payment could not be delivered after every retry', '%d payments could not be delivered after every retry', cfg.failed.length ), cfg.failed.length ) }
+									{ sprintf( _n( '%d delivery did not get through after every retry', '%d deliveries did not get through after every retry', cfg.failed.length ), cfg.failed.length ) }
 								</Typography>
 								<Button size="small" variant="contained" disabled={ busy } onClick={ () => run( api.resendWebhooks(), __( 'Sent again. See the latest deliveries above.' ) ) } data-dk="webhook-resend-all">
 									{ __( 'Send all again' ) }
@@ -695,7 +727,7 @@ function WebhooksCard() {
 							{ cfg.failed.slice( 0, 10 ).map( ( f ) => (
 								<Stack key={ f.payment } direction="row" spacing={ 1 } alignItems="center" sx={ { fontSize: 12.5, py: 0.25 } }>
 									<Box sx={ { minWidth: 140 } }>{ fmtTime( f.at ) }</Box>
-									<Box sx={ { flex: 1 } }>{ f.event } #{ f.payment }{ f.order ? ' · ' + sprintf( __( 'order #%d' ), f.order ) : '' }</Box>
+									<Box sx={ { flex: 1 } }>{ f.event } #{ f.ref || f.payment }{ f.order ? ' · ' + sprintf( __( 'order #%d' ), f.order ) : '' }</Box>
 									<Button size="small" disabled={ busy } onClick={ () => run( api.resendWebhooks( f.payment ), __( 'Sent again. See the latest deliveries above.' ) ) } data-dk="webhook-resend-one">
 										{ __( 'Send again' ) }
 									</Button>

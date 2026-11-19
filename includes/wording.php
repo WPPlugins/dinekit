@@ -42,15 +42,111 @@ function init() {
 function overrides( $fresh = false ) {
 	static $map = null;
 	if ( null === $map || $fresh ) {
-		$raw = get_option( OPTION, array() );
-		$map = array();
-		foreach ( is_array( $raw ) ? $raw : array() as $from => $to ) {
-			if ( is_string( $from ) && is_string( $to ) && '' !== $to ) {
-				$map[ $from ] = $to;
-			}
+		$map = read_map( OPTION );
+	}
+	return $map;
+}
+
+/**
+ * Can this site's database keep emoji and other four-byte characters in an
+ * option? Older sites (text format "utf8") cannot: they refuse the whole value.
+ *
+ * @return bool
+ */
+function db_keeps_emoji() {
+	global $wpdb;
+	static $ok = null;
+	if ( null === $ok ) {
+		$charset = $wpdb->get_col_charset( $wpdb->options, 'option_value' );
+		$ok      = ! is_string( $charset ) || 'utf8mb4' === strtolower( $charset );
+	}
+	return $ok;
+}
+
+/**
+ * Turn the emoji codes a map was stored with back into emoji.
+ *
+ * @param string $text Stored text.
+ * @return string
+ */
+function decode_emoji( $text ) {
+	if ( false === strpos( $text, '&#x' ) ) {
+		return $text;
+	}
+	return (string) preg_replace_callback(
+		'/&#x([0-9a-f]{4,6});/i',
+		static function ( $m ) {
+			$char = html_entity_decode( $m[0], ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+			return '' !== $char ? $char : $m[0];
+		},
+		$text
+	);
+}
+
+/**
+ * Read a stored phrase map (English or original text => the words to show).
+ *
+ * @param string $option Option name.
+ * @return array<string,string>
+ */
+function read_map( $option ) {
+	$raw = get_option( $option, array() );
+	$map = array();
+	foreach ( is_array( $raw ) ? $raw : array() as $from => $to ) {
+		// A phrase that is only digits ("86") comes back from PHP as a number.
+		$from = (string) $from;
+		if ( is_string( $to ) && '' !== $to ) {
+			$map[ decode_emoji( $from ) ] = decode_emoji( $to );
 		}
 	}
 	return $map;
+}
+
+/**
+ * Save a phrase map and make sure it really was saved. On a database that
+ * cannot keep emoji, emoji are stored as codes (and read back as emoji), so
+ * the phrases that contain them no longer make the whole save fail.
+ *
+ * @param string               $option   Option name.
+ * @param array<string,string> $map      Phrase map.
+ * @param bool                 $autoload Load with every page.
+ * @return true|\WP_Error
+ */
+function store_map( $option, $map, $autoload = false ) {
+	$store = array();
+	foreach ( (array) $map as $from => $to ) {
+		$from = (string) $from;
+		$to   = (string) $to;
+		if ( ! db_keeps_emoji() ) {
+			$from = wp_encode_emoji( $from );
+			$to   = wp_encode_emoji( $to );
+		}
+		$store[ $from ] = $to;
+	}
+	update_option( $option, $store, $autoload );
+	// update_option() also answers false when nothing changed, so look at what
+	// is really in the database now.
+	wp_cache_delete( $option, 'options' );
+	wp_cache_delete( 'alloptions', 'options' );
+	$back = get_option( $option, array() );
+	$back = is_array( $back ) ? $back : array();
+	if ( count( $back ) === count( $store ) ) {
+		$same = true;
+		foreach ( $store as $from => $to ) {
+			if ( ! isset( $back[ $from ] ) || (string) $back[ $from ] !== $to ) {
+				$same = false;
+				break;
+			}
+		}
+		if ( $same ) {
+			return true;
+		}
+	}
+	$four_byte = (bool) preg_match( '/[\x{10000}-\x{10FFFF}]/u', implode( '', array_keys( $store ) ) . implode( '', $store ) );
+	if ( $four_byte && ! db_keeps_emoji() ) {
+		return new \WP_Error( 'dinekit_wording_charset', __( 'Your words could not be saved. Your website’s database uses an older text format (utf8) that cannot store some characters in them. Please ask your web host to convert the database to utf8mb4, then try again. Nothing was changed.', 'dinekit' ), array( 'status' => 500 ) );
+	}
+	return new \WP_Error( 'dinekit_wording_save', __( 'Your words could not be saved: the website’s database did not accept them. Nothing was changed. Please try again, and contact us if it keeps happening.', 'dinekit' ), array( 'status' => 500 ) );
 }
 
 /**
@@ -330,13 +426,16 @@ function rest_get() {
  * "reset to original" (just leave it out) and import (send the file) simple.
  *
  * @param \WP_REST_Request $request Request.
- * @return \WP_REST_Response
+ * @return \WP_REST_Response|\WP_Error
  */
 function rest_save( $request ) {
 	$body   = (array) $request->get_json_params();
 	$result = clean( isset( $body['overrides'] ) ? (array) $body['overrides'] : array() );
 	$before = count( overrides( true ) );
-	update_option( OPTION, $result['map'], true );
+	$stored = store_map( OPTION, $result['map'], true );
+	if ( is_wp_error( $stored ) ) {
+		return $stored;
+	}
 	// The screen autosaves as you type: log when the number of changed phrases
 	// moves, not on every keystroke.
 	if ( count( $result['map'] ) !== $before && function_exists( '\\DineKit\\Activity\\log' ) ) {
@@ -523,8 +622,11 @@ function rest_translate( $request ) {
 		$all_made[ $text ] = $out;
 		++$count;
 	}
-	update_option( OPTION, $map, true );
-	update_option( AI_MADE_OPTION, $all_made, false );
+	$stored = store_map( OPTION, $map, true );
+	if ( is_wp_error( $stored ) ) {
+		return $stored;
+	}
+	store_map( AI_MADE_OPTION, $all_made, false );
 	overrides( true );
 
 	return rest_ensure_response(

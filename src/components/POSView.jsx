@@ -31,6 +31,7 @@ import Card from './ui/Card';
 import { __, _n, sprintf } from '../lib/i18n';
 import { tenderLabel, tenderWord, readerStatusLabel } from '../lib/orderLabels';
 import { cashStep, setCashStep, roundCash } from '../lib/cashRounding';
+import { priceNumber } from '../lib/numbers';
 
 // A dine-in tab stays open (and payable) in Take Order for ANY status except the
 // terminal ones — so a status change made on the Orders board or another tablet
@@ -568,7 +569,7 @@ export default function POSView() {
 	}, [ online ] );
 
 	const money = ( n ) => {
-		const v = Number( n || 0 ).toFixed( 2 );
+		const v = priceNumber( n ).toFixed( 2 );
 		return 'after' === cur.position ? `${ v }${ cur.symbol }` : `${ cur.symbol }${ v }`;
 	};
 	const tabFor = ( tableId ) => orders.find( ( o ) => o.tableId === tableId );
@@ -1652,10 +1653,10 @@ export function ModifierSheet( { item, money, onAdd, onClose } ) {
 	const missing = groups.filter( ( g, gi ) => 'choose' === g.type && ( choices[ gi ] || [] ).length < ( Number( g.min ) || 0 ) );
 
 	const preview = useMemo( () => {
-		let unit = Number( ( variants[ priceIndex ] || variants[ 0 ] || {} ).amount || 0 );
+		let unit = priceNumber( ( variants[ priceIndex ] || variants[ 0 ] || {} ).amount );
 		groups.forEach( ( g, gi ) => {
 			if ( 'choose' === g.type ) {
-				( choices[ gi ] || [] ).forEach( ( oi ) => { unit += Number( ( g.options[ oi ] || {} ).price || 0 ); } );
+				( choices[ gi ] || [] ).forEach( ( oi ) => { unit += priceNumber( ( g.options[ oi ] || {} ).price ); } );
 			}
 		} );
 		return unit * qty;
@@ -1708,7 +1709,7 @@ export function ModifierSheet( { item, money, onAdd, onClose } ) {
 									return (
 										<Chip
 											key={ oi }
-											label={ isRemove ? sprintf( __( 'No %s' ), opt.label ) : `${ opt.label }${ Number( opt.price ) ? ` +${ money( opt.price ) }` : '' }` }
+											label={ isRemove ? sprintf( __( 'No %s' ), opt.label ) : `${ opt.label }${ priceNumber( opt.price ) ? ` +${ money( opt.price ) }` : '' }` }
 											onClick={ () => toggle( map, setMap, gi, oi, single, g ) }
 											sx={ { fontWeight: 600, bgcolor: on ? ( isRemove ? tokens.redSoft : tokens.accentSoft ) : tokens.soft, color: on ? ( isRemove ? tokens.red : tokens.accentDark ) : tokens.ink2, cursor: 'pointer' } }
 										/>
@@ -1981,8 +1982,11 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 		setBusy( true );
 		try { const m = await api.createMember( { name: memberQ, phone: /\d/.test( memberQ ) ? memberQ : '' } ); await attachMember( m ); } finally { setBusy( false ); }
 	};
+	// What one point takes off the bill (the venue's own rate; 0.05 before 1.2.37).
+	const pointValue = Number( order.pointValue ) > 0 ? Number( order.pointValue ) : 0.05;
+	const maxRedeem = Math.min( Number( order.memberPoints || 0 ), Math.floor( Math.round( ( balance / pointValue ) * 10000 ) / 10000 ) );
 	const redeem = async () => {
-		const pts = Math.min( Number( order.memberPoints || 0 ), Math.floor( balance / 0.05 ) );
+		const pts = maxRedeem;
 		if ( pts <= 0 ) {
 			return;
 		}
@@ -2221,9 +2225,9 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 				{ order.memberId ? (
 					<Stack direction="row" alignItems="center" spacing={ 1 } sx={ { mb: 2 } } flexWrap="wrap" useFlexGap>
 						<Chip label={ sprintf( __( '%1$s · %2$s pts' ), order.memberName, order.memberPoints ) } sx={ { fontWeight: 600, bgcolor: tokens.accentSoft, color: tokens.accentDark } } />
-						{ order.memberPoints > 0 && balance > 0 && Number( order.redeem ) === 0 && (
+						{ maxRedeem > 0 && balance > 0 && Number( order.redeem ) === 0 && (
 							<Button variant="outlined" disabled={ busy } onClick={ redeem }>
-								{ sprintf( __( 'Redeem %1$s pts (−%2$s)' ), Math.min( order.memberPoints, Math.floor( balance / 0.05 ) ), money( Math.min( order.memberPoints, Math.floor( balance / 0.05 ) ) * 0.05 ) ) }
+								{ sprintf( __( 'Redeem %1$s pts (−%2$s)' ), maxRedeem, money( maxRedeem * pointValue ) ) }
 							</Button>
 						) }
 						{ Number( order.redeem ) > 0 && <Typography sx={ { fontSize: 12.5, color: tokens.green } }>{ sprintf( __( '%s pts redeemed' ), order.redeem ) }</Typography> }

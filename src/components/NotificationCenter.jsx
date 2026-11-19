@@ -70,6 +70,7 @@ export default function NotificationCenter( { navigate } ) {
 					<IconButton
 						size="small"
 						onClick={ open }
+						data-dk="topbar-notifications"
 						aria-label={ __( 'Notifications' ) }
 						sx={ { color: tokens.muted, '&:hover': { color: tokens.ink, bgcolor: tokens.soft } } }
 					>

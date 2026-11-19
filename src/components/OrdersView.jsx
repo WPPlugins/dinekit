@@ -47,6 +47,7 @@ import { useToast } from './Toast';
 import { ADJUST_REASONS, adjustmentLabel, reasonText } from '../lib/adjustments';
 import { printDoc, esc } from '../lib/print';
 import { printReceipt } from '../lib/printReceipt';
+import { priceNumber } from '../lib/numbers';
 import Page from './ui/Page';
 import PageHeader from './ui/PageHeader';
 import EmptyState from './ui/EmptyState';
@@ -336,7 +337,7 @@ export default function OrdersView() {
 	}, [ tab, archived ] );
 
 	const money = ( n ) => {
-		const v = Number( n || 0 ).toFixed( 2 );
+		const v = priceNumber( n ).toFixed( 2 );
 		return cur.position === 'after' ? `${ v }${ cur.symbol }` : `${ cur.symbol }${ v }`;
 	};
 
@@ -869,7 +870,7 @@ function NewOrder( { money, onCreated, onCancel } ) {
 						item: it,
 						title: it.title,
 						label: __( 'options' ),
-						unit: Math.min( ...prices.map( ( p ) => Number( p.amount ) || 0 ) ),
+						unit: Math.min( ...prices.map( ( p ) => priceNumber( p.amount ) ) ),
 						from: prices.length > 1,
 						off: it.available === false,
 						sectionId: s.id,
@@ -883,7 +884,7 @@ function NewOrder( { money, onCreated, onCancel } ) {
 						priceIndex: pi,
 						title: it.title,
 						label: p.label || '',
-						unit: Number( p.amount ) || 0,
+						unit: priceNumber( p.amount ),
 						off: it.available === false,
 						sectionId: s.id,
 					} );
@@ -917,7 +918,7 @@ function NewOrder( { money, onCreated, onCancel } ) {
 	const addConfigured = ( it, sel ) => {
 		const groups = it.modifiers || [];
 		const variant = ( it.prices || [] )[ sel.priceIndex ] || ( it.prices || [] )[ 0 ] || {};
-		let unit = Number( variant.amount ) || 0;
+		let unit = priceNumber( variant.amount );
 		const bits = [];
 		groups.forEach( ( g, gi ) => {
 			( ( 'remove' === g.type ? sel.removed : sel.choices )[ gi ] || [] ).forEach( ( oi ) => {
@@ -928,7 +929,7 @@ function NewOrder( { money, onCreated, onCancel } ) {
 				if ( 'remove' === g.type ) {
 					bits.push( sprintf( __( 'No %s' ), opt.label ) );
 				} else {
-					unit += Number( opt.price ) || 0;
+					unit += priceNumber( opt.price );
 					bits.push( opt.label );
 				}
 			} );
@@ -1216,6 +1217,9 @@ function OrderSettings() {
 				<SRow title={ __( 'Minimum order' ) } desc={ __( 'The smallest basket the checkout accepts. 0 = no minimum.' ) }>
 					<TextField type="number" size="small" value={ cfg.min_order } onChange={ ( e ) => patch( { min_order: Math.max( 0, parseFloat( e.target.value ) || 0 ) } ) } sx={ { width: 110 } } />
 				</SRow>
+				<SRow title={ __( 'Let guests pay when they collect' ) } desc={ __( 'Only matters when card payments are on. Off: every online order is paid by card. On: guests ordering for collection choose between paying by card now and paying when they collect. Delivery and table orders are not affected.' ) }>
+					<Switch checked={ !! cfg.pay_later } onChange={ ( e ) => patch( { pay_later: e.target.checked } ) }data-dk="order-pay-later" />
+				</SRow>
 				<SRow title={ __( 'Round cash payments' ) } desc={ __( 'For countries where small coins are not used. Each cash payment at the till is rounded to the nearest step, for example 99.70 becomes 100.00. Card and online payments are always the exact amount.' ) } last>
 					<Select size="small" data-dk="order-cash-rounding" value={ String( Number( cfg.cash_rounding ) || 0 ) } onChange={ ( e ) => patch( { cash_rounding: Number( e.target.value ) || 0 } ) } sx={ { width: 200, fontSize: 13 } }>
 						<MenuItem value="0" sx={ { fontSize: 13 } }>{ __( 'No rounding' ) }</MenuItem>
@@ -1223,6 +1227,18 @@ function OrderSettings() {
 							<MenuItem key={ s } value={ String( s ) } sx={ { fontSize: 13 } }>{ sprintf( __( 'To the nearest %s' ), s < 1 ? s.toFixed( 2 ) : String( s ) ) }</MenuItem>
 						) ) }
 					</Select>
+				</SRow>
+			</SGroup>
+
+			<SGroup title={ __( 'Loyalty points' ) }>
+				<SRow title={ __( 'Points for every 1 spent' ) } desc={ __( 'How many points a member earns for each 1 of your currency on a paid bill. 1 means a bill of 25.00 earns 25 points. 0 = no points are earned.' ) }>
+					<TextField type="number" size="small" value={ cfg.loyalty_earn != null ? cfg.loyalty_earn : 1 } onChange={ ( e ) => patch( { loyalty_earn: Math.max( 0, Math.min( 100, parseFloat( e.target.value ) || 0 ) ) } ) } sx={ { width: 110 } } inputProps={ { min: 0, step: 0.5, 'data-dk': 'loyalty-earn' } } />
+				</SRow>
+				<SRow title={ __( 'Points worth 1 off' ) } desc={ __( 'How many points take 1 of your currency off a bill when a member redeems them. 20 means 100 points are worth 5.00. Changing this changes what points already collected are worth.' ) }>
+					<TextField type="number" size="small" value={ cfg.loyalty_redeem != null ? cfg.loyalty_redeem : 20 } onChange={ ( e ) => patch( { loyalty_redeem: Math.max( 1, parseInt( e.target.value, 10 ) || 1 ) } ) } sx={ { width: 110 } } inputProps={ { min: 1, step: 1, 'data-dk': 'loyalty-redeem' } } />
+				</SRow>
+				<SRow title={ __( 'Points on online orders' ) } desc={ __( 'Adds a tick-box to your online checkout: “Collect loyalty points with this order”. A guest who ticks it becomes a member (matched by their email or phone) and gets their points once the order is paid. Members and their points are found in Take Order, on the bill, under Loyalty.' ) } last>
+					<Switch checked={ !! cfg.loyalty_online } onChange={ ( e ) => patch( { loyalty_online: e.target.checked } ) }data-dk="loyalty-online" />
 				</SRow>
 			</SGroup>
 

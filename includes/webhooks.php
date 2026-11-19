@@ -17,6 +17,13 @@
  * Events: payment.recorded, payment.refunded, payment.voided, payment.corrected
  * (and ping, from the Send test button).
  *
+ * Since 1.2.37 the restaurant can also ask for bookings and orders:
+ *   booking.created, booking.status_changed  (data = the booking, as GET /bookings returns it)
+ *   order.created, order.status_changed      (data = the order, as GET /orders returns it)
+ * A status change adds "previous_status" to data. These are off until ticked.
+ * Each one is kept in a small outbox record (post type dinekit_outbox) until
+ * it has been delivered, so it gets the same retries as a payment.
+ *
  * Headers:
  *   X-DineKit-Event, X-DineKit-Delivery (same id on every retry),
  *   X-DineKit-Signature: t=<unix time>,v1=<hex HMAC-SHA256 of "<t>.<raw body>" with the secret>
@@ -41,6 +48,8 @@ const SWEEP_HOOK = 'dinekit_webhook_sweep';
 // (pending | sent | failed) that can be queried.
 const STATE_META  = 'dinekit_pay_webhook';
 const STATUS_META = 'dinekit_pay_webhook_status';
+// Booking and order events wait here until delivered (see queue_object()).
+const OUTBOX = 'dinekit_outbox';
 
 /**
  * Seconds to wait before each retry (after attempt 1, 2, 3, 4).
@@ -71,6 +80,72 @@ function init() {
 	add_action( RETRY_HOOK, __NAMESPACE__ . '\\retry', 10, 4 );
 	add_action( SWEEP_HOOK, __NAMESPACE__ . '\\sweep' );
 	add_action( 'dinekit_daily_sweep', __NAMESPACE__ . '\\sweep' );
+	add_action( 'dinekit_daily_sweep', __NAMESPACE__ . '\\prune_outbox' );
+	add_action( 'init', __NAMESPACE__ . '\\register_outbox' );
+
+	// Bookings and orders (each only when the restaurant ticked it).
+	add_action(
+		'dinekit_booking_created',
+		static function ( $id ) {
+			queue_object( 'booking.created', 'bookings', (int) $id );
+		},
+		10,
+		1
+	);
+	add_action(
+		'dinekit_booking_status_changed',
+		static function ( $id, $new_status, $old_status ) {
+			queue_object( 'booking.status_changed', 'bookings', (int) $id, array( 'previous_status' => (string) $old_status ) );
+		},
+		10,
+		3
+	);
+	add_action(
+		'dinekit_order_created',
+		static function ( $id ) {
+			queue_object( 'order.created', 'orders', (int) $id );
+		},
+		10,
+		1
+	);
+	add_action(
+		'dinekit_order_status_changed',
+		static function ( $id, $new_status, $old_status ) {
+			queue_object( 'order.status_changed', 'orders', (int) $id, array( 'previous_status' => (string) $old_status ) );
+		},
+		10,
+		3
+	);
+}
+
+/**
+ * The outbox record type: private, never shown anywhere.
+ *
+ * @return void
+ */
+function register_outbox() {
+	register_post_type(
+		OUTBOX,
+		array(
+			'public'       => false,
+			'show_ui'      => false,
+			'show_in_rest' => false,
+			'supports'     => array( 'title' ),
+		)
+	);
+}
+
+/**
+ * What can be sent, by group: group => event names.
+ *
+ * @return array<string,string[]>
+ */
+function topics() {
+	return array(
+		'payments' => array_values( events() ),
+		'bookings' => array( 'booking.created', 'booking.status_changed' ),
+		'orders'   => array( 'order.created', 'order.status_changed' ),
+	);
 }
 
 /**
@@ -90,15 +165,29 @@ function events() {
 /**
  * Saved settings.
  *
- * @return array{url:string,secret:string}
+ * @return array{url:string,secret:string,topics:string[]}
  */
 function settings() {
 	$s = get_option( OPTION );
 	$s = is_array( $s ) ? $s : array();
+	// Payments only, unless the restaurant chose otherwise (as before 1.2.37).
+	$topics = isset( $s['topics'] ) && is_array( $s['topics'] ) ? $s['topics'] : array( 'payments' );
 	return array(
 		'url'    => (string) ( $s['url'] ?? '' ),
 		'secret' => (string) ( $s['secret'] ?? '' ),
+		'topics' => array_values( array_intersect( array_keys( topics() ), array_map( 'strval', $topics ) ) ),
 	);
+}
+
+/**
+ * Is this group of events switched on (and is there somewhere to send it)?
+ *
+ * @param string $topic payments | bookings | orders.
+ * @return bool
+ */
+function wants( $topic ) {
+	$s = settings();
+	return '' !== $s['url'] && in_array( $topic, $s['topics'], true );
 }
 
 /**
@@ -144,8 +233,8 @@ function new_secret() {
 /**
  * Save (patch semantics). A secret is created the first time a URL is saved.
  *
- * @param array<string,mixed> $input Raw: url, regenerate (bool).
- * @return array{url:string,secret:string}|\WP_Error
+ * @param array<string,mixed> $input Raw: url, regenerate (bool), topics (string[]).
+ * @return array{url:string,secret:string,topics:string[]}|\WP_Error
  */
 function save( $input ) {
 	$s = settings();
@@ -156,6 +245,9 @@ function save( $input ) {
 			return new \WP_Error( 'dinekit_webhook_url', __( 'Please enter a full web address starting with https:// that can be reached from the internet (not a local or private network address, and on the standard port).', 'dinekit' ), array( 'status' => 400 ) );
 		}
 		$s['url'] = $url;
+	}
+	if ( array_key_exists( 'topics', $input ) ) {
+		$s['topics'] = array_values( array_intersect( array_keys( topics() ), array_map( 'strval', (array) $input['topics'] ) ) );
 	}
 	if ( ( '' !== $s['url'] && '' === $s['secret'] ) || ! empty( $input['regenerate'] ) ) {
 		$s['secret'] = new_secret();
@@ -252,9 +344,116 @@ function save_state( $id, $st ) {
  * @return void
  */
 function queue( $event, $id ) {
-	if ( '' === settings()['url'] || null !== state( $id ) ) {
+	if ( ! wants( 'payments' ) || null !== state( $id ) ) {
 		return;
 	}
+	enqueue( $event, (int) $id );
+}
+
+/**
+ * Queue a booking or order event. It gets its own outbox record, which is
+ * then delivered, retried and listed exactly like a payment record. The
+ * booking or order is read when the delivery is first sent (after the page
+ * that caused it has finished), and that copy is what every retry sends.
+ *
+ * @param string              $event  Event name.
+ * @param string              $topic  bookings | orders.
+ * @param int                 $object_id Booking or order id.
+ * @param array<string,mixed> $extra  Extra fields for data (previous_status).
+ * @return int Outbox record id (0 when nothing was queued).
+ */
+function queue_object( $event, $topic, $object_id, $extra = array() ) {
+	if ( ! wants( $topic ) || $object_id <= 0 ) {
+		return 0;
+	}
+	$id = wp_insert_post(
+		array(
+			'post_type'   => OUTBOX,
+			'post_status' => 'publish',
+			'post_title'  => $event . ' #' . (int) $object_id,
+			'meta_input'  => array(
+				'dinekit_out_kind'   => 'orders' === $topic ? 'order' : 'booking',
+				'dinekit_out_object' => (int) $object_id,
+				'dinekit_out_extra'  => wp_slash( (string) wp_json_encode( $extra ) ),
+			),
+		)
+	);
+	if ( ! $id || is_wp_error( $id ) ) {
+		return 0;
+	}
+	enqueue( $event, (int) $id );
+	return (int) $id;
+}
+
+/**
+ * The booking or order an outbox record is about, as it will be sent. Read
+ * once, then kept, so a retry sends the same thing.
+ *
+ * @param int $id Outbox record id.
+ * @return array<string,mixed>|null
+ */
+function outbox_data( $id ) {
+	$saved = json_decode( (string) get_post_meta( $id, 'dinekit_out_data', true ), true );
+	if ( is_array( $saved ) ) {
+		return $saved;
+	}
+	$object = (int) get_post_meta( $id, 'dinekit_out_object', true );
+	$kind   = (string) get_post_meta( $id, 'dinekit_out_kind', true );
+	if ( 'order' === $kind && 'dinekit_order' === get_post_type( $object ) ) {
+		require_once DINEKIT_DIR . 'includes/ordering/rest.php';
+		$data = \DineKit\Ordering\Rest\order_response( $object );
+		// For the till only: not part of the order.
+		unset( $data['taxRates'], $data['taxCharge'], $data['business'] );
+	} elseif ( 'booking' === $kind && 'dinekit_booking' === get_post_type( $object ) ) {
+		require_once DINEKIT_DIR . 'includes/bookings/rest.php';
+		$data = \DineKit\Bookings\Rest\booking_response( $object );
+	} else {
+		return null;
+	}
+	$extra = json_decode( (string) get_post_meta( $id, 'dinekit_out_extra', true ), true );
+	$data  = (array) $data + ( is_array( $extra ) ? $extra : array() );
+	update_post_meta( $id, 'dinekit_out_data', wp_slash( (string) wp_json_encode( $data ) ) );
+	return $data;
+}
+
+/**
+ * Delete outbox records that are finished with: delivered ones after 3 days,
+ * failed ones after 30 (they can be sent again until then).
+ *
+ * @return void
+ */
+function prune_outbox() {
+	foreach ( array(
+		'sent'   => 3,
+		'failed' => 30,
+	) as $status => $days ) {
+		$ids = get_posts(
+			array(
+				'post_type'   => OUTBOX,
+				'post_status' => 'publish',
+				'numberposts' => 100,
+				'fields'      => 'ids',
+				'date_query'  => array( array( 'before' => $days . ' days ago' ) ),
+				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key, WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+				'meta_key'    => STATUS_META,
+				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+				'meta_value'  => $status,
+			)
+		);
+		foreach ( $ids as $id ) {
+			wp_delete_post( (int) $id, true );
+		}
+	}
+}
+
+/**
+ * Save a pending delivery on a record and send it when this request ends.
+ *
+ * @param string $event Event name.
+ * @param int    $id    Ledger or outbox record id.
+ * @return void
+ */
+function enqueue( $event, $id ) {
 	$delivery = wp_generate_uuid4();
 	save_state(
 		$id,
@@ -340,7 +539,7 @@ function sweep() {
 	require_once DINEKIT_DIR . 'includes/ledger.php';
 	$ids = get_posts(
 		array(
-			'post_type'   => \DineKit\Ledger\POST_TYPE,
+			'post_type'   => array( \DineKit\Ledger\POST_TYPE, OUTBOX ),
 			'post_status' => 'publish',
 			'numberposts' => 50,
 			'fields'      => 'ids',
@@ -352,7 +551,7 @@ function sweep() {
 			'meta_value'  => 'pending',
 		)
 	);
-	$n   = 0;
+	$n = 0;
 	foreach ( $ids as $id ) {
 		$st = state( $id );
 		if ( $st && (int) ( $st['next_at'] ?? 0 ) <= time() ) {
@@ -439,7 +638,7 @@ function failed() {
 	require_once DINEKIT_DIR . 'includes/ledger.php';
 	$ids = get_posts(
 		array(
-			'post_type'   => \DineKit\Ledger\POST_TYPE,
+			'post_type'   => array( \DineKit\Ledger\POST_TYPE, OUTBOX ),
 			'post_status' => 'publish',
 			'numberposts' => 50,
 			'fields'      => 'ids',
@@ -455,7 +654,10 @@ function failed() {
 	foreach ( $ids as $id ) {
 		$st    = state( $id );
 		$out[] = array(
+			// The record to send again (a payment record, or an outbox record).
 			'payment'  => (int) $id,
+			// The number to show: the payment record, booking or order.
+			'ref'      => OUTBOX === get_post_type( $id ) ? (int) get_post_meta( $id, 'dinekit_out_object', true ) : (int) $id,
 			'order'    => (int) get_post_meta( $id, 'dinekit_pay_order_number', true ),
 			'event'    => (string) ( $st['event'] ?? '' ),
 			'delivery' => (string) ( $st['delivery'] ?? '' ),
@@ -484,8 +686,18 @@ function deliver( $event, $id, $delivery, $attempt ) {
 			'code' => 0,
 		);
 	}
+	$ref = (int) $id;
 	if ( 'ping' === $event ) {
 		$data = array( 'message' => 'DineKit test delivery' );
+	} elseif ( OUTBOX === get_post_type( $id ) ) {
+		$ref  = (int) get_post_meta( $id, 'dinekit_out_object', true );
+		$data = outbox_data( (int) $id );
+		if ( ! $data ) {
+			return array(
+				'ok'   => false,
+				'code' => 0,
+			);
+		}
 	} else {
 		require_once DINEKIT_DIR . 'includes/ledger.php';
 		$data = \DineKit\Ledger\get( $id );
@@ -515,7 +727,7 @@ function deliver( $event, $id, $delivery, $attempt ) {
 		array(
 			'delivery' => $delivery,
 			'event'    => $event,
-			'payment'  => $id,
+			'payment'  => $ref,
 			'attempt'  => $attempt,
 			'code'     => $code,
 			'ok'       => $ok,
@@ -614,6 +826,7 @@ function register_routes() {
 function payload() {
 	return settings() + array(
 		'events' => array_values( events() ),
+		'groups' => topics(),
 		'log'    => recent(),
 		'failed' => failed(),
 	);
@@ -629,7 +842,7 @@ function rest_get() {
 }
 
 /**
- * POST /webhooks. Body: url, regenerate.
+ * POST /webhooks. Body: url, regenerate, topics (payments, bookings, orders).
  *
  * @param \WP_REST_Request $request Request.
  * @return \WP_REST_Response|\WP_Error
@@ -643,6 +856,9 @@ function rest_save( $request ) {
 	}
 	if ( ! empty( $body['regenerate'] ) ) {
 		$input['regenerate'] = true;
+	}
+	if ( array_key_exists( 'topics', $body ) ) {
+		$input['topics'] = (array) $body['topics'];
 	}
 	$saved = save( $input );
 	if ( is_wp_error( $saved ) ) {

@@ -919,8 +919,9 @@ function schema_jsonld( $groups, $args ) {
 			}
 			$prices = get_post_meta( $post->ID, 'dinekit_prices', true );
 			if ( is_array( $prices ) && $prices ) {
-				$first  = reset( $prices );
-				$amount = isset( $first['amount'] ) ? preg_replace( '/[^0-9.]/', '', (string) $first['amount'] ) : '';
+				$first = reset( $prices );
+				// Same rule as the price that is charged (see Meta\price_number()).
+				$amount = isset( $first['amount'] ) && preg_match( '/[0-9]/', (string) $first['amount'] ) ? number_format( \DineKit\Meta\price_number( $first['amount'] ), 2, '.', '' ) : '';
 				if ( '' !== $amount ) {
 					$offer = array(
 						'@type' => 'Offer',

@@ -198,6 +198,17 @@ function serve_app() {
 		'currency'         => (string) $venue['currency'],
 		'currencyPosition' => (string) $venue['currencyPosition'],
 		'country'          => (string) $venue['country'],
+		// Who is signed in on this device, and the way out (shared tablets).
+		'user'             => array(
+			'name' => (string) wp_get_current_user()->display_name,
+			'role' => current_user_can( 'manage_options' ) ? __( 'Administrator', 'dinekit' ) : ucfirst( str_replace( array( '-', '_' ), ' ', \DineKit\Access\user_role() ) ),
+		),
+		'logoutUrl'        => esc_url_raw( wp_specialchars_decode( wp_logout_url( app_url( 'app' ) ) ) ),
+		// The same three values the wp-admin screens get (includes/admin/assets.php),
+		// so the app shows the restaurant's own wording and each person's language.
+		'wording'          => (object) ( function_exists( '\DineKit\Languages\staff_wording' ) ? \DineKit\Languages\staff_wording() : ( function_exists( '\DineKit\Wording\overrides' ) ? \DineKit\Wording\overrides() : array() ) ),
+		'uiLanguages'      => function_exists( '\DineKit\Languages\config' ) ? array_values( \DineKit\Languages\config()['languages'] ) : array(),
+		'uiLanguage'       => (string) get_user_meta( get_current_user_id(), 'dinekit_ui_lang', true ),
 	);
 
 	$font    = esc_url( DINEKIT_URL . 'assets/fonts/inter-var.woff2' );

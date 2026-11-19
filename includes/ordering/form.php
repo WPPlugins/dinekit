@@ -85,6 +85,10 @@ function render( $menu_id = 0, $heading = '' ) {
 			'minOrder'       => (float) $settings['min_order'],
 			'publishableKey' => $pay_live ? \DineKit\Integrations\active_publishable() : '',
 			'payNow'         => $pay_live,
+			// Collection guests may choose to pay when they collect.
+			'payLater'       => $pay_live && ! $table_id && ! empty( $settings['pay_later'] ),
+			// Offer loyalty points at checkout.
+			'loyalty'        => ! $table_id && ! empty( $settings['loyalty_online'] ),
 			'delivery'       => $table_id ? false : ! empty( $settings['delivery_enabled'] ),
 			'deliveryFee'    => (float) $settings['delivery_fee'],
 			'deliveryMin'    => (float) $settings['delivery_min'],
@@ -216,6 +220,13 @@ function strings() {
 		'price'         => __( 'Price', 'dinekit' ),
 		'payTitle'      => __( 'Pay for your order', 'dinekit' ),
 		'payNow'        => __( 'Pay now', 'dinekit' ),
+		'payChoice'     => __( 'How would you like to pay?', 'dinekit' ),
+		'payCard'       => __( 'Pay now by card', 'dinekit' ),
+		'payCollect'    => __( 'Pay when I collect', 'dinekit' ),
+		'loyaltyJoin'   => __( 'Collect loyalty points with this order', 'dinekit' ),
+		'loyaltyHelp'   => __( 'We keep your points against the email or phone number you give here.', 'dinekit' ),
+		/* translators: %s: number of loyalty points. */
+		'pointsNote'    => __( 'Loyalty points you will collect once this order is paid: %s', 'dinekit' ),
 		/* translators: %s: the amount to pay, e.g. £12.50. */
 		'payNowAmount'  => __( 'Pay now · %s', 'dinekit' ),
 		'paying'        => __( 'Processing…', 'dinekit' ),

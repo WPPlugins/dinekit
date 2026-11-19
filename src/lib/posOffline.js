@@ -12,6 +12,7 @@
 import { __ } from './i18n';
 import { syncAdjustments } from './adjustments';
 import { roundCash } from './cashRounding';
+import { priceNumber } from './numbers';
 
 const round2 = ( n ) => Math.round( ( Number( n ) || 0 ) * 100 ) / 100;
 const fixed2 = ( n ) => round2( n ).toFixed( 2 );
@@ -36,7 +37,7 @@ export function mirrorLine( menuIndex, line ) {
 	const qty = Math.max( 1, Math.min( 20, Number( line.qty ) || 1 ) );
 	const prices = item.prices || [];
 	const row = prices[ Number( line.priceIndex ) || 0 ] || prices[ 0 ] || {};
-	let unit = Number( row.amount ) || 0;
+	let unit = priceNumber( row.amount );
 
 	const mods = item.modifiers || [];
 	const chosen = [];
@@ -61,11 +62,12 @@ export function mirrorLine( menuIndex, line ) {
 		( line.choices[ gi ] || [] ).forEach( ( oi ) => {
 			const opt = ( group.options || [] )[ Number( oi ) ];
 			if ( opt ) {
-				unit += Number( opt.price ) || 0;
-				if ( taxed && Number( opt.price ) ) {
-					putTax( opt.tax || group.tax || item.tax, Number( opt.price ) );
+				const optPrice = priceNumber( opt.price );
+				unit += optPrice;
+				if ( taxed && optPrice ) {
+					putTax( opt.tax || group.tax || item.tax, optPrice );
 				}
-				chosen.push( { group: group.name, label: opt.label, price: Number( opt.price ) || 0 } );
+				chosen.push( { group: group.name, label: opt.label, price: optPrice } );
 			}
 		} );
 	} );

@@ -296,6 +296,20 @@
 	white-space: normal;
 }
 
+/* On a phone the price row must be allowed to shrink to the screen: with
+   "flex: 0 0 auto" it kept its full one-line width even after wrapping under
+   the dish name, and pushed the whole page sideways. Each label still stays
+   with its price (.dinekit-price is nowrap). */
+@media (max-width: 560px) {
+	.dinekit-menu .dinekit-item__prices,
+	[class*="dinekit-menu--cols-"] .dinekit-item__prices {
+		flex: 0 1 auto;
+		max-width: 100%;
+		min-width: 0;
+		white-space: normal;
+	}
+}
+
 [class*="dinekit-menu--cols-"] .dinekit-allergens {
 	margin-left: 0;
 }

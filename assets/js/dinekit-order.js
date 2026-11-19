@@ -25,9 +25,30 @@
 			return v == null ? '' : String( v );
 		} );
 	}
+	// The one rule for turning a typed price into money: the same as the
+	// server's Meta\price_number() (includes/meta.php), so the page shows what
+	// will be charged. Symbols are ignored; with both a dot and a comma the last
+	// one is the decimal mark; a single comma followed by one or two digits is a
+	// decimal mark ("12,5" = 12.5), any other comma groups thousands; more than
+	// one dot groups thousands. Whole cents; no number = 0.
 	function priceNum( p ) {
-		var n = parseFloat( String( p == null ? '' : p ).replace( /[^0-9.\-]/g, '' ) );
-		return isNaN( n ) ? 0 : n;
+		if ( typeof p === 'number' ) {
+			return isFinite( p ) ? Math.round( p * 100 ) / 100 : 0;
+		}
+		var s = String( p == null ? '' : p ).replace( /[^0-9.,\-]/g, '' );
+		var neg = s.charAt( 0 ) === '-';
+		s = s.replace( /-/g, '' );
+		var dot = s.lastIndexOf( '.' );
+		var com = s.lastIndexOf( ',' );
+		if ( dot > -1 && com > -1 ) {
+			s = dot > com ? s.replace( /,/g, '' ) : s.replace( /\./g, '' ).replace( /,/g, '.' );
+		} else if ( com > -1 ) {
+			s = /^[0-9]*,[0-9]{1,2}$/.test( s ) ? s.replace( ',', '.' ) : s.replace( /,/g, '' );
+		} else if ( s.split( '.' ).length > 2 ) {
+			s = s.replace( /\./g, '' );
+		}
+		var n = Math.round( ( parseFloat( s ) || 0 ) * 100 ) / 100;
+		return neg ? -n : n;
 	}
 
 	function setup( root ) {
@@ -61,7 +82,11 @@
 		var langs = cfg.languages || [];
 		var curLang = cfg.lang || '';
 		var packs = {};
-		packs[ curLang ] = { menu: cfg.menu, i18n: cfg.i18n, heading: null };
+		// The heading the page was drawn with belongs to the starting language, so
+		// switching back to it restores it (a heading typed into the shortcode is
+		// the restaurant's own and never changes).
+		var heading0 = root.querySelector( '.dinekit-order__heading' );
+		packs[ curLang ] = { menu: cfg.menu, i18n: cfg.i18n, heading: ( heading0 && ! heading0.hasAttribute( 'data-dk-own' ) ) ? heading0.textContent : null };
 		var LANG_KEY = 'dinekit_lang';
 		var langSelect = null;
 		function langStored() {
@@ -1178,6 +1203,52 @@
 			hp.appendChild( hpi );
 			form.appendChild( hp );
 
+			// Card payments on, and the restaurant lets collection guests choose:
+			// pay by card now, or pay when they collect.
+			if ( cfg.payLater && ! tableTab && ! deliver ) {
+				var payBox = el( 'div', 'dinekit-order__paychoice' );
+				payBox.appendChild( el( 'div', 'dinekit-order__paychoice-title', t.payChoice || 'How would you like to pay?' ) );
+				var paySeg = el( 'div', 'dinekit-order__fulfil' );
+				paySeg.setAttribute( 'role', 'group' );
+				paySeg.setAttribute( 'aria-label', t.payChoice || 'How would you like to pay?' );
+				var payBtns = [];
+				[ [ false, t.payCard || 'Pay now by card' ], [ true, t.payCollect || 'Pay when I collect' ] ].forEach( function ( opt ) {
+					var bt = el( 'button', 'dinekit-order__fulfil-btn', opt[ 1 ] );
+					bt.type = 'button';
+					bt.setAttribute( 'data-pay-later', opt[ 0 ] ? '1' : '0' );
+					payBtns.push( [ bt, opt[ 0 ] ] );
+					// No re-render: that would wipe what the guest has typed.
+					bt.addEventListener( 'click', function () { state.payLater = opt[ 0 ]; paintPay(); } );
+					paySeg.appendChild( bt );
+				} );
+				var paintPay = function () {
+					payBtns.forEach( function ( pb ) {
+						var on = !! state.payLater === pb[ 1 ];
+						pb[ 0 ].className = 'dinekit-order__fulfil-btn' + ( on ? ' is-active' : '' );
+						pb[ 0 ].setAttribute( 'aria-pressed', on ? 'true' : 'false' );
+					} );
+				};
+				paintPay();
+				payBox.appendChild( paySeg );
+				form.appendChild( payBox );
+			}
+			// Loyalty points, when the restaurant offers them online.
+			var loyaltyBox = null;
+			if ( cfg.loyalty && ! tableTab ) {
+				var loyL = el( 'label', 'dinekit-order__loyalty' );
+				loyaltyBox = document.createElement( 'input' );
+				loyaltyBox.type = 'checkbox';
+				loyaltyBox.name = 'loyalty';
+				loyaltyBox.checked = !! state.loyalty;
+				loyaltyBox.addEventListener( 'change', function () { state.loyalty = loyaltyBox.checked; } );
+				loyL.appendChild( loyaltyBox );
+				var loyT = el( 'span', 'dinekit-order__loyalty-text' );
+				loyT.appendChild( el( 'span', 'dinekit-order__loyalty-title', t.loyaltyJoin || 'Collect loyalty points with this order' ) );
+				loyT.appendChild( el( 'span', 'dinekit-order__loyalty-help', t.loyaltyHelp || '' ) );
+				loyL.appendChild( loyT );
+				form.appendChild( loyL );
+			}
+
 			var placeLabel = tableTab ? ( t.kitchenAmt || 'Send to kitchen · %s' ) : ( t.placeOrderAmt || 'Place order · %s' );
 			var submit = el( 'button', 'dinekit-order__place', fmt( placeLabel, money( orderTotal ) ) );
 			submit.type = 'submit';
@@ -1256,6 +1327,8 @@
 						notes: form.notes.value,
 						fulfilment: state.fulfilment,
 						address: address,
+						payLater: !! ( cfg.payLater && ! deliver && state.payLater ),
+						loyalty: !! ( loyaltyBox && loyaltyBox.checked ),
 						hp: form.hp.value,
 						tableToken: cfg.tableMode ? cfg.tableToken : '',
 						items: orderItems(),
@@ -1464,6 +1537,10 @@
 			box.appendChild( el( 'div', 'dinekit-order__done-title', title ) );
 			box.appendChild( el( 'div', 'dinekit-order__done-num', fmt( t.orderNumberIs || 'Your order number is #%s', state.done && state.done.number ) ) );
 			box.appendChild( el( 'p', null, ( state.held || heldUnpaid ) ? ( t.receivedMsg || '' ) : ( t.collectMsg || '' ) ) );
+			// Loyalty points this order will earn (when the guest ticked the box).
+			if ( state.done && state.done.points > 0 ) {
+				box.appendChild( el( 'p', 'dinekit-order__done-points', fmt( t.pointsNote || 'Loyalty points you will collect once this order is paid: %s', state.done.points ) ) );
+			}
 			app.appendChild( box );
 		}
 

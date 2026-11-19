@@ -39,6 +39,111 @@ function init() {
 	// Payment records that could not be written when the money was taken.
 	add_action( 'dinekit_ledger_repair', __NAMESPACE__ . '\\repair_ledger' );
 	add_action( 'dinekit_daily_sweep', __NAMESPACE__ . '\\repair_ledger' );
+	// Tell integrations when an order is created or its status changes.
+	add_action( 'added_post_meta', __NAMESPACE__ . '\\watch_status_added', 10, 4 );
+	add_action( 'update_postmeta', __NAMESPACE__ . '\\watch_status_before', 10, 4 );
+	add_action( 'updated_post_meta', __NAMESPACE__ . '\\watch_status_after', 10, 4 );
+}
+
+/**
+ * Orders created during this request, waiting to be announced (by reference).
+ *
+ * @return int[]
+ */
+function &created_orders() {
+	static $ids = array();
+	return $ids;
+}
+
+/**
+ * An order got its first status: it is new. It is announced when the request
+ * ends, so the action sees the whole order, not a half-saved one.
+ *
+ * @param int    $meta_id Meta id.
+ * @param int    $post_id Post id.
+ * @param string $key     Meta key.
+ * @param mixed  $value   Value.
+ * @return void
+ */
+function watch_status_added( $meta_id, $post_id, $key, $value ) {
+	unset( $meta_id, $value );
+	if ( 'dinekit_order_status' !== $key || 'dinekit_order' !== get_post_type( $post_id ) ) {
+		return;
+	}
+	$ids =& created_orders();
+	if ( empty( $ids ) ) {
+		add_action( 'shutdown', __NAMESPACE__ . '\\announce_created', 0 );
+	}
+	$ids[] = (int) $post_id;
+}
+
+/**
+ * Announce the orders created during this request.
+ *
+ * @return void
+ */
+function announce_created() {
+	$waiting =& created_orders();
+	$ids     = array_unique( $waiting );
+	$waiting = array();
+	foreach ( $ids as $id ) {
+		if ( 'dinekit_order' !== get_post_type( $id ) ) {
+			continue; // Deleted again before the request ended.
+		}
+		/**
+		 * Fires once for every new order (online, QR, till or staff app), at
+		 * the end of the request that created it.
+		 *
+		 * @param int $id Order id.
+		 */
+		do_action( 'dinekit_order_created', (int) $id );
+	}
+}
+
+/**
+ * Remember an order's status just before it is changed.
+ *
+ * @param int    $meta_id Meta id.
+ * @param int    $post_id Post id.
+ * @param string $key     Meta key.
+ * @param mixed  $value   New value.
+ * @return void
+ */
+function watch_status_before( $meta_id, $post_id, $key, $value ) {
+	unset( $meta_id, $value );
+	if ( 'dinekit_order_status' === $key ) {
+		$GLOBALS['dinekit_order_status_was'][ (int) $post_id ] = (string) get_post_meta( $post_id, 'dinekit_order_status', true );
+	}
+}
+
+/**
+ * An order's status has changed.
+ *
+ * @param int    $meta_id Meta id.
+ * @param int    $post_id Post id.
+ * @param string $key     Meta key.
+ * @param mixed  $value   New value.
+ * @return void
+ */
+function watch_status_after( $meta_id, $post_id, $key, $value ) {
+	unset( $meta_id );
+	if ( 'dinekit_order_status' !== $key || 'dinekit_order' !== get_post_type( $post_id ) ) {
+		return;
+	}
+	$old = (string) ( $GLOBALS['dinekit_order_status_was'][ (int) $post_id ] ?? '' );
+	unset( $GLOBALS['dinekit_order_status_was'][ (int) $post_id ] );
+	if ( $old === (string) $value ) {
+		return;
+	}
+	/**
+	 * Fires when an order's status changes (new, open, sent, preparing, ready,
+	 * served, completed, cancelled).
+	 *
+	 * @param int    $id         Order id.
+	 * @param string $new_status The status now.
+	 * @param string $old_status The status before.
+	 */
+	do_action( 'dinekit_order_status_changed', (int) $post_id, (string) $value, $old );
 }
 
 /**
@@ -450,6 +555,11 @@ function get_settings() {
 		'table_qr_pay'     => false, // Table QR orders: false = add to tab (pay later), true = pay upfront.
 		'service_pct'      => 12.5,  // Default dine-in service charge %, editable at the till (saves back here).
 		'cash_rounding'    => 0,     // Round each cash payment to this step (0 = off; 0.05, 0.1, 0.5, 1, 5 or 10).
+		'pay_later'        => false, // With card payments on: also let collection guests pay when they collect.
+		// Loyalty. The defaults are the rates DineKit always used.
+		'loyalty_earn'     => 1,     // Points earned for every 1 of currency spent.
+		'loyalty_redeem'   => 20,    // Points that are worth 1 of currency off a bill.
+		'loyalty_online'   => false, // Offer points at the online checkout.
 		// Venues with more than one menu or order page pick which one each
 		// channel uses. 0 = automatic (all menus / the oldest order page).
 		'pos_menu'         => 0,     // Menu Take Order and New Order show.
@@ -946,6 +1056,18 @@ function save_settings( $data ) {
 	if ( isset( $data['cash_rounding'] ) ) {
 		$step                     = round( (float) $data['cash_rounding'], 2 );
 		$current['cash_rounding'] = in_array( $step, cash_rounding_steps(), true ) ? $step : 0;
+	}
+	if ( isset( $data['pay_later'] ) ) {
+		$current['pay_later'] = (bool) $data['pay_later'];
+	}
+	if ( isset( $data['loyalty_earn'] ) ) {
+		$current['loyalty_earn'] = max( 0, min( 100, round( (float) $data['loyalty_earn'], 2 ) ) );
+	}
+	if ( isset( $data['loyalty_redeem'] ) ) {
+		$current['loyalty_redeem'] = max( 1, min( 100000, absint( $data['loyalty_redeem'] ) ) );
+	}
+	if ( isset( $data['loyalty_online'] ) ) {
+		$current['loyalty_online'] = (bool) $data['loyalty_online'];
 	}
 	if ( isset( $data['emails_enabled'] ) ) {
 		$current['emails_enabled'] = (bool) $data['emails_enabled'];
@@ -1803,7 +1925,7 @@ function recompute( $lines ) {
 		$prices = is_array( $prices ) ? $prices : array();
 		$pidx   = isset( $line['priceIndex'] ) ? (int) $line['priceIndex'] : 0;
 		$row    = $prices[ $pidx ] ?? ( $prices[0] ?? array() );
-		$unit   = isset( $row['amount'] ) ? (float) $row['amount'] : 0.0;
+		$unit   = isset( $row['amount'] ) ? \DineKit\Meta\price_number( $row['amount'] ) : 0.0;
 		$plabel = isset( $row['label'] ) ? (string) $row['label'] : '';
 
 		$mods    = \DineKit\Meta\resolved_modifiers( $item_id );
@@ -1825,15 +1947,15 @@ function recompute( $lines ) {
 					if ( $opt ) {
 						$picked[ $gi ] = ( $picked[ $gi ] ?? 0 ) + 1;
 
-						$unit    += (float) $opt['price'];
+						$unit    += \DineKit\Meta\price_number( $opt['price'] );
 						$parts[]  = array(
-							'price' => (float) $opt['price'],
+							'price' => \DineKit\Meta\price_number( $opt['price'] ),
 							'tax'   => (string) ( $opt['tax'] ?? '' ) !== '' ? (string) $opt['tax'] : (string) ( $mods[ $gi ]['tax'] ?? '' ),
 						);
 						$chosen[] = array(
 							'group' => $mods[ $gi ]['name'],
 							'label' => $opt['label'],
-							'price' => (float) $opt['price'],
+							'price' => \DineKit\Meta\price_number( $opt['price'] ),
 						);
 					}
 				}

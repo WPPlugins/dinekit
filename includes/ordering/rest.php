@@ -298,6 +298,8 @@ function order_response( $id ) {
 		'memberName'     => $member_id ? (string) get_the_title( $member_id ) : '',
 		'memberPoints'   => $member_id ? (int) get_post_meta( $member_id, 'dinekit_member_points', true ) : 0,
 		'redeem'         => (int) get_post_meta( $id, 'dinekit_order_redeem', true ),
+		// What one loyalty point takes off a bill (Orders → Settings → Loyalty).
+		'pointValue'     => function_exists( '\DineKit\Loyalty\redeem_value' ) ? round( \DineKit\Loyalty\redeem_value(), 6 ) : 0.05,
 		'pi'             => (string) get_post_meta( $id, 'dinekit_order_pi', true ),
 		'archived'       => '1' === (string) get_post_meta( $id, 'dinekit_order_archived', true ),
 		'refundDue'      => '1' === (string) get_post_meta( $id, 'dinekit_order_refund_due', true ),
@@ -1100,7 +1102,7 @@ function update_order( $request ) {
 			foreach ( (array) json_decode( (string) get_post_meta( $id, 'dinekit_order_tenders', true ), true ) as $t ) {
 				$balance -= (float) $t['amount'];
 			}
-			$max_by_bal = (int) floor( max( 0, $balance ) / \DineKit\Loyalty\REDEEM_VALUE );
+			$max_by_bal = (int) floor( round( max( 0, $balance ) / \DineKit\Loyalty\redeem_value(), 4 ) );
 			$pts        = min( (int) $request->get_param( 'points' ), $have, $max_by_bal );
 			if ( $pts > 0 ) {
 				update_post_meta( $id, 'dinekit_order_redeem', $pts );
@@ -1116,7 +1118,7 @@ function update_order( $request ) {
 					array(
 						'id'     => 'loyalty',
 						'kind'   => 'loyalty',
-						'amount' => round( $pts * \DineKit\Loyalty\REDEEM_VALUE, 2 ),
+						'amount' => round( $pts * \DineKit\Loyalty\redeem_value(), 2 ),
 						'points' => $pts,
 					),
 					Ordering\actor()
@@ -1571,8 +1573,25 @@ function place_order( $request ) {
 	// When Stripe is connected and there's something to charge, hold the order as
 	// awaiting payment (the webhook flips it to 'paid'); otherwise pay-on-collection.
 	require_once DINEKIT_DIR . 'includes/integrations.php';
-	$pay = \DineKit\Integrations\stripe_ready() && $grand > 0;
+	// The restaurant may let collection guests choose to pay when they collect.
+	$pay_later = ! empty( $settings['pay_later'] ) && ! $tqr && 'collection' === $fulfilment && rest_sanitize_boolean( $request->get_param( 'payLater' ) );
+	$pay       = \DineKit\Integrations\stripe_ready() && $grand > 0 && ! $pay_later;
 	update_post_meta( $post_id, 'dinekit_order_payment', $pay ? 'pending' : 'on_collection' );
+	if ( $pay_later ) {
+		Ordering\log_event( $post_id, __( 'Guest chose to pay on collection', 'dinekit' ) );
+	}
+	// Loyalty points, when the restaurant offers them online and the guest asked.
+	$points = 0;
+	if ( ! $tqr && rest_sanitize_boolean( $request->get_param( 'loyalty' ) ) && is_readable( DINEKIT_DIR . 'includes/loyalty.php' ) ) {
+		require_once DINEKIT_DIR . 'includes/loyalty.php';
+		if ( \DineKit\Loyalty\online_enabled() ) {
+			$member = \DineKit\Loyalty\find_or_create( $name, $email, $phone );
+			if ( $member ) {
+				update_post_meta( $post_id, 'dinekit_order_member', $member );
+				$points = \DineKit\Loyalty\points_for( $grand );
+			}
+		}
+	}
 	// A table order with nothing to pay online goes to the kitchen now. One being
 	// paid for goes when the payment succeeds (see the Stripe webhook).
 	if ( $tqr && ! $pay ) {
@@ -1620,6 +1639,8 @@ function place_order( $request ) {
 			'total'   => number_format( $grand, 2, '.', '' ),
 			// Tax added on top of the prices, included in total ('0.00' when included).
 			'tax'     => number_format( \DineKit\Tax\added( $post_id ), 2, '.', '' ),
+			// Loyalty points this order will earn (0 when not collecting).
+			'points'  => $points,
 			'message' => $message,
 		)
 	);

@@ -76,6 +76,55 @@ function seen_version( $user_id ) {
  */
 function entries() {
 	return array(
+		'1.2.37' => array(
+			array(
+				'kind'  => 'new',
+				'title' => __( 'Let guests pay when they collect', 'dinekit' ),
+				'text'  => __( 'If you take card payments online, you can now let guests ordering for collection choose between paying by card and paying when they collect. It is under Orders, Settings, Money, and is off until you switch it on.', 'dinekit' ),
+				'view'  => 'orders',
+			),
+			array(
+				'kind'  => 'new',
+				'title' => __( 'Loyalty: your own rates, and points on online orders', 'dinekit' ),
+				'text'  => __( 'Choose how many points a guest earns for what they spend and how many points take money off a bill. You can also add a tick-box to your online checkout so guests collect points there too. It is under Orders, Settings, Loyalty points. Your rates stay as they were until you change them.', 'dinekit' ),
+				'view'  => 'orders',
+			),
+			array(
+				'kind'  => 'new',
+				'title' => __( 'See who is signed in, and sign out', 'dinekit' ),
+				'text'  => __( 'The DineKit app now shows the name of the person signed in at the top right of every screen. Tap it to sign out, so the next person on a shared tablet signs in as themselves.', 'dinekit' ),
+			),
+			array(
+				'kind'  => 'improved',
+				'title' => __( 'Prices are read the same way everywhere', 'dinekit' ),
+				'text'  => __( 'A price typed with a comma, such as 12,50, or with its currency symbol is now charged and shown as the same amount on your menu, your order page and the till. A price with more than two decimal places is rounded to two the next time you save the dish.', 'dinekit' ),
+				'view'  => 'builder',
+			),
+			array(
+				'kind'  => 'new',
+				'title' => __( 'Tell your own system about bookings and orders', 'dinekit' ),
+				'text'  => __( 'For your developer: the web address that already hears about payments can now hear about new bookings and orders and their status changes too. Tick them under Integrations, Webhooks. Nothing extra is sent until you do.', 'dinekit' ),
+				'view'  => 'integrations',
+				'when'  => 'webhooks',
+			),
+			array(
+				'kind'  => 'fix',
+				'title' => __( 'Languages: the app follows your screen language', 'dinekit' ),
+				'text'  => __( 'The installed DineKit app now shows the language each person chose for their own screens, and your own wording. On the order page, the heading now switches back with the rest of the page, and the language picker no longer keeps a dark ring after a choice.', 'dinekit' ),
+				'when'  => 'languages',
+			),
+			array(
+				'kind'  => 'fix',
+				'title' => __( 'Translations: imports tell the truth, and the menu follows your language', 'dinekit' ),
+				'text'  => __( 'Importing a translations spreadsheet now says so plainly if your website could not save it, instead of reporting success. Phrases with emoji can be saved on older databases, and the phrase 86 is no longer lost. The DineKit menu in WordPress now follows the language you chose for your screens.', 'dinekit' ),
+				'when'  => 'languages',
+			),
+			array(
+				'kind'  => 'fix',
+				'title' => __( 'Phones: the menu no longer scrolls sideways', 'dinekit' ),
+				'text'  => __( 'A dish with several prices no longer pushes your menu page wider than a phone screen. In the DineKit app, the side menu now starts as a narrow icon bar on a phone.', 'dinekit' ),
+			),
+		),
 		'1.2.36' => array(
 			array(
 				'kind'  => 'new',
@@ -295,6 +344,11 @@ function uses( $feature ) {
 		case 'wording':
 			$map = get_option( 'dinekit_wording' );
 			return is_array( $map ) && ! empty( $map );
+		case 'languages':
+			// Extra languages, or the restaurant's own wording.
+			$langs = get_option( 'dinekit_languages' );
+			$map   = get_option( 'dinekit_wording' );
+			return ( is_array( $langs ) && ! empty( $langs['languages'] ) ) || ( is_array( $map ) && ! empty( $map ) );
 	}
 	return true;
 }
