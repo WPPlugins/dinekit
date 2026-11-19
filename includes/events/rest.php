@@ -176,21 +176,27 @@ function event_response( $id ) {
 	}
 
 	return array(
-		'id'         => (int) $id,
-		'name'       => $post->post_title,
-		'date'       => (string) get_post_meta( $id, 'dinekit_event_date', true ),
-		'time'       => (string) get_post_meta( $id, 'dinekit_event_time', true ),
-		'menu'       => (int) get_post_meta( $id, 'dinekit_event_menu', true ),
-		'capacity'   => (int) get_post_meta( $id, 'dinekit_event_capacity', true ),
-		'deadline'   => (string) get_post_meta( $id, 'dinekit_event_deadline', true ),
-		'price'      => (int) get_post_meta( $id, 'dinekit_event_price', true ),
-		'status'     => '' !== (string) get_post_meta( $id, 'dinekit_event_status', true ) ? (string) get_post_meta( $id, 'dinekit_event_status', true ) : 'draft',
-		'intro'      => (string) get_post_meta( $id, 'dinekit_event_intro', true ),
-		'token'      => $token,
-		'shareUrl'   => $page ? add_query_arg( 'dkevent', $token, $page ) : '',
-		'groups'     => $groups,
-		'optional'   => \DineKit\Events\optional_courses( $id ),
-		'guestCount' => count( $guests ),
+		'id'           => (int) $id,
+		'name'         => $post->post_title,
+		'date'         => (string) get_post_meta( $id, 'dinekit_event_date', true ),
+		'time'         => (string) get_post_meta( $id, 'dinekit_event_time', true ),
+		'menu'         => (int) get_post_meta( $id, 'dinekit_event_menu', true ),
+		'capacity'     => (int) get_post_meta( $id, 'dinekit_event_capacity', true ),
+		'deadline'     => (string) get_post_meta( $id, 'dinekit_event_deadline', true ),
+		'price'        => (int) get_post_meta( $id, 'dinekit_event_price', true ),
+		'status'       => '' !== (string) get_post_meta( $id, 'dinekit_event_status', true ) ? (string) get_post_meta( $id, 'dinekit_event_status', true ) : 'draft',
+		'intro'        => (string) get_post_meta( $id, 'dinekit_event_intro', true ),
+		'token'        => $token,
+		'shareUrl'     => $page ? add_query_arg( 'dkevent', $token, $page ) : '',
+		'groups'       => $groups,
+		'optional'     => \DineKit\Events\optional_courses( $id ),
+		'guestCount'   => count( $guests ),
+		// Table bookings as part of the event: on/off, the sittings as typed,
+		// and how many seats and tables are booked so far.
+		'tables'       => \DineKit\Events\Tables\enabled( $id ),
+		'sittings'     => implode( ', ', \DineKit\Events\Tables\clean_sittings( (string) get_post_meta( $id, 'dinekit_event_sittings', true ) ) ),
+		'coversBooked' => \DineKit\Events\Tables\enabled( $id ) ? \DineKit\Events\Tables\covers_booked( $id ) : 0,
+		'tablesBooked' => \DineKit\Events\Tables\enabled( $id ) ? count( \DineKit\Events\Tables\bookings_of( $id ) ) : 0,
 	);
 }
 
@@ -228,6 +234,17 @@ function guest_response( $post ) {
 		'allergenNames' => $names( $allergen_ids, 'dinekit_allergen' ),
 		'dietaryNames'  => $names( $dietary_ids, 'dinekit_dietary' ),
 		'notes'         => (string) get_post_meta( $post->ID, 'dinekit_guest_notes', true ),
+		// The table booking this guest belongs to (events with table bookings).
+		'bookingId'     => (int) get_post_meta( $post->ID, 'dinekit_guest_booking', true ),
+		'table'         => ( static function () use ( $post ) {
+			$bid = (int) get_post_meta( $post->ID, 'dinekit_guest_booking', true );
+			if ( ! $bid ) {
+				return '';
+			}
+			$tid = (int) get_post_meta( $bid, 'dinekit_combo_id', true );
+			$tid = $tid ? $tid : (int) get_post_meta( $bid, 'dinekit_table_id', true );
+			return trim( get_post_meta( $bid, 'dinekit_time', true ) . ' · ' . ( $tid ? get_the_title( $tid ) : '' ) . ' · ' . get_post_meta( $bid, 'dinekit_name', true ), ' ·' );
+		} )(),
 	);
 }
 
@@ -376,6 +393,14 @@ function apply_event_fields( $id, $request ) {
 			continue;
 		}
 		update_post_meta( $id, $conf[0], 'int' === $conf[1] ? absint( $value ) : sanitize_text_field( (string) $value ) );
+	}
+
+	// Table bookings as part of the event, and its sittings.
+	if ( null !== $request->get_param( 'tables' ) ) {
+		update_post_meta( $id, 'dinekit_event_tables', rest_sanitize_boolean( $request->get_param( 'tables' ) ) ? '1' : '' );
+	}
+	if ( null !== $request->get_param( 'sittings' ) ) {
+		update_post_meta( $id, 'dinekit_event_sittings', implode( ',', \DineKit\Events\Tables\clean_sittings( $request->get_param( 'sittings' ) ) ) );
 	}
 
 	// Courses a guest may skip (section ids), e.g. a side nobody has to take.
@@ -616,6 +641,10 @@ function deadline_passed( $deadline ) {
  */
 function full( $event_id ) {
 	$cap = (int) get_post_meta( $event_id, 'dinekit_event_capacity', true );
+	// With table bookings the capacity counts seats booked, not forms sent.
+	if ( \DineKit\Events\Tables\enabled( $event_id ) ) {
+		return 0 === \DineKit\Events\Tables\spaces_left( $event_id );
+	}
 	return $cap > 0 && count( guests_of( $event_id ) ) >= $cap;
 }
 
@@ -671,7 +700,21 @@ function public_submit( $request ) {
 	set_transient( $rl, $hits + 1, HOUR_IN_SECONDS );
 
 	$deadline = (string) get_post_meta( $event->ID, 'dinekit_event_deadline', true );
-	if ( deadline_passed( $deadline ) || full( $event->ID ) ) {
+	// Events with table bookings: a guest chooses food for a table that is
+	// already booked, one set of choices per seat.
+	$booking_id = 0;
+	if ( \DineKit\Events\Tables\enabled( $event->ID ) ) {
+		$booking_id = \DineKit\Events\Tables\booking_for( $event->ID, (string) $request->get_param( 'booking' ) );
+		if ( ! $booking_id ) {
+			return new \WP_Error( 'dinekit_event_table', __( 'Please reserve your table first, then choose your food.', 'dinekit' ), array( 'status' => 400 ) );
+		}
+		if ( deadline_passed( $deadline ) ) {
+			return new \WP_Error( 'dinekit_event_closed', __( 'Sorry, this event is closed for orders.', 'dinekit' ), array( 'status' => 409 ) );
+		}
+		if ( \DineKit\Events\Tables\guests_in( $booking_id ) >= (int) get_post_meta( $booking_id, 'dinekit_party', true ) ) {
+			return new \WP_Error( 'dinekit_event_table_full', __( 'Everyone at this table has already chosen their food. Please contact the restaurant to change a choice.', 'dinekit' ), array( 'status' => 409 ) );
+		}
+	} elseif ( deadline_passed( $deadline ) || full( $event->ID ) ) {
 		return new \WP_Error( 'dinekit_event_closed', __( 'Sorry, this event is closed for orders.', 'dinekit' ), array( 'status' => 409 ) );
 	}
 
@@ -711,6 +754,9 @@ function public_submit( $request ) {
 	$group_ok = '' !== $group && '' !== \DineKit\Events\group_name( $event->ID, $group );
 
 	update_post_meta( $gid, 'dinekit_guest_event', (int) $event->ID );
+	if ( $booking_id ) {
+		update_post_meta( $gid, 'dinekit_guest_booking', $booking_id );
+	}
 	update_post_meta( $gid, 'dinekit_guest_group', $group_ok ? $group : '' );
 	update_post_meta( $gid, 'dinekit_guest_email', sanitize_email( (string) $request->get_param( 'email' ) ) );
 	update_post_meta( $gid, 'dinekit_guest_selections', wp_slash( wp_json_encode( $sel ) ) );
@@ -718,9 +764,12 @@ function public_submit( $request ) {
 	update_post_meta( $gid, 'dinekit_guest_dietary', $to_ids( $request->get_param( 'dietary' ) ) );
 	update_post_meta( $gid, 'dinekit_guest_notes', sanitize_textarea_field( (string) $request->get_param( 'notes' ) ) );
 
+	$left = $booking_id ? max( 0, (int) get_post_meta( $booking_id, 'dinekit_party', true ) - \DineKit\Events\Tables\guests_in( $booking_id ) ) : 0;
 	return rest_ensure_response(
 		array(
 			'ok'      => true,
+			// Guests at this table who still have to choose (table events only).
+			'left'    => $left,
 			'message' => __( 'Thanks! Your choices are in.', 'dinekit' ),
 		)
 	);

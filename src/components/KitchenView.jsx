@@ -55,9 +55,13 @@ function typeMeta( o ) {
 	return { icon: <ShoppingBagIcon sx={ { fontSize: 15 } } />, label: __( 'Collection' ) };
 }
 
-function itemLine( li ) {
-	const extra = ( li.chosen || [] ).map( ( c ) => c.label ).concat( ( li.removed || [] ).map( ( r ) => sprintf( __( 'no %s' ), r ) ) );
-	return { qty: li.qty, title: li.title, size: li.priceLabel || '', extra };
+// A dish name, size or option in the kitchen's language (Languages → Kitchen
+// language), when the order carries one; otherwise as written.
+const kw = ( words, s ) => ( words && s && words[ s ] ) || s;
+
+function itemLine( li, words ) {
+	const extra = ( li.chosen || [] ).map( ( c ) => kw( words, c.label ) ).concat( ( li.removed || [] ).map( ( r ) => sprintf( __( 'no %s' ), kw( words, r ) ) ) );
+	return { qty: li.qty, title: kw( words, li.title ), size: kw( words, li.priceLabel || '' ), extra };
 }
 
 // Tabs and counter orders sent from the till go through the kitchen round by
@@ -109,7 +113,7 @@ function buildTickets( orders ) {
 				const fnote = ( lines.find( ( l ) => l.fnote ) || {} ).fnote || '';
 				out.push( {
 					id: o.id + '|' + k, orderId: o.id, number: o.number, dineIn: true,
-					round: k, stage: lines.length ? lines[ 0 ].kstage || 'new' : 'new', lines, cancels: roundCancels,
+					round: k, stage: lines.length ? lines[ 0 ].kstage || 'new' : 'new', lines, cancels: roundCancels, words: o.kitchenWords || {},
 					// Legacy lines fired before round ids carry no firedAt — fall back
 					// to the order's own age so the clock never lies with "0m".
 					table: o.table, fulfilment: o.fulfilment, notes: [ fnote, o.notes ].filter( Boolean ).join( ' — ' ), placed: ( lines[ 0 ] || roundCancels[ 0 ] || {} ).firedAt || o.placed || null,
@@ -120,7 +124,7 @@ function buildTickets( orders ) {
 			if ( [ 'new', 'preparing', 'ready' ].includes( st ) ) {
 				out.push( {
 					id: o.id + '|all', orderId: o.id, number: o.number, dineIn: false,
-					firedAt: null, stage: st, lines: o.items || [],
+					firedAt: null, stage: st, lines: o.items || [], words: o.kitchenWords || {},
 					table: o.table, fulfilment: o.fulfilment, notes: o.notes, placed: o.placed,
 					forTime: /^\d{1,2}:\d{2}$/.test( o.when || '' ) ? o.when : '',
 				} );
@@ -340,7 +344,7 @@ export default function KitchenView() {
 													</Box>
 													<Stack spacing={ 0.4 } sx={ { px: 1.5, pb: 1 } }>
 														{ tk.lines.map( ( li, i ) => {
-															const line = itemLine( li );
+															const line = itemLine( li, tk.words );
 															return (
 																<Box key={ i }>
 																	<Typography sx={ { fontSize: 14, fontWeight: 600, lineHeight: 1.35 } }>
@@ -360,7 +364,7 @@ export default function KitchenView() {
 															<Stack key={ c.id } direction="row" alignItems="center" spacing={ 1 } data-dk="kds-cancel" sx={ { mt: 0.5, px: 1, py: 0.6, bgcolor: tokens.redSoft || '#fef2f2', border: `1px solid ${ tokens.red || '#dc2626' }`, borderRadius: '6px' } }>
 																<Box sx={ { flex: 1, minWidth: 0 } }>
 																	<Typography sx={ { fontSize: 11.5, fontWeight: 800, color: tokens.red || '#dc2626', textTransform: 'uppercase', letterSpacing: '0.04em' } }>{ __( 'Cancelled — do not make' ) }</Typography>
-																	<Typography sx={ { fontSize: 14, fontWeight: 700, textDecoration: 'line-through', color: tokens.ink2 } }>{ c.qty }× { c.title }{ c.size ? ' · ' + c.size : '' }</Typography>
+																	<Typography sx={ { fontSize: 14, fontWeight: 700, textDecoration: 'line-through', color: tokens.ink2 } }>{ c.qty }× { kw( tk.words, c.title ) }{ c.size ? ' · ' + kw( tk.words, c.size ) : '' }</Typography>
 																</Box>
 																<Button size="small" variant="outlined" data-dk="kds-cancel-seen" disabled={ !! busy[ c.id ] } onClick={ () => seenCancel( tk, c ) }>{ __( 'Got it' ) }</Button>
 															</Stack>

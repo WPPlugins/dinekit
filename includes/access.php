@@ -98,6 +98,7 @@ function permissions() {
 		'refunds'  => __( 'Refunds, voids, discounts and comps', 'dinekit' ),
 		'bookings' => __( 'Bookings & floor', 'dinekit' ),
 		'events'   => __( 'Events & pre-orders', 'dinekit' ),
+		'reports'  => __( 'Reports and takings', 'dinekit' ),
 		'staff'    => __( 'Staff & rotas', 'dinekit' ),
 		'settings' => __( 'Settings, integrations & emails', 'dinekit' ),
 	);
@@ -112,7 +113,7 @@ function permissions() {
  */
 function default_matrix() {
 	return array(
-		'manager'   => array( 'orders', 'refunds', 'bookings', 'events', 'staff', 'settings' ),
+		'manager'   => array( 'orders', 'refunds', 'bookings', 'events', 'reports', 'staff', 'settings' ),
 		'server'    => array( 'orders', 'bookings' ),
 		'host'      => array( 'orders', 'bookings' ),
 		'runner'    => array( 'orders' ),
@@ -134,6 +135,17 @@ function get_matrix() {
 	$stored = get_option( OPTION );
 	if ( ! is_array( $stored ) ) {
 		return default_matrix();
+	}
+	// "Reports and takings" arrived after some sites saved their table: whoever
+	// could change settings gets it, so managers keep their reports.
+	if ( ! get_option( OPTION . '_reports' ) ) {
+		foreach ( $stored as $role => $granted ) {
+			if ( is_array( $granted ) && in_array( 'settings', $granted, true ) && ! in_array( 'reports', $granted, true ) ) {
+				$stored[ $role ][] = 'reports';
+			}
+		}
+		update_option( OPTION, $stored );
+		update_option( OPTION . '_reports', 1, false );
 	}
 	return array_merge( default_matrix(), $stored );
 }

@@ -251,7 +251,8 @@ function menu( $args = array() ) {
 		?>
 		<div class="dinekit-menu__items">
 		<?php foreach ( $groups as $group ) : ?>
-			<section class="dinekit-section">
+			<?php $section_color = $group['term'] ? sanitize_hex_color( (string) get_term_meta( $group['term']->term_id, 'dinekit_section_color', true ) ) : ''; ?>
+			<section class="dinekit-section<?php echo $section_color ? ' dinekit-section--tinted' : ''; ?>"<?php echo $section_color ? ' style="--dinekit-section-accent:' . esc_attr( $section_color ) . '"' : ''; ?>>
 				<?php if ( $group['term'] ) : ?>
 					<h3 class="dinekit-section__title"><?php echo esc_html( lt( $group['term']->name ) ); ?></h3>
 					<?php
@@ -325,6 +326,11 @@ function render_section_media( $term_id ) {
 				'loading' => 'lazy',
 			)
 		);
+		// The photo's description as a caption, when the restaurant asked for it.
+		$alt = trim( (string) get_post_meta( $img_id, '_wp_attachment_image_alt', true ) );
+		if ( '' !== $alt && get_term_meta( $term_id, 'dinekit_section_caption', true ) ) {
+			$html .= '<p class="dinekit-section__caption">' . esc_html( lt( $alt ) ) . '</p>';
+		}
 	}
 	if ( '' !== $video ) {
 		$html .= video_embed( $video );

@@ -25,6 +25,7 @@ const UI_PREFIX    = 'dinekit_ui_';
 const UI_AI_PREFIX = 'dinekit_ui_ai_';
 const USER_META    = 'dinekit_ui_lang';
 const ORDER_META   = 'dinekit_order_lang';
+const BOOKING_META = 'dinekit_booking_lang';
 const MAX          = 12;
 
 /**
@@ -40,6 +41,8 @@ function init() {
 	add_action( 'rest_api_init', __NAMESPACE__ . '\\register_routes' );
 	// On init, not wp_enqueue_scripts: block themes render the menu before the head.
 	add_action( 'init', __NAMESPACE__ . '\\register_frontend' );
+	// A guest's own language for what public forms answer (errors, thanks).
+	add_filter( 'rest_post_dispatch', __NAMESPACE__ . '\\translate_public_answer', 20, 3 );
 }
 
 /**
@@ -96,12 +99,16 @@ function config( $fresh = false ) {
 			'builtin' => ! empty( $row['builtin'] ),
 		);
 	}
-	$staff = isset( $raw['staff'] ) ? clean_code( $raw['staff'] ) : '';
-	$cache = array(
+	$staff   = isset( $raw['staff'] ) ? clean_code( $raw['staff'] ) : '';
+	$kitchen = isset( $raw['kitchen'] ) ? clean_code( $raw['kitchen'] ) : '';
+	$cache   = array(
 		'selector'   => ! isset( $raw['selector'] ) || ! empty( $raw['selector'] ),
 		'first'      => isset( $raw['first'] ) && 'auto' === $raw['first'] ? 'auto' : 'source',
 		'sourceName' => isset( $raw['sourceName'] ) ? (string) $raw['sourceName'] : '',
 		'staff'      => isset( $langs[ $staff ] ) ? $staff : '',
+		// The language dishes are shown in on the Kitchen Display and kitchen
+		// tickets ('' = as the menu was written).
+		'kitchen'    => isset( $langs[ $kitchen ] ) ? $kitchen : '',
 		'languages'  => $langs,
 	);
 	return $cache;
@@ -127,6 +134,212 @@ function with_language( $code, $work ) {
 	} finally {
 		current( $before );
 	}
+}
+
+/**
+ * The kitchen's language ('' = the menu as written).
+ *
+ * @return string
+ */
+function kitchen_language() {
+	return (string) config()['kitchen'];
+}
+
+/**
+ * A dish name, size or option in the kitchen's language. For the Kitchen
+ * Display, kitchen tickets and printing integrations. Falls back to the
+ * original wherever there is no translation.
+ *
+ * @param string $text Text as stored on the order (the menu's own wording).
+ * @return string
+ */
+function kitchen_text( $text ) {
+	$code = kitchen_language();
+	return '' === $code ? (string) $text : tr( (string) $text, $code );
+}
+
+/**
+ * An order's lines with the kitchen's wording: title, priceLabel and the
+ * labels of chosen and removed options are translated; everything else
+ * (quantities, prices, ids, notes) is untouched. For printing integrations.
+ *
+ * @param int $order_id Order id.
+ * @return array<int,array<string,mixed>>
+ */
+function kitchen_items( $order_id ) {
+	$items = json_decode( (string) get_post_meta( (int) $order_id, 'dinekit_order_items', true ), true );
+	$items = is_array( $items ) ? $items : array();
+	if ( '' === kitchen_language() ) {
+		return $items;
+	}
+	foreach ( $items as $i => $line ) {
+		foreach ( array( 'title', 'priceLabel' ) as $key ) {
+			if ( isset( $line[ $key ] ) && is_string( $line[ $key ] ) ) {
+				$items[ $i ][ $key ] = kitchen_text( $line[ $key ] );
+			}
+		}
+		foreach ( isset( $line['chosen'] ) && is_array( $line['chosen'] ) ? $line['chosen'] : array() as $ci => $chosen ) {
+			foreach ( array( 'label', 'group' ) as $key ) {
+				if ( isset( $chosen[ $key ] ) && is_string( $chosen[ $key ] ) ) {
+					$items[ $i ]['chosen'][ $ci ][ $key ] = kitchen_text( $chosen[ $key ] );
+				}
+			}
+		}
+		foreach ( isset( $line['removed'] ) && is_array( $line['removed'] ) ? $line['removed'] : array() as $ri => $removed ) {
+			if ( is_string( $removed ) ) {
+				$items[ $i ]['removed'][ $ri ] = kitchen_text( $removed );
+			}
+		}
+	}
+	return $items;
+}
+
+/**
+ * The words on an order that read differently in the kitchen's language:
+ * original => kitchen wording. Empty when no kitchen language is chosen.
+ *
+ * @param array<int,array<string,mixed>> $items Order lines as stored.
+ * @return array<string,string>
+ */
+function kitchen_words( $items ) {
+	if ( '' === kitchen_language() ) {
+		return array();
+	}
+	$out  = array();
+	$note = static function ( $text ) use ( &$out ) {
+		if ( is_string( $text ) && '' !== $text && ! isset( $out[ $text ] ) ) {
+			$to = kitchen_text( $text );
+			if ( $to !== $text ) {
+				$out[ $text ] = $to;
+			}
+		}
+	};
+	foreach ( is_array( $items ) ? $items : array() as $line ) {
+		$note( $line['title'] ?? '' );
+		$note( $line['priceLabel'] ?? '' );
+		foreach ( isset( $line['chosen'] ) && is_array( $line['chosen'] ) ? $line['chosen'] : array() as $chosen ) {
+			$note( $chosen['label'] ?? '' );
+		}
+		foreach ( isset( $line['removed'] ) && is_array( $line['removed'] ) ? $line['removed'] : array() as $removed ) {
+			$note( $removed );
+		}
+	}
+	return $out;
+}
+
+/**
+ * Remember which language a guest booked in, so their emails use it.
+ *
+ * @param int   $booking_id Booking id.
+ * @param mixed $code       Raw code from the booking page.
+ * @return void
+ */
+function remember_booking_language( $booking_id, $code ) {
+	$code = clean_guest_code( $code );
+	if ( '' !== $code && $booking_id ) {
+		update_post_meta( (int) $booking_id, BOOKING_META, $code );
+	}
+}
+
+/**
+ * The language to write to the guest of an order or booking in ('' = the
+ * original). Only a language guests can still choose.
+ *
+ * @param int $post_id Order or booking id.
+ * @return string
+ */
+function guest_language_of( $post_id ) {
+	$key = 'dinekit_booking' === get_post_type( (int) $post_id ) ? BOOKING_META : ORDER_META;
+	return clean_guest_code( get_post_meta( (int) $post_id, $key, true ) );
+}
+
+/**
+ * One of DineKit's own messages, as shown in the restaurant's language, put
+ * into a guest language. Messages with a name, time or number in them are
+ * recognised by their pattern. Anything not recognised is returned as it is.
+ *
+ * @param string $message Message as produced in the restaurant's language.
+ * @param string $code    Guest language.
+ * @return string
+ */
+function guest_message( $message, $code ) {
+	$message = (string) $message;
+	$map     = '' === $code ? array() : ui_map( $code );
+	if ( ! $map || '' === trim( $message ) ) {
+		return $message;
+	}
+	$patterns = array();
+	foreach ( $map as $source => $to ) {
+		// The phrase as this site shows it (its own language file and Wording).
+		// phpcs:ignore WordPress.WP.I18n.NonSingularStringLiteralText, WordPress.WP.I18n.LowLevelTranslationFunction -- a stored source phrase, looked up on purpose.
+		$shown = translate( $source, 'dinekit' );
+		if ( $shown === $message ) {
+			return $to;
+		}
+		if ( false !== strpos( $shown, '%' ) ) {
+			$patterns[] = array( $shown, $to );
+		}
+	}
+	foreach ( $patterns as $pair ) {
+		// Turn "Order #%1$s is ready at %2$s" into a pattern and read the values back.
+		$order = array();
+		$next  = 0;
+		$regex = preg_replace_callback(
+			'/%(?:(\d+)\\\\\$)?[sdf]/',
+			static function ( $m ) use ( &$order, &$next ) {
+				$order[] = isset( $m[1] ) && '' !== $m[1] ? (int) $m[1] : ++$next;
+				return '(.+?)';
+			},
+			preg_quote( str_replace( '%%', '%', $pair[0] ), '/' )
+		);
+		if ( ! $order || ! preg_match( '/^' . $regex . '$/su', $message, $found ) ) {
+			continue;
+		}
+		$args = array();
+		foreach ( $order as $i => $position ) {
+			$args[ $position - 1 ] = $found[ $i + 1 ];
+		}
+		ksort( $args );
+		if ( array_keys( $args ) !== range( 0, count( $args ) - 1 ) || preg_match_all( '/%(?:\d+\$)?[sdf]/', $pair[1] ) > count( $args ) ) {
+			continue;
+		}
+		// Values are put back as text, whatever the placeholder type was.
+		// phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- a mistyped translation must not break the answer.
+		$out = @vsprintf( preg_replace( '/%((?:\d+\$)?)[df]/', '%$1s', $pair[1] ), $args );
+		if ( is_string( $out ) && '' !== $out ) {
+			return $out;
+		}
+	}
+	return $message;
+}
+
+/**
+ * What a public form answers (an error, a thank-you), in the guest's language.
+ * Only for the public ordering, booking, event and feedback routes, and only
+ * when the page sent a language guests can choose. The order or booking
+ * itself has already been saved in the restaurant's own language.
+ *
+ * @param \WP_REST_Response|\WP_HTTP_Response|\WP_Error $response Answer.
+ * @param \WP_REST_Server                               $server   Server.
+ * @param \WP_REST_Request                              $request  Request.
+ * @return mixed
+ */
+function translate_public_answer( $response, $server, $request ) {
+	unset( $server );
+	if ( ! ( $response instanceof \WP_HTTP_Response ) || ! ( $request instanceof \WP_REST_Request ) || 'POST' !== $request->get_method() ) {
+		return $response;
+	}
+	if ( ! preg_match( '#^/dinekit/v1/(checkout|book|table-order/|event/|feedback/)#', (string) $request->get_route() ) ) {
+		return $response;
+	}
+	$code = clean_guest_code( $request->get_param( 'lang' ) );
+	$data = $response->get_data();
+	if ( '' === $code || ! is_array( $data ) || empty( $data['message'] ) || ! is_string( $data['message'] ) ) {
+		return $response;
+	}
+	$data['message'] = guest_message( $data['message'], $code );
+	$response->set_data( $data );
+	return $response;
 }
 
 /**
@@ -354,6 +567,10 @@ function translate_menu( $menu, $code = null ) {
 		foreach ( isset( $section['items'] ) ? (array) $section['items'] : array() as $ii => $item ) {
 			$item['title'] = tr( isset( $item['title'] ) ? $item['title'] : '', $code );
 			$item['desc']  = tr( isset( $item['desc'] ) ? $item['desc'] : '', $code );
+			if ( isset( $item['badge'] ) ) {
+				// The colour slot stays with the restaurant's own wording (badgeHue).
+				$item['badge'] = tr( $item['badge'], $code );
+			}
 			foreach ( isset( $item['prices'] ) ? (array) $item['prices'] : array() as $pi => $price ) {
 				if ( isset( $price['label'] ) ) {
 					$item['prices'][ $pi ]['label'] = tr( $price['label'], $code );
@@ -932,6 +1149,7 @@ function payload() {
 		'sourceName'    => $c['sourceName'],
 		'sourceDefault' => strtoupper( substr( (string) get_locale(), 0, 2 ) ),
 		'staff'         => $c['staff'],
+		'kitchen'       => $c['kitchen'],
 		'languages'     => array_values( $c['languages'] ),
 		'progress'      => (object) progress(),
 		'kinds'         => kinds(),
@@ -968,6 +1186,7 @@ function rest_save( $request ) {
 		'first'      => isset( $body['first'] ) ? ( 'auto' === $body['first'] ? 'auto' : 'source' ) : $old['first'],
 		'sourceName' => isset( $body['sourceName'] ) ? mb_substr( sanitize_text_field( (string) $body['sourceName'] ), 0, 40 ) : $old['sourceName'],
 		'staff'      => isset( $body['staff'] ) ? clean_code( $body['staff'] ) : $old['staff'],
+		'kitchen'    => isset( $body['kitchen'] ) ? clean_code( $body['kitchen'] ) : $old['kitchen'],
 		'languages'  => array_values( $old['languages'] ),
 	);
 	if ( isset( $body['languages'] ) && is_array( $body['languages'] ) ) {
@@ -1003,6 +1222,9 @@ function rest_save( $request ) {
 		$next['languages'] = array_values( $list );
 		if ( ! isset( $list[ $next['staff'] ] ) ) {
 			$next['staff'] = '';
+		}
+		if ( ! isset( $list[ $next['kitchen'] ] ) ) {
+			$next['kitchen'] = '';
 		}
 		if ( count( $list ) !== count( $old['languages'] ) && function_exists( '\\DineKit\\Activity\\log' ) ) {
 			/* translators: %s: comma-separated list of language names. */

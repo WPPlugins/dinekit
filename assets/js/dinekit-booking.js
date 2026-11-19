@@ -6,6 +6,16 @@
 ( function () {
 	'use strict';
 
+	// The page's guest language travels with every request: reads come back
+	// in it, and what the form answers (errors, thanks) is put into it.
+	function withLang( url, cfg ) {
+		if ( ! cfg || ! cfg.lang ) {
+			return url;
+		}
+		var code = encodeURIComponent( cfg.lang );
+		return url + ( url.indexOf( '?' ) > -1 ? '&' : '?' ) + 'dinekit_lang=' + code + '&lang=' + code;
+	}
+
 	function pad( n ) {
 		return ( n < 10 ? '0' : '' ) + n;
 	}
@@ -162,6 +172,7 @@
 		var dateEl = form.querySelector( '[name=date]' );
 		var timeEl = form.querySelector( '[name=time]' );
 		var partyEl = form.querySelector( '[name=party]' );
+		var areaEl = form.querySelector( '[name=area]' );
 		var availEl = root.querySelector( '.dinekit-booking__availability' );
 		var resultEl = root.querySelector( '.dinekit-booking__result' );
 		var submitEl = form.querySelector( '.dinekit-booking__submit' );
@@ -182,7 +193,7 @@
 			if ( ! dateEl.value ) {
 				return;
 			}
-			var url = cfg.restUrl + 'book/slots?date=' + encodeURIComponent( dateEl.value );
+			var url = withLang( cfg.restUrl + 'book/slots?date=' + encodeURIComponent( dateEl.value ), cfg );
 			fetch( url, { headers: { 'X-WP-Nonce': cfg.nonce } } )
 				.then( function ( r ) { return r.json(); } )
 				.then( function ( d ) {
@@ -254,7 +265,9 @@
 			timer = setTimeout( function () {
 				var url = cfg.restUrl + 'book/check?date=' + encodeURIComponent( dateEl.value ) +
 					'&time=' + encodeURIComponent( timeEl.value ) +
-					'&party=' + encodeURIComponent( partyEl.value );
+					'&party=' + encodeURIComponent( partyEl.value ) +
+					( areaEl && areaEl.value !== '0' ? '&area=' + encodeURIComponent( areaEl.value ) : '' );
+				url = withLang( url, cfg );
 				fetch( url, { headers: { 'X-WP-Nonce': cfg.nonce } } )
 					.then( function ( r ) { return r.json(); } )
 					.then( function ( d ) {
@@ -263,6 +276,10 @@
 								? ( d.deposit ? ( t.availDeposit || 'Available · deposit applies' ) : t.available )
 								: ( d.deposit ? ( t.reqDeposit || 'Available — request it below · deposit applies' ) : t.availableReq );
 							say( availEl, '✓ ' + msg, 'is-ok' );
+							submitEl.textContent = origSubmit;
+						} else if ( d.areaFull ) {
+							// Full in the area they asked for, but there is a table elsewhere.
+							say( availEl, '✗ ' + ( t.areaFull || t.notAvailable ), 'is-no' );
 							submitEl.textContent = origSubmit;
 						} else if ( d.waitlist ) {
 							say( availEl, '★ ' + t.waitlistOffer, 'is-wait' );
@@ -281,6 +298,22 @@
 		dateEl.addEventListener( 'change', loadSlots );
 		timeEl.addEventListener( 'change', check );
 		partyEl.addEventListener( 'change', check );
+		if ( areaEl ) {
+			areaEl.addEventListener( 'change', check );
+		}
+		// Changing a booking (from the link in their email): what we already know
+		// is filled in, so only the new date and time need choosing.
+		if ( cfg.rebook ) {
+			[ 'name', 'email', 'phone' ].forEach( function ( key ) {
+				var field = form.querySelector( '[name=' + key + ']' );
+				if ( field && ! field.value && cfg.rebook[ key ] ) {
+					field.value = cfg.rebook[ key ];
+				}
+			} );
+			if ( cfg.rebook.party && partyEl.querySelector( 'option[value="' + cfg.rebook.party + '"]' ) ) {
+				partyEl.value = String( cfg.rebook.party );
+			}
+		}
 
 		form.addEventListener( 'submit', function ( e ) {
 			e.preventDefault();
@@ -303,7 +336,33 @@
 				notes: form.querySelector( '[name=notes]' ).value,
 				hp: form.querySelector( '[name=hp]' ).value,
 			};
-			fetch( cfg.restUrl + 'book', {
+			// Extras: the restaurant's own questions, the area, a booking being changed.
+			var answers = {};
+			var unanswered = '';
+			Array.prototype.forEach.call( form.querySelectorAll( '[data-question]' ), function ( box ) {
+				var field = box.querySelector( 'input, select' );
+				var value = field ? String( field.value ).trim() : '';
+				if ( value ) {
+					answers[ box.getAttribute( 'data-question' ) ] = value;
+				} else if ( box.getAttribute( 'data-required' ) && ! unanswered ) {
+					unanswered = box.getAttribute( 'data-label' ) || '';
+				}
+			} );
+			if ( unanswered ) {
+				// Nothing was sent: the button must work again once they have answered.
+				submitEl.disabled = false;
+				submitEl.classList.remove( 'is-loading' );
+				say( resultEl, ( t.pleaseAnswer || 'Please answer: %s' ).replace( '%s', unanswered ), 'is-no' );
+				return;
+			}
+			payload.answers = answers;
+			if ( areaEl ) {
+				payload.area = areaEl.value;
+			}
+			if ( cfg.rebook && cfg.rebook.token ) {
+				payload.replaces = cfg.rebook.token;
+			}
+			fetch( withLang( cfg.restUrl + 'book', cfg ), {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': cfg.nonce },
 				body: JSON.stringify( payload ),
@@ -320,6 +379,13 @@
 						}
 						var title = res.d.waitlist ? t.waitlisted : ( res.d.status === 'confirmed' ? t.tableBooked : t.requestSent );
 						renderSuccess( root, title, res.d.message || '' );
+						// What a large party is asked to do about pre-ordering.
+						if ( res.d.preorder ) {
+							var pre = document.createElement( 'p' );
+							pre.className = 'dinekit-booking__preorder';
+							pre.textContent = res.d.preorder;
+							( root.querySelector( '.dinekit-booking__success' ) || root ).appendChild( pre );
+						}
 					} else {
 						say( resultEl, ( res.d && res.d.message ) ? res.d.message : t.genericError, 'is-no' );
 					}

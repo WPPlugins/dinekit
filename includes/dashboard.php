@@ -185,6 +185,9 @@ function data() {
 	$ordering_on = ! empty( $order_set['enabled'] );
 	$stripe_on   = \DineKit\Integrations\stripe_ready();
 
+	require_once DINEKIT_DIR . 'includes/access.php';
+	$money_ok = \DineKit\Access\can( 'reports' );
+
 	return array(
 		'today'          => $today,
 		'businessType'   => (string) $settings['businessType'],
@@ -193,15 +196,15 @@ function data() {
 		'covers'         => $covers,
 		'bookingsCount'  => count( $today_list ),
 		'ordersToday'    => $orders_today,
-		'revenueToday'   => number_format( $revenue_today, 2, '.', '' ),
+		'revenueToday'   => $money_ok ? number_format( $revenue_today, 2, '.', '' ) : null,
 		'activeOrders'   => $active_orders,
 		'pendingBookings' => $pending,
 		'waitlist'       => $waitlist,
 		'weekCovers'     => $week_covers,
-		'weekRevenue'    => number_format( $week_revenue, 2, '.', '' ),
+		'weekRevenue'    => $money_ok ? number_format( $week_revenue, 2, '.', '' ) : null,
 		'sparkCovers'    => array_values( wp_list_pluck( $series, 'covers' ) ),
 		'sparkOrders'    => array_values( wp_list_pluck( $series, 'orders' ) ),
-		'sparkRevenue'   => array_map( 'floatval', array_values( wp_list_pluck( $series, 'revenue' ) ) ),
+		'sparkRevenue'   => $money_ok ? array_map( 'floatval', array_values( wp_list_pluck( $series, 'revenue' ) ) ) : array(),
 		'todayBookings'  => array_slice( $today_list, 0, 8 ),
 		'upcomingEvents' => $events,
 		'recentOrders'   => $recent_orders,

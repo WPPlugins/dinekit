@@ -39,6 +39,109 @@ function init() {
 	// canonical 301 to a trailing slash — a redirect on a manifest/SW URL is
 	// fragile (the SW's scope derives from its path), so serve them 200 directly.
 	add_filter( 'redirect_canonical', __NAMESPACE__ . '\\no_canonical', 10, 1 );
+	// The app's own sign-in screen: the normal WordPress sign-in, dressed as
+	// the restaurant's app when someone is on their way to the app. It is
+	// still WordPress doing the signing in, so two-step logins, login limits
+	// and every other security plugin keep working.
+	add_action( 'login_enqueue_scripts', __NAMESPACE__ . '\\login_style' );
+	add_filter( 'login_headerurl', __NAMESPACE__ . '\\login_header_url' );
+	add_filter( 'login_headertext', __NAMESPACE__ . '\\login_header_text' );
+	add_filter( 'login_message', __NAMESPACE__ . '\\login_message' );
+	add_filter( 'login_body_class', __NAMESPACE__ . '\\login_body_class' );
+}
+
+/**
+ * Is this sign-in screen being shown to someone on their way to the app?
+ *
+ * @return bool
+ */
+function is_app_login() {
+	// phpcs:disable WordPress.Security.NonceVerification -- only decides how the sign-in screen looks.
+	$to = isset( $_REQUEST['redirect_to'] ) ? esc_url_raw( wp_unslash( $_REQUEST['redirect_to'] ) ) : '';
+	// phpcs:enable WordPress.Security.NonceVerification
+	if ( '' === $to ) {
+		return false;
+	}
+	$app = app_url( 'app' );
+	return 0 === strpos( $to, $app ) || 0 === strpos( $to, untrailingslashit( $app ) );
+}
+
+/**
+ * The restaurant's name, for the sign-in screen.
+ *
+ * @return string
+ */
+function login_venue() {
+	return wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
+}
+
+/**
+ * Dress the sign-in screen as the app's own.
+ *
+ * @return void
+ */
+function login_style() {
+	if ( ! is_app_login() ) {
+		return;
+	}
+	$css = 'body.login.dinekit-app-login{background:#0f0f14;}'
+		. 'body.dinekit-app-login #login{padding-top:9vh;}'
+		. 'body.dinekit-app-login #login h1 a{background-image:none;text-indent:0;width:auto;height:auto;margin:0 auto 6px;font-size:24px;font-weight:800;line-height:1.3;letter-spacing:-0.02em;color:#fff;overflow:visible;}'
+		. 'body.dinekit-app-login #login h1 a:focus{box-shadow:none;}'
+		. 'body.dinekit-app-login .dinekit-app-login__sub{margin:0 0 20px;text-align:center;font-size:14px;color:#a1a1aa;}'
+		. 'body.dinekit-app-login #loginform{border:0;border-radius:16px;box-shadow:0 12px 32px rgba(0,0,0,.35);padding:26px 24px 30px;}'
+		. 'body.dinekit-app-login #loginform input[type=text],body.dinekit-app-login #loginform input[type=password]{border-radius:10px;min-height:46px;font-size:17px;}'
+		. 'body.dinekit-app-login #wp-submit{float:none;width:100%;min-height:46px;border-radius:10px;font-size:16px;font-weight:700;background:#4f46e5;border-color:#4f46e5;margin-top:14px;}'
+		. 'body.dinekit-app-login .forgetmenot{float:none;}'
+		. 'body.dinekit-app-login #backtoblog,body.dinekit-app-login .privacy-policy-page-link,body.dinekit-app-login .language-switcher{display:none;}'
+		. 'body.dinekit-app-login #nav{text-align:center;}body.dinekit-app-login #nav a{color:#a1a1aa;}';
+	wp_add_inline_style( 'login', $css );
+}
+
+/**
+ * Mark the sign-in screen so the styles above apply only to it.
+ *
+ * @param string[] $classes Body classes.
+ * @return string[]
+ */
+function login_body_class( $classes ) {
+	if ( is_app_login() ) {
+		$classes[] = 'dinekit-app-login';
+	}
+	return $classes;
+}
+
+/**
+ * The heading links to the app, not to wordpress.org.
+ *
+ * @param string $url Header link.
+ * @return string
+ */
+function login_header_url( $url ) {
+	return is_app_login() ? app_url( 'app' ) : $url;
+}
+
+/**
+ * The heading is the restaurant's name.
+ *
+ * @param string $text Header text.
+ * @return string
+ */
+function login_header_text( $text ) {
+	return is_app_login() ? login_venue() : $text;
+}
+
+/**
+ * A line under the name saying what this screen is for.
+ *
+ * @param string $message Message above the form.
+ * @return string
+ */
+function login_message( $message ) {
+	if ( ! is_app_login() ) {
+		return $message;
+	}
+	return '<p class="dinekit-app-login__sub">' . esc_html__( 'Sign in to the restaurant app with your own name and password.', 'dinekit' ) . '</p>' . $message;
 }
 
 /**

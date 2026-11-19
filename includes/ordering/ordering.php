@@ -18,6 +18,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 const SETTINGS = 'dinekit_order_settings';
 const COUNTER  = 'dinekit_order_counter';
+// "Paused until I switch it back on": a time far enough away to mean that.
+const PAUSED_OPEN_ENDED = 4102444800;
 
 /**
  * Boot the module.
@@ -43,6 +45,115 @@ function init() {
 	add_action( 'added_post_meta', __NAMESPACE__ . '\\watch_status_added', 10, 4 );
 	add_action( 'update_postmeta', __NAMESPACE__ . '\\watch_status_before', 10, 4 );
 	add_action( 'updated_post_meta', __NAMESPACE__ . '\\watch_status_after', 10, 4 );
+	add_action( 'dinekit_order_status_changed', __NAMESPACE__ . '\\on_status_ready', 10, 2 );
+}
+
+/**
+ * A postcode as it is compared: capitals, letters and digits only
+ * ("gl50 1aa" and "GL501AA" are the same; so are "110 00" and "11000").
+ *
+ * @param mixed $code Raw postcode or the start of one.
+ * @return string
+ */
+function postcode_key( $code ) {
+	return strtoupper( (string) preg_replace( '/[^A-Za-z0-9]/', '', (string) $code ) );
+}
+
+/**
+ * Delivery zones as the restaurant typed them, cleaned. Up to 20; a zone
+ * needs a name and at least one postcode start.
+ *
+ * @param mixed $raw Raw list.
+ * @return array<int,array<string,mixed>>
+ */
+function clean_zones( $raw ) {
+	$out = array();
+	foreach ( is_array( $raw ) ? $raw : array() as $row ) {
+		if ( ! is_array( $row ) ) {
+			continue;
+		}
+		$name = mb_substr( sanitize_text_field( (string) ( $row['name'] ?? '' ) ), 0, 60 );
+		// Separated by commas (or semicolons, or new lines). Not by spaces: a
+		// postcode start may have one in it ("GL50 2", "110 00").
+		$list  = is_array( $row['codes'] ?? null ) ? $row['codes'] : preg_split( '/[,;\r\n]+/', (string) ( $row['codes'] ?? '' ) );
+		$codes = array();
+		foreach ( (array) $list as $code ) {
+			$key = namespace\postcode_key( $code );
+			if ( '' !== $key && strlen( $key ) <= 10 && ! in_array( $key, $codes, true ) ) {
+				$codes[] = $key;
+			}
+		}
+		if ( '' === $name || ! $codes ) {
+			continue;
+		}
+		$id    = preg_replace( '/[^a-z0-9]/', '', strtolower( (string) ( $row['id'] ?? '' ) ) );
+		$out[] = array(
+			'id'    => '' !== $id ? substr( $id, 0, 12 ) : 'z' . substr( md5( $name . count( $out ) ), 0, 8 ),
+			'name'  => $name,
+			'codes' => array_slice( $codes, 0, 60 ),
+			'fee'   => round( max( 0, (float) ( $row['fee'] ?? 0 ) ), 2 ),
+			'min'   => round( max( 0, (float) ( $row['min'] ?? 0 ) ), 2 ),
+		);
+		if ( count( $out ) >= 20 ) {
+			break;
+		}
+	}
+	return $out;
+}
+
+/**
+ * The delivery zone a postcode falls in: the zone whose postcode start
+ * matches the most characters. Null when zones are set up and none matches;
+ * false when the restaurant uses no zones (one flat fee for everyone).
+ *
+ * @param string $postcode Postcode as the guest typed it.
+ * @return array<string,mixed>|null|false
+ */
+function zone_for( $postcode ) {
+	$zones = (array) ( namespace\get_settings()['delivery_zones'] ?? array() );
+	if ( ! $zones ) {
+		return false;
+	}
+	$key  = namespace\postcode_key( $postcode );
+	$best = null;
+	$len  = 0;
+	if ( '' !== $key ) {
+		foreach ( $zones as $zone ) {
+			foreach ( (array) $zone['codes'] as $code ) {
+				if ( strlen( $code ) > $len && 0 === strpos( $key, $code ) ) {
+					$best = $zone;
+					$len  = strlen( $code );
+				}
+			}
+		}
+	}
+	return $best;
+}
+
+/**
+ * Until when online ordering is paused (unix time), or 0 when it is not.
+ *
+ * @return int
+ */
+function paused_until() {
+	$until = (int) ( namespace\get_settings()['paused_until'] ?? 0 );
+	return $until > time() ? $until : 0;
+}
+
+/**
+ * An order has been marked Ready: tell the guest by email, when the
+ * restaurant switched that on. Covers every screen that can mark it ready.
+ *
+ * @param int    $id         Order id.
+ * @param string $new_status The status now.
+ * @return void
+ */
+function on_status_ready( $id, $new_status ) {
+	if ( 'ready' !== $new_status || empty( namespace\get_settings()['ready_email'] ) ) {
+		return;
+	}
+	require_once DINEKIT_DIR . 'includes/ordering/emails.php';
+	Emails\ready( (int) $id );
 }
 
 /**
@@ -332,6 +443,13 @@ function orderable_menu( $menu_id = 0 ) {
 			// filters these out before rendering the order page.
 			'available' => 'out' !== (string) get_post_meta( $post->ID, 'dinekit_stock', true ),
 		);
+		// The dish's badge ("New", "Chef's pick"), as on the menu, with the
+		// same colour slot the menu gives it.
+		$badge = trim( (string) get_post_meta( $post->ID, 'dinekit_badge', true ) );
+		if ( '' !== $badge ) {
+			$item['badge']    = $badge;
+			$item['badgeHue'] = abs( crc32( strtolower( $badge ) ) ) % 6;
+		}
 		// The dish's tax rate, so the order page and the till can show the tax
 		// that will be added on top. Only when prices are before tax.
 		if ( $tax_on_top ) {
@@ -359,6 +477,8 @@ function orderable_menu( $menu_id = 0 ) {
 					'id'    => (int) $sec->term_id,
 					'name'  => $sec->name,
 					'order' => (int) get_term_meta( $sec->term_id, 'dinekit_order', true ),
+					// The section's own colour from the Menu Builder ('' = none).
+					'color' => (string) sanitize_hex_color( (string) get_term_meta( $sec->term_id, 'dinekit_section_color', true ) ),
 					'items' => array(),
 				);
 			}
@@ -406,11 +526,13 @@ function order_shortcode( $atts ) {
 		array(
 			'menu'    => 0,
 			'heading' => __( 'Order online', 'dinekit' ),
+			// list | grid: overrides the layout chosen in Orders → Settings for this page.
+			'layout'  => '',
 		),
 		$atts,
 		'dinekit_order'
 	);
-	return Form\render( (int) $atts['menu'], (string) $atts['heading'] );
+	return Form\render( (int) $atts['menu'], (string) $atts['heading'], strtolower( (string) $atts['layout'] ) );
 }
 
 /**
@@ -552,10 +674,14 @@ function get_settings() {
 		'delivery_min'     => 0,     // Minimum food subtotal for delivery (0 = none).
 		'delivery_mins'    => 45,    // Estimated delivery lead time.
 		'delivery_area'    => '',    // Free-text note about the delivery area/zones.
+		'delivery_zones'   => array(), // Zones by postcode, each with its own fee and minimum. Empty = one flat fee.
 		'table_qr_pay'     => false, // Table QR orders: false = add to tab (pay later), true = pay upfront.
 		'service_pct'      => 12.5,  // Default dine-in service charge %, editable at the till (saves back here).
 		'cash_rounding'    => 0,     // Round each cash payment to this step (0 = off; 0.05, 0.1, 0.5, 1, 5 or 10).
 		'pay_later'        => false, // With card payments on: also let collection guests pay when they collect.
+		'order_layout'     => 'list', // How dishes are laid out on the order page: list | grid (picture grid).
+		'ready_email'      => false, // Email the guest when their collection order is marked Ready.
+		'paused_until'     => 0,     // Online ordering is paused until this time (unix; 0 = not paused).
 		// Loyalty. The defaults are the rates DineKit always used.
 		'loyalty_earn'     => 1,     // Points earned for every 1 of currency spent.
 		'loyalty_redeem'   => 20,    // Points that are worth 1 of currency off a bill.
@@ -566,7 +692,7 @@ function get_settings() {
 		'online_page'      => 0,     // Page shared as "your online ordering page".
 		'table_page'       => 0,     // Page table QR codes open.
 	);
-	$stored   = get_option( SETTINGS, array() );
+	$stored = get_option( SETTINGS, array() );
 	return is_array( $stored ) ? array_merge( $defaults, $stored ) : $defaults;
 }
 
@@ -597,6 +723,19 @@ function accepting_orders() {
 			'accepting' => false,
 			'reason'    => 'disabled',
 			'message'   => __( 'Online ordering is currently unavailable.', 'dinekit' ),
+		);
+	}
+	// Paused from the Orders screen (a busy kitchen).
+	$until = namespace\paused_until();
+	if ( $until ) {
+		require_once DINEKIT_DIR . 'includes/hours.php';
+		return array(
+			'accepting' => false,
+			'reason'    => 'paused',
+			'message'   => $until >= PAUSED_OPEN_ENDED || wp_date( 'Y-m-d', $until ) !== wp_date( 'Y-m-d' )
+				? __( 'We’re not taking online orders at the moment. Please try again a little later.', 'dinekit' )
+				/* translators: %s: a time, e.g. 19:30. */
+				: sprintf( __( 'We’re very busy, so online ordering is paused for a moment. Please try again from %s.', 'dinekit' ), wp_date( (string) get_option( 'time_format' ), $until ) ),
 		);
 	}
 	if ( empty( $s['hours_gate'] ) ) {
@@ -1060,6 +1199,24 @@ function save_settings( $data ) {
 	if ( isset( $data['pay_later'] ) ) {
 		$current['pay_later'] = (bool) $data['pay_later'];
 	}
+	if ( isset( $data['order_layout'] ) ) {
+		$current['order_layout'] = 'grid' === $data['order_layout'] ? 'grid' : 'list';
+	}
+	if ( isset( $data['ready_email'] ) ) {
+		$current['ready_email'] = (bool) $data['ready_email'];
+	}
+	// Pause online ordering: for a number of minutes, until switched back on
+	// (-1), or resume now (0). Only this key changes the pause.
+	if ( isset( $data['pause_mins'] ) ) {
+		$mins = (int) $data['pause_mins'];
+		if ( $mins < 0 ) {
+			$current['paused_until'] = PAUSED_OPEN_ENDED;
+		} elseif ( 0 === $mins ) {
+			$current['paused_until'] = 0;
+		} else {
+			$current['paused_until'] = time() + min( 24 * 60, $mins ) * MINUTE_IN_SECONDS;
+		}
+	}
 	if ( isset( $data['loyalty_earn'] ) ) {
 		$current['loyalty_earn'] = max( 0, min( 100, round( (float) $data['loyalty_earn'], 2 ) ) );
 	}
@@ -1094,6 +1251,9 @@ function save_settings( $data ) {
 	}
 	if ( isset( $data['delivery_area'] ) ) {
 		$current['delivery_area'] = sanitize_text_field( (string) $data['delivery_area'] );
+	}
+	if ( isset( $data['delivery_zones'] ) ) {
+		$current['delivery_zones'] = namespace\clean_zones( $data['delivery_zones'] );
 	}
 	if ( isset( $data['pos_menu'] ) ) {
 		$menu                = absint( $data['pos_menu'] );
@@ -1213,10 +1373,11 @@ function payment_word( $status ) {
  * `dinekit_order_accept_failed( $id, $context, $error )` fires instead. The
  * claim is released so staff can retry Accept, or Reject to release the hold.
  *
- * @param int $id Order id.
+ * @param int $id         Order id.
+ * @param int $ready_mins Ready in this many minutes (0 = the restaurant's usual time).
  * @return true|\WP_Error True when accepted (or already accepted); WP_Error when the card capture failed.
  */
-function accept_order( $id ) {
+function accept_order( $id, $ready_mins = 0 ) {
 	$id = (int) $id;
 	if ( ! namespace\claim_acceptance( $id ) ) {
 		return true;
@@ -1249,6 +1410,13 @@ function accept_order( $id ) {
 	}
 	update_post_meta( $id, 'dinekit_order_status', 'preparing' );
 	log_event( $id, __( 'Accepted', 'dinekit' ) );
+	// When it will be ready: the minutes staff chose, else the restaurant's
+	// usual time. Set before the email, which tells the guest.
+	if ( is_readable( DINEKIT_DIR . 'includes/track.php' ) ) {
+		require_once DINEKIT_DIR . 'includes/track.php';
+		$ready_mins = (int) $ready_mins;
+		\DineKit\Track\set_ready( $id, $ready_mins > 0 ? time() + min( 600, $ready_mins ) * MINUTE_IN_SECONDS : \DineKit\Track\default_ready_ts( $id ) );
+	}
 	require_once DINEKIT_DIR . 'includes/ordering/emails.php';
 	Emails\printer_ticket( $id ); // Auto-print the kitchen ticket on accept.
 	Emails\accepted( $id );

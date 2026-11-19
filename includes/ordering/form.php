@@ -20,13 +20,17 @@ if ( ! defined( 'ABSPATH' ) ) {
  * @param string $heading Heading.
  * @return string
  */
-function render( $menu_id = 0, $heading = '' ) {
+function render( $menu_id = 0, $heading = '', $layout = '' ) {
 	require_once DINEKIT_DIR . 'includes/ordering/ordering.php';
 	require_once DINEKIT_DIR . 'includes/settings.php';
 	require_once DINEKIT_DIR . 'includes/tax.php';
 
 	$settings = \DineKit\Ordering\get_settings();
 	$s        = \DineKit\Settings\get();
+	// The page's own layout="…" wins; otherwise the one chosen in Orders → Settings.
+	if ( ! in_array( $layout, array( 'list', 'grid' ), true ) ) {
+		$layout = 'grid' === ( $settings['order_layout'] ?? 'list' ) ? 'grid' : 'list';
+	}
 
 	wp_enqueue_style( 'dinekit-order' );
 	wp_enqueue_script( 'dinekit-order' );
@@ -85,6 +89,9 @@ function render( $menu_id = 0, $heading = '' ) {
 			'minOrder'       => (float) $settings['min_order'],
 			'publishableKey' => $pay_live ? \DineKit\Integrations\active_publishable() : '',
 			'payNow'         => $pay_live,
+			// Dishes as a list or a picture grid; badges in one colour or one each.
+			'layout'         => $layout,
+			'badgeStyle'     => 'varied' === (string) ( $s['menu_badge_style'] ?? '' ) ? 'varied' : 'accent',
 			// Collection guests may choose to pay when they collect.
 			'payLater'       => $pay_live && ! $table_id && ! empty( $settings['pay_later'] ),
 			// Offer loyalty points at checkout.
@@ -94,6 +101,8 @@ function render( $menu_id = 0, $heading = '' ) {
 			'deliveryMin'    => (float) $settings['delivery_min'],
 			'deliveryMins'   => (int) $settings['delivery_mins'],
 			'deliveryArea'   => (string) $settings['delivery_area'],
+			// Zones by postcode: the checkout asks for the postcode and looks up the fee.
+			'deliveryZones'  => ! $table_id && ! empty( $settings['delivery_enabled'] ) && ! empty( $settings['delivery_zones'] ),
 			'menu'           => \DineKit\Ordering\orderable_menu( $menu_id ),
 			// Tax added on top of prices (null when prices include tax).
 			'tax'            => \DineKit\Tax\client_config(),
@@ -117,7 +126,7 @@ function render( $menu_id = 0, $heading = '' ) {
 	}
 	$dir_attr = '' !== $lang ? ' lang="' . esc_attr( $lang ) . '"' . ( \DineKit\Languages\is_rtl( $lang ) ? ' dir="rtl"' : '' ) : '';
 
-	return '<div class="dinekit-order" data-dinekit-order="' . esc_attr( $config ) . '"' . $brand_attr . $dir_attr . '>' .
+	return '<div class="dinekit-order dinekit-order--' . esc_attr( $layout ) . ( 'varied' === (string) ( $s['menu_badge_style'] ?? '' ) ? ' dinekit-order--badges-varied' : '' ) . '" data-dinekit-order="' . esc_attr( $config ) . '"' . $brand_attr . $dir_attr . '>' .
 		'<h2 class="dinekit-order__heading"' . ( $own_heading ? ' data-dk-own="1"' : '' ) . '>' . esc_html( $heading ) . '</h2>' .
 		'<div class="dinekit-order__app"><p class="dinekit-order__loading">' . esc_html__( 'Loading menu…', 'dinekit' ) . '</p></div>' .
 		'</div>';
@@ -227,6 +236,12 @@ function strings() {
 		'loyaltyHelp'   => __( 'We keep your points against the email or phone number you give here.', 'dinekit' ),
 		/* translators: %s: number of loyalty points. */
 		'pointsNote'    => __( 'Loyalty points you will collect once this order is paid: %s', 'dinekit' ),
+		'followOrder'   => __( 'Follow your order', 'dinekit' ),
+		'postcode'      => __( 'Postcode', 'dinekit' ),
+		'postcodeHelp'  => __( 'So we can check that we deliver to you, and what it costs.', 'dinekit' ),
+		'needPostcode'  => __( 'Please enter your postcode, so we can check that we deliver to you.', 'dinekit' ),
+		/* translators: %s: the minimum order amount for this delivery area, e.g. £20.00. */
+		'zoneMin'       => __( 'Minimum order for delivery to you: %s', 'dinekit' ),
 		/* translators: %s: the amount to pay, e.g. £12.50. */
 		'payNowAmount'  => __( 'Pay now · %s', 'dinekit' ),
 		'paying'        => __( 'Processing…', 'dinekit' ),

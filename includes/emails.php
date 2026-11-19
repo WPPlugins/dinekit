@@ -41,6 +41,16 @@ function template_defaults() {
 			'subject' => __( 'Order #{number} accepted — {site}', 'dinekit' ),
 			'intro'   => __( 'Good news {name} — the restaurant has accepted your order and it’s being prepared.', 'dinekit' ),
 		),
+		'order_ready'          => array(
+			'label'   => __( 'Order — ready to collect', 'dinekit' ),
+			'subject' => __( 'Order #{number} is ready — {site}', 'dinekit' ),
+			'intro'   => __( 'Good news {name} — your order is ready to collect.', 'dinekit' ),
+		),
+		'order_ready_time'     => array(
+			'label'   => __( 'Order — new ready time', 'dinekit' ),
+			'subject' => __( 'New time for order #{number} — {site}', 'dinekit' ),
+			'intro'   => __( '{name}, your order will now be ready at about {ready}. Sorry for the wait, and thank you for your patience.', 'dinekit' ),
+		),
 		'order_cancelled'      => array(
 			'label'   => __( 'Order — cancelled', 'dinekit' ),
 			'subject' => __( 'Your order #{number} was cancelled — {site}', 'dinekit' ),
@@ -50,6 +60,11 @@ function template_defaults() {
 			'label'   => __( 'Booking — confirmation', 'dinekit' ),
 			'subject' => __( 'Your booking at {site} is confirmed', 'dinekit' ),
 			'intro'   => __( 'Thanks {name}, your table is booked for {date} at {time}. We look forward to seeing you!', 'dinekit' ),
+		),
+		'booking_reminder'     => array(
+			'label'   => __( 'Booking — reminder', 'dinekit' ),
+			'subject' => __( 'Reminder: your table at {site}, {date} at {time}', 'dinekit' ),
+			'intro'   => __( 'Hi {name}, a quick reminder of your booking for {date} at {time}. We look forward to seeing you!', 'dinekit' ),
 		),
 		'booking_cancelled'    => array(
 			'label'   => __( 'Booking — cancelled', 'dinekit' ),
@@ -79,13 +94,24 @@ function get() {
 	// The address used when no sender address is set (shown on the Emails screen, never saved).
 	$s['site_email'] = (string) get_option( 'admin_email' );
 	// Merge each template over its default so new templates appear automatically.
-	$tpl = array();
-	foreach ( template_defaults() as $key => $def ) {
+	$tpl  = array();
+	$defs = template_defaults();
+	// When an email is being written in a guest's language, wording the
+	// restaurant never changed follows that language. Wording they typed
+	// themselves is theirs and is sent as typed.
+	$plain = $defs;
+	if ( function_exists( '\DineKit\Languages\current' ) && '' !== \DineKit\Languages\current() ) {
+		$plain = \DineKit\Languages\with_language( '', __NAMESPACE__ . '\\template_defaults' );
+	}
+	foreach ( $defs as $key => $def ) {
 		$over        = isset( $s['templates'][ $key ] ) && is_array( $s['templates'][ $key ] ) ? $s['templates'][ $key ] : array();
+		$own         = static function ( $field ) use ( $over, $plain, $key ) {
+			return isset( $over[ $field ] ) && '' !== $over[ $field ] && (string) $over[ $field ] !== (string) $plain[ $key ][ $field ];
+		};
 		$tpl[ $key ] = array(
 			'label'   => $def['label'],
-			'subject' => isset( $over['subject'] ) && '' !== $over['subject'] ? (string) $over['subject'] : $def['subject'],
-			'intro'   => isset( $over['intro'] ) && '' !== $over['intro'] ? (string) $over['intro'] : $def['intro'],
+			'subject' => $own( 'subject' ) ? (string) $over['subject'] : $def['subject'],
+			'intro'   => $own( 'intro' ) ? (string) $over['intro'] : $def['intro'],
 		);
 	}
 	$s['templates'] = $tpl;

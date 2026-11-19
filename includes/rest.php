@@ -78,7 +78,7 @@ function register_routes() {
 		array(
 			'methods'             => \WP_REST_Server::READABLE,
 			'callback'            => __NAMESPACE__ . '\\get_reports',
-			'permission_callback' => __NAMESPACE__ . '\\can_edit',
+			'permission_callback' => __NAMESPACE__ . '\\can_reports',
 		)
 	);
 
@@ -942,6 +942,16 @@ function can_edit() {
 }
 
 /**
+ * Reports and takings: the money figures a restaurant may keep to managers.
+ *
+ * @return bool
+ */
+function can_reports() {
+	require_once DINEKIT_DIR . 'includes/access.php';
+	return \DineKit\Access\can( 'reports' );
+}
+
+/**
  * Editing the menu structure itself (create items, reorder) is an editor-level
  * task — kept to full admins/editors, not general staff logins.
  *
@@ -1062,21 +1072,27 @@ function term_response( $term ) {
 			'id'    => $img_id,
 			'thumb' => (string) wp_get_attachment_image_url( $img_id, 'thumbnail' ),
 			'url'   => (string) wp_get_attachment_image_url( $img_id, 'large' ),
+			// The photo's description (Alternative text): shown as its caption when asked.
+			'alt'   => (string) get_post_meta( $img_id, '_wp_attachment_image_alt', true ),
 		);
 	}
 	return array(
-		'id'    => (int) $term->term_id,
+		'id'      => (int) $term->term_id,
 		// Seeded allergen/dietary terms go through gettext (Wording screen).
-		'name'  => PostTypes\term_label( $term ),
-		'slug'  => $term->slug,
-		'count' => (int) $term->count,
+		'name'    => PostTypes\term_label( $term ),
+		'slug'    => $term->slug,
+		'count'   => (int) $term->count,
 		// A legally-required core allergen (seeded) — can't be renamed/deleted.
-		'core'  => (bool) get_term_meta( $term->term_id, 'dinekit_core_allergen', true ),
+		'core'    => (bool) get_term_meta( $term->term_id, 'dinekit_core_allergen', true ),
 		// Sections only: the menu this section belongs to (0 = shared/legacy).
-		'menu'  => (int) get_term_meta( $term->term_id, 'dinekit_section_menu', true ),
+		'menu'    => (int) get_term_meta( $term->term_id, 'dinekit_section_menu', true ),
 		// Sections only: optional banner image + video shown under the heading.
-		'image' => $image,
-		'video' => (string) get_term_meta( $term->term_id, 'dinekit_section_video', true ),
+		'image'   => $image,
+		'video'   => (string) get_term_meta( $term->term_id, 'dinekit_section_video', true ),
+		// Sections only: its own colour ('' = the menu's accent), and whether
+		// the photo's description is shown under it as a caption.
+		'color'   => (string) get_term_meta( $term->term_id, 'dinekit_section_color', true ),
+		'caption' => (bool) get_term_meta( $term->term_id, 'dinekit_section_caption', true ),
 	);
 }
 
@@ -2001,6 +2017,24 @@ function update_term( $request ) {
 				update_term_meta( $term_id, 'dinekit_section_video', $video );
 			} else {
 				delete_term_meta( $term_id, 'dinekit_section_video' );
+			}
+		}
+		// Its own colour ('' clears) and the caption switch.
+		$color = $request->get_param( 'color' );
+		if ( null !== $color ) {
+			$color = sanitize_hex_color( trim( (string) $color ) );
+			if ( $color ) {
+				update_term_meta( $term_id, 'dinekit_section_color', $color );
+			} else {
+				delete_term_meta( $term_id, 'dinekit_section_color' );
+			}
+		}
+		$caption = $request->get_param( 'caption' );
+		if ( null !== $caption ) {
+			if ( rest_sanitize_boolean( $caption ) ) {
+				update_term_meta( $term_id, 'dinekit_section_caption', 1 );
+			} else {
+				delete_term_meta( $term_id, 'dinekit_section_caption' );
 			}
 		}
 	}

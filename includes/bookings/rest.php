@@ -37,6 +37,17 @@ function can_manage() {
 }
 
 /**
+ * Changing booking settings needs the Settings permission; reading them only
+ * Bookings, since the diary and the floor read them to work.
+ *
+ * @return bool
+ */
+function can_settings() {
+	require_once DINEKIT_DIR . 'includes/access.php';
+	return \DineKit\Access\can( 'bookings' ) && \DineKit\Access\can( 'settings' );
+}
+
+/**
  * Register routes.
  *
  * @return void
@@ -246,7 +257,7 @@ function register_routes() {
 			array(
 				'methods'             => \WP_REST_Server::CREATABLE,
 				'callback'            => __NAMESPACE__ . '\\save_settings',
-				'permission_callback' => __NAMESPACE__ . '\\can_manage',
+				'permission_callback' => __NAMESPACE__ . '\\can_settings',
 			),
 		)
 	);
@@ -1256,7 +1267,27 @@ function booking_response( $id ) {
 		'archived'        => '1' === (string) get_post_meta( $id, 'dinekit_archived', true ),
 		'refundDue'       => '1' === (string) get_post_meta( $id, 'dinekit_refund_due', true ),
 		'history'         => is_array( $history ) ? $history : array(),
+		// Extras: the guest's answers to the restaurant's own questions, the area
+		// they asked for, and whether they were asked to pre-order.
+		'answers'         => booking_answers( $id ),
+		'areaPref'        => (string) get_post_meta( $id, 'dinekit_area_pref_name', true ),
+		'preorderAsked'   => '1' === (string) get_post_meta( $id, 'dinekit_preorder_asked', true ),
+		// The event this table was booked for ('' for an ordinary booking).
+		'eventName'       => (string) get_post_meta( $id, 'dinekit_event_name', true ),
+		// The guest's own page for this booking ('' for bookings without one).
+		'manageUrl'       => '' !== (string) get_post_meta( $id, 'dinekit_manage_token', true ) ? add_query_arg( 'dinekit_booking', (string) get_post_meta( $id, 'dinekit_manage_token', true ), home_url( '/' ) ) : '',
 	);
+}
+
+/**
+ * A booking's answers to the restaurant's own questions.
+ *
+ * @param int $id Booking id.
+ * @return array<int,array{label:string,value:string}>
+ */
+function booking_answers( $id ) {
+	require_once DINEKIT_DIR . 'includes/bookings/extras.php';
+	return \DineKit\Bookings\Extras\answers_of( $id );
 }
 
 /**
@@ -1965,6 +1996,7 @@ function validate_when( $date, $time, $party, $cfg ) {
  */
 function public_slots( $request ) {
 	require_once DINEKIT_DIR . 'includes/bookings/availability.php';
+	Availability\guest_scope( true ); // Blocks apply to guests booking online.
 	$date = sanitize_text_field( (string) $request->get_param( 'date' ) );
 	if ( ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $date ) ) {
 		return rest_ensure_response(
@@ -2024,8 +2056,21 @@ function public_check( $request ) {
 		);
 	}
 
+	// A guest booking online: blocks apply, and the area they asked for.
+	Availability\guest_scope( true );
+	$area = guest_area_from( $request );
+	Availability\guest_area( $area );
+
 	$cap       = (int) $cfg['covers_per_hour'];
 	$available = Availability\is_slot_available( $date, $time, $party, $cap );
+	// Nothing in that area, but a table elsewhere? Say so, so the guest can
+	// choose "no preference" instead of leaving.
+	$elsewhere = false;
+	if ( ! $available && $area ) {
+		Availability\guest_area( 0 );
+		$elsewhere = Availability\is_slot_available( $date, $time, $party, $cap );
+		Availability\guest_area( $area );
+	}
 
 	// Full? Offer the nearest free slots ahead so the diner doesn't just leave.
 	$suggestions = $available
@@ -2038,10 +2083,33 @@ function public_check( $request ) {
 			'deposit'          => \DineKit\Bookings\Settings\needs_deposit( $party ),
 			// Full, but the guest can still be penciled in on the waitlist.
 			'waitlist'         => ! $available && ! empty( $cfg['allow_waitlist'] ),
+			// The chosen area is full at that time, but another area has a table.
+			'areaFull'         => $elsewhere,
 			'suggestions'      => $suggestions,
 			'suggestionLabels' => time_labels( $suggestions ),
 		)
 	);
+}
+
+/**
+ * The seating area a guest asked for, when the restaurant lets guests choose
+ * and the area is one they can choose (0 = no preference).
+ *
+ * @param \WP_REST_Request $request Request.
+ * @return int
+ */
+function guest_area_from( $request ) {
+	$want = absint( $request->get_param( 'area' ) );
+	if ( ! $want ) {
+		return 0;
+	}
+	require_once DINEKIT_DIR . 'includes/bookings/extras.php';
+	foreach ( \DineKit\Bookings\Extras\guest_areas() as $area ) {
+		if ( (int) $area['id'] === $want ) {
+			return $want;
+		}
+	}
+	return 0;
 }
 
 /**
@@ -2096,18 +2164,39 @@ function public_book( $request ) {
 	if ( '' === $name || ! is_email( $email ) ) {
 		return new \WP_Error( 'dinekit_booking_who', __( 'Please enter your name and a valid email address.', 'dinekit' ), array( 'status' => 400 ) );
 	}
+	// The restaurant's own questions.
+	require_once DINEKIT_DIR . 'includes/bookings/extras.php';
+	$asked = \DineKit\Bookings\Extras\read_answers( $request->get_param( 'answers' ) );
+	if ( '' !== $asked['missing'] ) {
+		/* translators: %s: the question the guest left empty. */
+		return new \WP_Error( 'dinekit_booking_answer', sprintf( __( 'Please answer: %s', 'dinekit' ), $asked['missing'] ), array( 'status' => 400 ) );
+	}
+	// A guest booking online: blocks apply, and the area they asked for.
+	Availability\guest_scope( true );
+	$area_pref = guest_area_from( $request );
+	Availability\guest_area( $area_pref );
+	// Changing an existing booking (from the link in their email): the old one
+	// does not count against the new time, and is cancelled once this one is made.
+	$replaces = 0;
+	$old_tok  = preg_replace( '/[^A-Za-z0-9]/', '', (string) $request->get_param( 'replaces' ) );
+	if ( '' !== $old_tok ) {
+		$replaces = \DineKit\Bookings\Extras\booking_by_token( $old_tok );
+		if ( $replaces && ! \DineKit\Bookings\Extras\guest_can_change( $replaces ) ) {
+			return new \WP_Error( 'dinekit_booking_late', __( 'This booking can no longer be changed online. Please contact the restaurant.', 'dinekit' ), array( 'status' => 403 ) );
+		}
+	}
 
 	// Is the slot full — over the covers cap, or no table/combo fits? If so and
 	// a waitlist is allowed, pencil the guest in (provisional, no table) rather
 	// than turning them away.
-	$over_capacity = ! Availability\within_pacing( $date, $time, $party, (int) $cfg['covers_per_hour'] );
+	$over_capacity = ! Availability\within_pacing( $date, $time, $party, (int) $cfg['covers_per_hour'], $replaces );
 	$table_id      = 0;
 	$combo_id      = 0;
 	if ( ! $over_capacity ) {
-		$free     = Availability\available_tables( $date, $time, $party );
+		$free     = Availability\available_tables( $date, $time, $party, $replaces );
 		$table_id = $free ? (int) $free[0]['id'] : 0;
 		if ( ! $table_id ) {
-			$combos   = Availability\available_combos( $date, $time, $party );
+			$combos   = Availability\available_combos( $date, $time, $party, $replaces );
 			$combo_id = $combos ? (int) $combos[0]['id'] : 0;
 		}
 	}
@@ -2146,10 +2235,33 @@ function public_book( $request ) {
 	update_post_meta( $post_id, 'dinekit_notes', $notes );
 	update_post_meta( $post_id, 'dinekit_status', $status );
 	update_post_meta( $post_id, 'dinekit_source', 'online' );
+	// The language the guest was reading, so their emails use it.
+	if ( function_exists( '\DineKit\Languages\remember_booking_language' ) ) {
+		\DineKit\Languages\remember_booking_language( $post_id, $request->get_param( 'lang' ) );
+	}
 	if ( \DineKit\Bookings\Settings\needs_deposit( $party ) ) {
 		update_post_meta( $post_id, 'dinekit_deposit_required', 1 );
 	}
+	// Extras: answers, the area asked for, the pre-order flag.
+	if ( $asked['answers'] ) {
+		update_post_meta( $post_id, 'dinekit_answers', wp_slash( (string) wp_json_encode( $asked['answers'] ) ) );
+	}
+	if ( $area_pref ) {
+		$area_term = get_term( $area_pref, 'dinekit_area' );
+		update_post_meta( $post_id, 'dinekit_area_pref', $area_pref );
+		update_post_meta( $post_id, 'dinekit_area_pref_name', $area_term && ! is_wp_error( $area_term ) ? $area_term->name : '' );
+	}
+	$preorder = \DineKit\Bookings\Extras\preorder_note( $party );
+	if ( '' !== $preorder ) {
+		update_post_meta( $post_id, 'dinekit_preorder_asked', 1 );
+	}
+	\DineKit\Bookings\Extras\ensure_token( $post_id );
 	Bookings\log_event( $post_id, __( 'Booking received online', 'dinekit' ) );
+	if ( $replaces ) {
+		/* translators: %s: the date and time of the booking this one replaces. */
+		Bookings\log_event( $post_id, sprintf( __( 'Replaces the guest’s earlier booking for %s', 'dinekit' ), get_post_meta( $replaces, 'dinekit_date', true ) . ' ' . get_post_meta( $replaces, 'dinekit_time', true ) ) );
+		\DineKit\Bookings\Extras\cancel_for_guest( $replaces, __( 'Changed by the guest online (a new booking replaces this one)', 'dinekit' ), false );
+	}
 
 	require_once DINEKIT_DIR . 'includes/bookings/emails.php';
 	\DineKit\Bookings\Emails\new_booking( $post_id );
@@ -2185,6 +2297,8 @@ function public_book( $request ) {
 			// The client needs the id to start a deposit PaymentIntent. Only a
 			// deposit-due, non-waitlisted booking should trigger the pay step.
 			'bookingId' => ( $needs_deposit && ! $waitlisted ) ? $post_id : 0,
+			// What a large party is asked to do about pre-ordering ('' = nothing).
+			'preorder'  => $waitlisted ? '' : $preorder,
 			'message'   => $message,
 		)
 	);

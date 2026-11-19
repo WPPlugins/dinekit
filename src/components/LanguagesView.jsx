@@ -257,6 +257,15 @@ export default function LanguagesView( { navigate } ) {
 						</TextField>
 					</Row>
 					<Row
+						label={ __( 'Kitchen language' ) }
+						hint={ __( 'For a kitchen team that reads another language than your menu. Dish names, sizes and options on the Kitchen Display and on kitchen tickets are shown in this language, using your menu translations. Anything not translated yet stays as you wrote it. Receipts, reports and what guests see are not affected.' ) }
+					>
+						<TextField select size="small" fullWidth value={ data.kitchen || '' } onChange={ ( e ) => save( { kitchen: e.target.value }, () => toast.success( __( 'Saved. The kitchen screen follows within a few seconds.' ) ) ) } aria-label={ __( 'Kitchen language' ) } data-dk="lang-kitchen">
+							<option value="">{ __( 'As the menu is written' ) }</option>
+							{ langs.map( ( l ) => <option key={ l.code } value={ l.code }>{ l.name }</option> ) }
+						</TextField>
+					</Row>
+					<Row
 						label={ __( 'Translate in a spreadsheet' ) }
 						hint={ __( 'Download every phrase with a column for each language, fill it in with Excel or Google Sheets, and import it back. Only cells you filled in are changed. Lines whose Original no longer matches your menu are skipped and listed, so text can never land on the wrong dish.' ) }
 					>

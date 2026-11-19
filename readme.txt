@@ -4,7 +4,7 @@ Tags: restaurant menu, online ordering, restaurant reservations, qr menu, allerg
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.2.37
+Stable tag: 1.2.38
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -158,6 +158,30 @@ To build the admin app from source: `npm install` then `npm run build` (Vite).
 14. The till knows the guest — open a table and see who's sitting there: VIP flag, allergies, the booking's note and their standing service note, right above the order pad.
 
 == Changelog ==
+
+= 1.2.38 =
+* New: addressed customer requests.
+* New: a Reports and takings permission in Access Control (managers only by default). Changing booking and ordering settings needs the Settings permission.
+* Fix: Give login access now offers to link a login the team member already has.
+* New: the DineKit app has its own sign-in screen, with your restaurant's name.
+* New: events with table bookings. Guests pick a sitting, a real table is reserved in your diary, then each guest chooses their food.
+* New: delivery zones by postcode, each with its own fee and minimum.
+* New: your own questions on the booking form.
+* New: guests can choose a seating area, and you can block an area or a time for online bookings.
+* New: booking reminder emails, an Add to your calendar link, and a link for guests to change or cancel their booking.
+* New: a pre-order note for large parties.
+* New: a Kitchen language. The Kitchen Display and kitchen tickets can show dishes in another language than your menu.
+* New: guests who order or book in one of your languages get their emails, and the messages on the forms, in that language.
+* New: language links on the booking, event pre-order and feedback pages.
+* New for developers: helpers to read an order in the kitchen language.
+* New: choose a ready time when you accept an online order, and move it later with one tap. The guest is told by email.
+* New: a page for each online order where the guest can follow it, and an optional email when the order is ready.
+* New: pause online ordering for a while from the Orders screen.
+* New: a sound on the Orders screen when a new online order arrives.
+* New: a picture grid layout for your order page, and dish badges on the order page.
+* Improved: section headings on the order page are larger than the dish names.
+* New: give a menu section its own colour, and show its photo's description as a caption.
+* Fixed: the opening hours box keeps its width when it is centred. New align and width options on the [dinekit_hours] shortcode.
 
 = 1.2.37 =
 * New: addressed customer requests.

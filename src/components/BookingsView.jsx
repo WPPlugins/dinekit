@@ -66,6 +66,8 @@ export default function BookingsView() {
 	const [ loading, setLoading ] = useState( true );
 	const [ popupAdd, setPopupAdd ] = useState( false ); // "New booking" popup (both views)
 	const [ settingsOpen, setSettingsOpen ] = useState( false );
+	// Changing settings needs the Settings permission (Access Control).
+	const canSettings = ! window.DINEKIT || ! window.DINEKIT.caps || !! window.DINEKIT.caps.settings;
 	const [ view, setView ] = useHashTab( 'bookings', [ 'list', 'timeline' ], 'list' ); // diary | full-width service view — URL-backed so refresh keeps it
 	const [ listScope, setListScope ] = useState( 'upcoming' ); // 'upcoming' (what's left today) | 'all'
 	const [ selectMode, setSelectMode ] = useState( false ); // bulk-manage toggle
@@ -418,7 +420,8 @@ export default function BookingsView() {
 							<ToggleButton value="list"><ViewListIcon sx={ { fontSize: 17, mr: 0.5 } } /> { __( 'List' ) }</ToggleButton>
 							<ToggleButton value="timeline"><ViewTimelineIcon sx={ { fontSize: 17, mr: 0.5 } } /> { __( 'Timeline' ) }</ToggleButton>
 						</ToggleButtonGroup>
-						<Tooltip title={ __( 'Booking settings & the public form' ) }>
+						{ canSettings && (
+<Tooltip title={ __( 'Booking settings & the public form' ) }>
 							<IconButton
 								onClick={ () => setSettingsOpen( ( v ) => ! v ) }
 								aria-label={ __( 'Booking settings' ) }
@@ -427,6 +430,7 @@ export default function BookingsView() {
 								<TuneIcon />
 							</IconButton>
 						</Tooltip>
+) }
 						<Button variant="outlined" startIcon={ <PeopleAltIcon /> } onClick={ addWalkIn }>
 							{ __( 'Walk-in' ) }
 						</Button>
@@ -805,6 +809,27 @@ function BookingRow( { booking, turnMin, onStatus, onDelete, onRequestReview, on
 			{ booking.notes && (
 				<Tooltip title={ booking.notes }>
 					<Chip label={ __( 'Notes' ) } size="small" sx={ { height: 20, fontSize: 11.5, fontWeight: 600, bgcolor: tokens.soft, color: tokens.muted } } />
+				</Tooltip>
+			) }
+			{ /* Extras: the area the guest asked for, their answers, the pre-order flag. */ }
+			{ !! booking.areaPref && (
+				<Tooltip title={ __( 'The area the guest asked for when booking' ) }>
+					<Chip label={ booking.areaPref } size="small" data-dk="booking-area-pref" sx={ { height: 20, fontSize: 11.5, fontWeight: 600, bgcolor: tokens.accentSoft, color: tokens.accentDark } } />
+				</Tooltip>
+			) }
+			{ ( booking.answers || [] ).length > 0 && (
+				<Tooltip title={ booking.answers.map( ( a ) => `${ a.label }: ${ a.value }` ).join( ' · ' ) }>
+					<Chip label={ booking.answers.length === 1 ? `${ booking.answers[ 0 ].label }: ${ booking.answers[ 0 ].value }` : __( 'Answers' ) } size="small" data-dk="booking-answers" sx={ { height: 20, fontSize: 11.5, fontWeight: 600, bgcolor: tokens.soft, color: tokens.ink2, maxWidth: 220 } } />
+				</Tooltip>
+			) }
+			{ !! booking.eventName && (
+				<Tooltip title={ __( 'This table was booked for an event. The guests’ food choices are on the event.' ) }>
+					<Chip label={ booking.eventName } size="small" data-dk="booking-event" sx={ { height: 20, fontSize: 11.5, fontWeight: 600, bgcolor: tokens.accentSoft, color: tokens.accentDark, maxWidth: 200 } } />
+				</Tooltip>
+			) }
+			{ !! booking.preorderAsked && (
+				<Tooltip title={ __( 'This party was asked to pre-order (your note for large parties)' ) }>
+					<Chip label={ __( 'Pre-order asked' ) } size="small" data-dk="booking-preorder" sx={ { height: 20, fontSize: 11.5, fontWeight: 600, bgcolor: tokens.amberSoft, color: tokens.amber } } />
 				</Tooltip>
 			) }
 			<Select

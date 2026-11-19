@@ -76,6 +76,127 @@ function seen_version( $user_id ) {
  */
 function entries() {
 	return array(
+		'1.2.38' => array(
+			array(
+				'kind'  => 'important',
+				'title' => __( 'Reports and takings are now for managers', 'dinekit' ),
+				'text'  => __( 'Access Control has a new permission, Reports and takings. By default only managers have it, so other staff no longer see the Reports screen or the revenue figures on the dashboard. Changing the booking and ordering settings now needs the Settings permission; staff can still pause online orders. Tick the boxes on Access Control to change who sees what.', 'dinekit' ),
+				'view'  => 'access',
+			),
+			array(
+				'kind'  => 'fix',
+				'title' => __( 'Link a team member to a login they already have', 'dinekit' ),
+				'text'  => __( 'If a team member’s email already has a login on your website, Give login access now offers to link it, and they sign in with their usual password.', 'dinekit' ),
+				'view'  => 'staff',
+			),
+			array(
+				'kind'  => 'new',
+				'title' => __( 'The app has its own sign-in screen', 'dinekit' ),
+				'text'  => __( 'When your team opens the DineKit app signed out, they now see a sign-in screen with your restaurant’s name instead of the WordPress one. It is the same secure sign-in underneath.', 'dinekit' ),
+			),
+			array(
+				'kind'  => 'new',
+				'title' => __( 'Events: guests reserve a table, then choose their food', 'dinekit' ),
+				'text'  => __( 'For a bottomless brunch or a tasting night, switch on “Guests reserve a table for this event”. The event page then asks for a sitting and how many are coming, books a real table in your diary, and lets each guest at that table choose their food. The event’s capacity counts seats booked.', 'dinekit' ),
+				'view'  => 'events',
+			),
+			array(
+				'kind'  => 'new',
+				'title' => __( 'Delivery zones by postcode', 'dinekit' ),
+				'text'  => __( 'Charge a different delivery fee and minimum for nearer and further postcodes. The checkout asks for the postcode, shows the right fee, and tells anyone outside your zones that you do not deliver there. It is under Orders, Settings, Delivery.', 'dinekit' ),
+				'view'  => 'orders',
+			),
+			array(
+				'kind'  => 'new',
+				'title' => __( 'Ask your own questions on the booking form', 'dinekit' ),
+				'text'  => __( 'Add up to eight questions of your own, such as a highchair, an occasion or how many children, and choose which must be answered. The answers show on the booking and in your emails. You will find it in the booking settings.', 'dinekit' ),
+				'view'  => 'bookings',
+			),
+			array(
+				'kind'  => 'new',
+				'title' => __( 'Areas: let guests choose, and block a room or a time', 'dinekit' ),
+				'text'  => __( 'Guests can now ask for an area from your floor plan when they book. You can also block an area, or the whole restaurant, for online bookings on a date and time, for a private party. You can still add bookings there yourself.', 'dinekit' ),
+				'view'  => 'bookings',
+			),
+			array(
+				'kind'  => 'new',
+				'title' => __( 'Reminders, and guests can change or cancel', 'dinekit' ),
+				'text'  => __( 'Send a reminder email before each booking. Let guests cancel or pick a new time from a link in their emails, up to the number of hours you choose, and you are emailed when they do. Confirmations also get an Add to your calendar link. All of it is in the booking settings and is off until you switch it on.', 'dinekit' ),
+				'view'  => 'bookings',
+			),
+			array(
+				'kind'  => 'new',
+				'title' => __( 'Ask large parties to pre-order', 'dinekit' ),
+				'text'  => __( 'Choose a party size and write a note, with a link if you like. Parties of that size or more see it when they book and in their emails, and the booking is marked Pre-order asked.', 'dinekit' ),
+				'view'  => 'bookings',
+			),
+			array(
+				'kind'  => 'new',
+				'title' => __( 'A language for your kitchen', 'dinekit' ),
+				'text'  => __( 'If your kitchen team reads another language than your menu, choose a Kitchen language on the Languages screen. Dish names, sizes and options on the Kitchen Display and on kitchen tickets are then shown in it, using your menu translations. Receipts, reports and what guests see stay as they are.', 'dinekit' ),
+				'view'  => 'languages',
+				'when'  => 'languages',
+			),
+			array(
+				'kind'  => 'new',
+				'title' => __( 'Guest emails and messages in the guest’s language', 'dinekit' ),
+				'text'  => __( 'A guest who orders or books in one of your languages now gets their emails in that language, with the dishes named as they read them. Messages at the checkout and on the booking form follow it too. Wording you typed yourself on the Emails screen is sent as you typed it.', 'dinekit' ),
+				'view'  => 'languages',
+				'when'  => 'languages',
+			),
+			array(
+				'kind'  => 'new',
+				'title' => __( 'Language links on your booking, event and feedback pages', 'dinekit' ),
+				'text'  => __( 'Guests can now switch language on the booking form, the event pre-order page and the feedback page, the same way as on your menu.', 'dinekit' ),
+				'when'  => 'languages',
+			),
+			array(
+				'kind'  => 'new',
+				'title' => __( 'Tell guests when their order will be ready', 'dinekit' ),
+				'text'  => __( 'When you accept an online order you can now choose how long it will take, for example Ready in 30 min. The guest is told the time by email. Running late? Press +10 min on the order and the guest is told the new time.', 'dinekit' ),
+				'view'  => 'orders',
+			),
+			array(
+				'kind'  => 'new',
+				'title' => __( 'Guests can follow their order', 'dinekit' ),
+				'text'  => __( 'Every online order now has its own page showing where it has got to: received, being prepared, ready, collected. The link is on the order-placed screen and in the guest’s emails, and the page updates by itself. You can also email guests when their order is ready: Orders, Settings, Notifications.', 'dinekit' ),
+				'view'  => 'orders',
+			),
+			array(
+				'kind'  => 'new',
+				'title' => __( 'Pause online ordering when the kitchen is swamped', 'dinekit' ),
+				'text'  => __( 'A new Pause ordering button on the Orders screen stops new online orders for 15, 30 or 60 minutes, or until you switch it back on. Guests still see your menu and are asked to try again later. The till and table orders carry on.', 'dinekit' ),
+				'view'  => 'orders',
+			),
+			array(
+				'kind'  => 'new',
+				'title' => __( 'A sound for new online orders', 'dinekit' ),
+				'text'  => __( 'Press the speaker button on the Orders screen and this device plays a sound whenever a new online order arrives. It is chosen per device, so the tablet by the pass can ring while the office laptop stays quiet.', 'dinekit' ),
+				'view'  => 'orders',
+			),
+			array(
+				'kind'  => 'new',
+				'title' => __( 'Order page: a picture grid, and your badges', 'dinekit' ),
+				'text'  => __( 'Your order page can now show dishes as a picture grid with large photos side by side. Choose it under Orders, Settings, Order page layout. Dish badges such as New or Chef’s pick now show on the order page too, in the same colours as on your menu.', 'dinekit' ),
+				'view'  => 'orders',
+			),
+			array(
+				'kind'  => 'improved',
+				'title' => __( 'Order page: section headings stand out', 'dinekit' ),
+				'text'  => __( 'Section headings on the order page are now larger than the dish names under them, with a line in your colour, so guests can find their way around a long menu.', 'dinekit' ),
+			),
+			array(
+				'kind'  => 'new',
+				'title' => __( 'Give a menu section its own colour, and a caption for its photo', 'dinekit' ),
+				'text'  => __( 'In the Menu Builder, the photo button on a section now also lets you pick a colour for that section’s heading, on your menu and your order page, and show the photo’s description under it as a caption.', 'dinekit' ),
+				'view'  => 'builder',
+			),
+			array(
+				'kind'  => 'fix',
+				'title' => __( 'Opening hours box keeps its width when centred', 'dinekit' ),
+				'text'  => __( 'The opening hours box no longer shrinks when your page centres it. You can also set it yourself: [dinekit_hours align="center" width="600"].', 'dinekit' ),
+			),
+		),
 		'1.2.37' => array(
 			array(
 				'kind'  => 'new',

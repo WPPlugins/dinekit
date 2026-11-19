@@ -6,6 +6,16 @@
 ( function () {
 	'use strict';
 
+	// The page's guest language travels with every request: reads come back
+	// in it, and what the form answers (errors, thanks) is put into it.
+	function withLang( url, cfg ) {
+		if ( ! cfg || ! cfg.lang ) {
+			return url;
+		}
+		var code = encodeURIComponent( cfg.lang );
+		return url + ( url.indexOf( '?' ) > -1 ? '&' : '?' ) + 'dinekit_lang=' + code + '&lang=' + code;
+	}
+
 	function setup( root ) {
 		var cfg;
 		try {
@@ -59,7 +69,7 @@
 				hp: form.querySelector( '[name=hp]' ).value,
 			};
 
-			fetch( cfg.restUrl + 'feedback/' + encodeURIComponent( cfg.token ), {
+			fetch( withLang( cfg.restUrl + 'feedback/' + encodeURIComponent( cfg.token ), cfg ), {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': cfg.nonce },
 				body: JSON.stringify( payload ),

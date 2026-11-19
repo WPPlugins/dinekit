@@ -294,7 +294,7 @@ function format_period( $p ) {
 /**
  * Render the opening-hours table (block + shortcode).
  *
- * @param array<string,mixed> $args show_status (bool), title (string).
+ * @param array<string,mixed> $args show_status (bool), title (string), align (left | center | right), width (e.g. 600px, 100%).
  * @return string
  */
 function render( $args = array() ) {
@@ -303,15 +303,28 @@ function render( $args = array() ) {
 		array(
 			'show_status' => true,
 			'title'       => '',
+			'align'       => '',
+			'width'       => '',
 		)
 	);
+	$align = in_array( $args['align'], array( 'center', 'right' ), true ) ? ' dinekit-hours--' . $args['align'] : '';
+	// A plain number means pixels; otherwise a simple CSS length or "none"/"full".
+	$width = strtolower( trim( (string) $args['width'] ) );
+	if ( in_array( $width, array( 'full', 'none' ), true ) ) {
+		$width = '100%';
+	} elseif ( preg_match( '/^[0-9]+(\.[0-9]+)?$/', $width ) ) {
+		$width .= 'px';
+	} elseif ( ! preg_match( '/^[0-9]+(\.[0-9]+)?(px|%|em|rem|vw|ch)$/', $width ) ) {
+		$width = '';
+	}
+	$style = '' !== $width ? ' style="--dinekit-hours-width:' . esc_attr( $width ) . '"' : '';
 	$data  = get();
 	$state = status();
 	$today = strtolower( substr( ( new \DateTimeImmutable( 'now', wp_timezone() ) )->format( 'D' ), 0, 3 ) );
 
 	ob_start();
 	?>
-	<div class="dinekit-hours">
+	<div class="dinekit-hours<?php echo esc_attr( $align ); ?>"<?php echo $style; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from an escaped, pattern-checked length. ?>>
 		<?php if ( $args['title'] ) : ?>
 			<h3 class="dinekit-hours__title"><?php echo esc_html( $args['title'] ); ?></h3>
 		<?php endif; ?>

@@ -48,6 +48,8 @@ export const emailTypeLabel = ( type ) => pick( {
 	confirmation: __( 'Confirmation' ),
 	kitchen: __( 'Kitchen' ),
 	accepted: __( 'Accepted' ),
+	ready: __( 'Ready to collect' ),
+	ready_time: __( 'New ready time' ),
 	cancelled: __( 'Cancelled' ),
 	receipt: __( 'Receipt' ),
 	printer: __( 'Printer' ),

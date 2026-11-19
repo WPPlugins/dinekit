@@ -96,7 +96,7 @@ const ORDERING_ONLY = [ 'orders' ];          // hidden for dine-in-only.
 
 // Which access-control permission each nav item needs (maps to window.DINEKIT.caps).
 const NAV_PERM = {
-	home: 'access', reports: 'access',
+	home: 'access', reports: 'reports',
 	bookings: 'bookings', floor: 'bookings', guests: 'bookings',
 	orders: 'orders', kds: 'orders', pos: 'orders', events: 'events', reviews: 'settings', staff: 'staff',
 	builder: 'menu', design: 'menu', qr: 'menu', hours: 'menu',

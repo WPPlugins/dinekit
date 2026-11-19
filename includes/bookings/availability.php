@@ -202,6 +202,20 @@ function slots_for( $date, $ignore_floor = false ) {
 		}
 	}
 	asort( $by_label );
+	// A guest is not offered times when the whole restaurant is blocked.
+	if ( guest_scope() ) {
+		foreach ( blocks_on( $date ) as $block ) {
+			if ( 0 !== (int) $block['area'] ) {
+				continue;
+			}
+			foreach ( array_keys( $by_label ) as $label ) {
+				$at = to_minutes( $label );
+				if ( $at >= to_minutes( $block['from'] ) && $at < to_minutes( $block['to'] ) ) {
+					unset( $by_label[ $label ] );
+				}
+			}
+		}
+	}
 	return array_keys( $by_label );
 }
 
@@ -325,7 +339,7 @@ function all_combos() {
 
 	$combos = array();
 	foreach ( $posts as $post ) {
-		$ids = array_filter( array_map( 'intval', explode( ',', (string) get_post_meta( $post->ID, 'dinekit_combo_tables', true ) ) ) );
+		$ids      = array_filter( array_map( 'intval', explode( ',', (string) get_post_meta( $post->ID, 'dinekit_combo_tables', true ) ) ) );
 		$combos[] = array(
 			'id'       => (int) $post->ID,
 			'name'     => $post->post_title,
@@ -356,6 +370,25 @@ function occupied_ids( $date, $time, $exclude_id = 0, $party = 0 ) {
 	$combos    = null; // Loaded lazily only if a combo booking exists.
 
 	$occupied = array();
+	// For a guest booking online: tables in a blocked area (or everywhere,
+	// when the whole restaurant is blocked) count as taken, and so does every
+	// table outside the area the guest asked for. Staff are never held back.
+	if ( guest_scope() ) {
+		$want = guest_area();
+		$shut = array();
+		foreach ( blocks_on( $date ) as $block ) {
+			if ( $req_start < to_minutes( $block['to'] ) && to_minutes( $block['from'] ) < $req_end ) {
+				$shut[ (int) $block['area'] ] = true;
+			}
+		}
+		if ( $want || $shut ) {
+			foreach ( all_tables() as $table ) {
+				if ( isset( $shut[0] ) || isset( $shut[ (int) $table['areaId'] ] ) || ( $want && (int) $table['areaId'] !== $want ) ) {
+					$occupied[ (int) $table['id'] ] = true;
+				}
+			}
+		}
+	}
 	foreach ( $bookings as $booking ) {
 		$b_start = to_minutes( $booking['time'] );
 		$b_end   = $b_start + duration( (int) ( $booking['party'] ?? 0 ) ); // Each booking holds its table for its own length.
@@ -378,6 +411,53 @@ function occupied_ids( $date, $time, $exclude_id = 0, $party = 0 ) {
 		}
 	}
 	return $occupied;
+}
+
+/**
+ * Is this request a guest booking online (true) or staff (false)? Set by the
+ * public booking routes; blocks and the guest's area choice apply only then.
+ *
+ * @param bool|null $set Switch it on or off (null = just read).
+ * @return bool
+ */
+function guest_scope( $set = null ) {
+	static $on = false;
+	if ( null !== $set ) {
+		$on = (bool) $set;
+	}
+	return $on;
+}
+
+/**
+ * The area the guest asked for (0 = no preference).
+ *
+ * @param int|null $set Area id to set (null = just read).
+ * @return int
+ */
+function guest_area( $set = null ) {
+	static $area = 0;
+	if ( null !== $set ) {
+		$area = max( 0, (int) $set );
+	}
+	return $area;
+}
+
+/**
+ * The blocks on a date: an area (or 0 = everywhere) closed to online
+ * bookings between two times.
+ *
+ * @param string $date Y-m-d.
+ * @return array<int,array<string,mixed>>
+ */
+function blocks_on( $date ) {
+	require_once DINEKIT_DIR . 'includes/bookings/settings.php';
+	$out = array();
+	foreach ( (array) ( \DineKit\Bookings\Settings\get()['blocks'] ?? array() ) as $block ) {
+		if ( is_array( $block ) && isset( $block['date'], $block['from'], $block['to'] ) && $block['date'] === $date ) {
+			$out[] = $block;
+		}
+	}
+	return $out;
 }
 
 /**
@@ -548,14 +628,14 @@ function available_combos( $date, $time, $party, $exclude_id = 0 ) {
 			$seats += $by_id[ $tid ]['seats'];
 		}
 		if ( $all_free ) {
-			$combo['seats']       = $seats;
-			$combo['tableNames']  = array_map(
+			$combo['seats']      = $seats;
+			$combo['tableNames'] = array_map(
 				static function ( $tid ) use ( $by_id ) {
 					return $by_id[ $tid ]['name'];
 				},
 				$combo['tables']
 			);
-			$free[] = $combo;
+			$free[]              = $combo;
 		}
 	}
 	// Smallest adequate join first, so a party of 5 takes a 6-seat combo over an

@@ -137,6 +137,9 @@ final class Plugin {
 		if ( $this->load( 'loyalty.php' ) ) {
 			Loyalty\init();
 		}
+		if ( $this->load( 'track.php' ) ) {
+			Track\init();
+		}
 		if ( $this->load( 'table-order.php' ) ) {
 			TableOrder\init();
 		}

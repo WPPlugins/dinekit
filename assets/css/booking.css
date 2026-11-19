@@ -407,3 +407,61 @@
 		transform: none;
 	}
 }
+
+/* Language links (Languages) on the booking, event and feedback forms: shown
+   only when the restaurant offers more than one language to guests. */
+.dinekit-booking .dinekit-lang {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 6px;
+	margin: 0 0 16px;
+}
+.dinekit-booking .dinekit-lang__link {
+	display: inline-block;
+	padding: 5px 12px;
+	border: 1px solid rgba(0, 0, 0, 0.16);
+	border-radius: 999px;
+	font-size: 13px;
+	line-height: 1.3;
+	color: inherit;
+	text-decoration: none;
+	background: transparent;
+}
+.dinekit-booking .dinekit-lang__link:hover,
+.dinekit-booking .dinekit-lang__link:focus-visible {
+	border-color: currentColor;
+}
+.dinekit-booking .dinekit-lang__link.is-current {
+	background: #111827;
+	border-color: #111827;
+	color: #fff;
+	font-weight: 600;
+}
+
+/* Extras: the note shown while changing a booking, a required-question mark,
+   and the pre-order note after a large party books. */
+.dinekit-booking__rebook,
+.dinekit-booking__preorder {
+	margin: 0 0 16px;
+	padding: 10px 14px;
+	border-radius: 10px;
+	background: #fffbeb;
+	color: #92400e;
+	font-size: 14px;
+	line-height: 1.45;
+}
+.dinekit-booking__preorder {
+	margin: 14px 0 0;
+	overflow-wrap: anywhere;
+}
+.dinekit-booking__question abbr {
+	text-decoration: none;
+	color: #b91c1c;
+}
+
+/* Events with table bookings: guests still to choose. */
+.dinekit-event__left {
+	margin: 10px 0;
+	font-weight: 600;
+}

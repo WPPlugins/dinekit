@@ -83,14 +83,23 @@ export default function StaffView() {
 	// Give / link / remove a WP login for a staff member (owner only).
 	const owner = !! ( window.DINEKIT && window.DINEKIT.caps && window.DINEKIT.caps.owner );
 	const [ loginBusy, setLoginBusy ] = useState( false );
+	// Set when "Give login access" finds the email already has a login.
+	const [ linkOffer, setLinkOffer ] = useState( '' );
+	const [ loginError, setLoginError ] = useState( '' );
 	const setLogin = async ( data ) => {
 		setLoginBusy( true );
+		setLoginError( '' );
 		try {
 			const m = await api.staffLogin( editing.id, data );
 			setStaff( ( s ) => s.map( ( x ) => ( x.id === m.id ? m : x ) ) );
 			setEditing( m );
+			setLinkOffer( '' );
 		} catch ( e ) {
-			window.alert( e.message || __( 'Could not update login access.' ) );
+			if ( 'dinekit_email_used' === e.code ) {
+				setLinkOffer( data.email );
+			} else {
+				setLoginError( e.message || __( 'Could not update login access.' ) );
+			}
 		} finally {
 			setLoginBusy( false );
 		}
@@ -232,14 +241,31 @@ export default function StaffView() {
 											<Typography sx={ { fontSize: 13, color: tokens.muted, mb: 1 } }>
 												{ __( 'Give this person a login so they can sign in to DineKit with their role’s permissions. They’ll get an email to set a password.' ) }
 											</Typography>
-											<Button
-												size="small"
-												variant="contained"
-												disabled={ loginBusy || ! ( editing.email && /@/.test( editing.email ) ) }
-												onClick={ () => setLogin( { action: 'create', email: editing.email } ) }
-											>
-												{ loginBusy ? __( 'Sending…' ) : __( 'Give login access' ) }
-											</Button>
+											{ linkOffer && linkOffer === editing.email ? (
+												<Box data-dk="staff-link-offer" sx={ { bgcolor: tokens.soft, borderRadius: 1.5, p: 1.25, mb: 1 } }>
+													<Typography sx={ { fontSize: 13, mb: 1 } }>
+														{ tx( __( '%s already has a login on your website. Link it, and they sign in with their usual password.' ), <strong>{ linkOffer }</strong> ) }
+													</Typography>
+													<Stack direction="row" spacing={ 1 }>
+														<Button size="small" variant="contained" data-dk="staff-link" disabled={ loginBusy } onClick={ () => setLogin( { action: 'link', email: linkOffer } ) }>
+															{ __( 'Link the existing login' ) }
+														</Button>
+														<Button size="small" onClick={ () => setLinkOffer( '' ) }>{ __( 'Cancel' ) }</Button>
+													</Stack>
+												</Box>
+											) : (
+												<Button
+													size="small"
+													variant="contained"
+													disabled={ loginBusy || ! ( editing.email && /@/.test( editing.email ) ) }
+													onClick={ () => setLogin( { action: 'create', email: editing.email } ) }
+												>
+													{ loginBusy ? __( 'Sending…' ) : __( 'Give login access' ) }
+												</Button>
+											) }
+											{ loginError && (
+												<Typography data-dk="staff-login-error" sx={ { fontSize: 12.5, color: tokens.red, mt: 0.75 } }>{ loginError }</Typography>
+											) }
 											{ ! ( editing.email && /@/.test( editing.email ) ) && (
 												<Typography sx={ { fontSize: 12, color: tokens.muted2, mt: 0.75 } }>{ __( 'Add an email above first.' ) }</Typography>
 											) }

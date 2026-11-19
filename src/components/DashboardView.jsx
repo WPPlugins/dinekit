@@ -112,7 +112,7 @@ export default function DashboardView( { navigate } ) {
 	}
 	if ( isTakeaway ) {
 		tiles.push( { label: __( 'Orders today' ), value: d.ordersToday, sub: sprintf( __( '%d active' ), d.activeOrders ), icon: <ReceiptLongIcon />, tint: { fg: tokens.violet, bg: tokens.violetSoft }, spark: d.sparkOrders } );
-		tiles.push( { label: __( 'Revenue today' ), value: money( d.revenueToday ), sub: sprintf( __( '%s this week' ), money( d.weekRevenue ) ), icon: <PaymentsIcon />, tint: { fg: tokens.green, bg: tokens.greenSoft }, spark: d.sparkRevenue } );
+		if ( null !== d.revenueToday && undefined !== d.revenueToday ) tiles.push( { label: __( 'Revenue today' ), value: money( d.revenueToday ), sub: sprintf( __( '%s this week' ), money( d.weekRevenue ) ), icon: <PaymentsIcon />, tint: { fg: tokens.green, bg: tokens.greenSoft }, spark: d.sparkRevenue } );
 	}
 	if ( isDinein ) {
 		tiles.push( { label: __( 'Covers this week' ), value: d.weekCovers, icon: <EventSeatIcon />, tint: { fg: tokens.sky, bg: tokens.skySoft }, spark: d.sparkCovers } );

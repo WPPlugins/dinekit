@@ -419,8 +419,16 @@
 				}
 				// A flat menu (no sections) has one nameless group — no header.
 				if ( sec.name ) {
-					menuCol.appendChild( el( 'h3', 'dinekit-order__section', sec.name ) );
+					var secHead = el( 'h3', 'dinekit-order__section' + ( sec.color ? ' dinekit-order__section--tinted' : '' ), sec.name );
+					if ( sec.color && /^#[0-9a-f]{3,8}$/i.test( sec.color ) ) {
+						secHead.style.setProperty( '--dko-section', sec.color );
+					}
+					menuCol.appendChild( secHead );
 				}
+				// The dishes of one section sit in their own box, so a picture
+				// grid starts afresh under every heading.
+				var secBox = el( 'div', 'dinekit-order__items' );
+				menuCol.appendChild( secBox );
 				sec.items.forEach( function ( item ) {
 					var hasImg = !! ( item.image && item.image.thumb );
 					var off = item.available === false;
@@ -434,7 +442,12 @@
 						card.appendChild( im );
 					}
 					var info = el( 'div', 'dinekit-order__item-info' );
-					info.appendChild( el( 'div', 'dinekit-order__item-name', item.title ) );
+					var nameEl = el( 'div', 'dinekit-order__item-name', item.title );
+					if ( item.badge ) {
+						nameEl.appendChild( document.createTextNode( ' ' ) );
+						nameEl.appendChild( el( 'span', 'dinekit-order__badge dinekit-order__badge--h' + ( Number( item.badgeHue ) || 0 ), item.badge ) );
+					}
+					info.appendChild( nameEl );
 					if ( item.desc ) {
 						info.appendChild( el( 'div', 'dinekit-order__item-desc', item.desc ) );
 					}
@@ -459,7 +472,7 @@
 						add.addEventListener( 'click', function () { onAdd( item ); } );
 						card.appendChild( add );
 					}
-					menuCol.appendChild( card );
+					secBox.appendChild( card );
 				} );
 			} );
 			grid.appendChild( menuCol );
@@ -891,7 +904,9 @@
 			// Fulfilment: collection (default) or delivery (when the venue offers it).
 			state.fulfilment = state.fulfilment || 'collection';
 			var deliver = !! ( cfg.delivery && state.fulfilment === 'delivery' );
-			var feeVal = deliver ? ( cfg.deliveryFee || 0 ) : 0;
+			// With zones by postcode the fee is not known until the postcode is.
+			var feeVal = deliver ? ( cfg.deliveryZones ? 0 : ( cfg.deliveryFee || 0 ) ) : 0;
+			var zoneMin = 0;
 			var taxVal = taxAdded( feeVal );
 			var orderTotal = subtotal() + feeVal + taxVal;
 			if ( cfg.delivery ) {
@@ -969,7 +984,8 @@
 			if ( deliver ) {
 				var feeL = el( 'div', 'dinekit-order__sum-line' );
 				feeL.appendChild( el( 'span', null, t.deliveryFee || 'Delivery' ) );
-				feeL.appendChild( el( 'span', null, money( feeVal ) ) );
+				var feeAmt = el( 'span', null, cfg.deliveryZones ? '—' : money( feeVal ) );
+				feeL.appendChild( feeAmt );
 				box.appendChild( feeL );
 			}
 			if ( cfg.tax ) {
@@ -1000,6 +1016,10 @@
 				}
 				totalAmt.textContent = money( orderTotal );
 				var min = cfg.minOrder || 0;
+				// A delivery zone can have its own, higher, minimum.
+				if ( deliver && zoneMin > min ) {
+					min = zoneMin;
+				}
 				if ( min > 0 && st < min ) {
 					submit.disabled = true;
 					submit.textContent = fmt( t.minOrderAmt || 'Minimum order %s', money( min ) );
@@ -1046,6 +1066,55 @@
 				}
 				if ( hint.length ) {
 					form.appendChild( el( 'p', 'dinekit-order__delivery-hint', hint.join( ' · ' ) ) );
+				}
+				// Zones by postcode: ask for the postcode first and show what it costs.
+				if ( cfg.deliveryZones ) {
+					var pcField = field( 'postcode', t.postcode || 'Postcode', 'text' );
+					var pcInput = pcField.querySelector( 'input' );
+					pcInput.setAttribute( 'autocomplete', 'postal-code' );
+					pcInput.value = state.postcode || '';
+					var pcNote = el( 'p', 'dinekit-order__zone-note', t.postcodeHelp || '' );
+					pcNote.setAttribute( 'aria-live', 'polite' );
+					var pcTimer = null;
+					var lookUp = function () {
+						var code = pcInput.value.trim();
+						state.postcode = code;
+						if ( ! code ) {
+							return;
+						}
+						fetch( cfg.restUrl + 'delivery-zone?postcode=' + encodeURIComponent( code ) + ( curLang ? '&dinekit_lang=' + encodeURIComponent( curLang ) : '' ) )
+							.then( function ( r ) { return r.json(); } )
+							.then( function ( d ) {
+								if ( pcInput.value.trim() !== code ) {
+									return; // They have typed on since.
+								}
+								if ( d && d.ok ) {
+									feeVal = Number( d.fee ) || 0;
+									zoneMin = Number( d.min ) || 0;
+									feeAmt.textContent = money( feeVal );
+									pcNote.className = 'dinekit-order__zone-note is-ok';
+									pcNote.textContent = d.name + ( zoneMin > 0 ? ' · ' + fmt( t.zoneMin || 'Minimum order for delivery to you: %s', money( zoneMin ) ) : '' );
+								} else {
+									feeVal = 0;
+									zoneMin = 0;
+									feeAmt.textContent = '—';
+									pcNote.className = 'dinekit-order__zone-note is-no';
+									pcNote.textContent = ( d && d.message ) || '';
+								}
+								refreshTotals();
+							} )
+							.catch( function () {} );
+					};
+					pcInput.addEventListener( 'input', function () {
+						clearTimeout( pcTimer );
+						pcTimer = setTimeout( lookUp, 500 );
+					} );
+					pcInput.addEventListener( 'blur', lookUp );
+					form.appendChild( pcField );
+					form.appendChild( pcNote );
+					if ( pcInput.value ) {
+						lookUp();
+					}
 				}
 				form.appendChild( field( 'address', t.address || 'Delivery address', 'textarea' ) );
 			}
@@ -1309,6 +1378,12 @@
 					return;
 				}
 				var address = ( deliver && form.address ) ? form.address.value.trim() : '';
+				var postcode = ( deliver && form.postcode ) ? form.postcode.value.trim() : '';
+				if ( deliver && cfg.deliveryZones && ! postcode ) {
+					result.textContent = t.needPostcode || 'Please enter your postcode.';
+					result.classList.add( 'is-no' );
+					return;
+				}
 				if ( deliver && ! address ) {
 					result.textContent = t.needAddress || 'Please enter your delivery address.';
 					result.classList.add( 'is-no' );
@@ -1327,6 +1402,7 @@
 						notes: form.notes.value,
 						fulfilment: state.fulfilment,
 						address: address,
+						postcode: postcode,
 						payLater: !! ( cfg.payLater && ! deliver && state.payLater ),
 						loyalty: !! ( loyaltyBox && loyaltyBox.checked ),
 						hp: form.hp.value,
@@ -1540,6 +1616,12 @@
 			// Loyalty points this order will earn (when the guest ticked the box).
 			if ( state.done && state.done.points > 0 ) {
 				box.appendChild( el( 'p', 'dinekit-order__done-points', fmt( t.pointsNote || 'Loyalty points you will collect once this order is paid: %s', state.done.points ) ) );
+			}
+			// The page where the guest can watch the order move along.
+			if ( state.done && state.done.track && /^https?:\/\//.test( state.done.track ) ) {
+				var follow = el( 'a', 'dinekit-order__follow', t.followOrder || 'Follow your order' );
+				follow.href = state.done.track;
+				box.appendChild( follow );
 			}
 			app.appendChild( box );
 		}

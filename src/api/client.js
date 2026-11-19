@@ -94,10 +94,14 @@ async function request( method, path, body ) {
 
 		if ( ! res.ok ) {
 			let message = sprintf( __( 'Request failed (%d)' ), res.status );
+			let code = '';
 			try {
 				const data = await res.json();
 				if ( data && data.message ) {
 					message = data.message;
+				}
+				if ( data && data.code ) {
+					code = String( data.code );
 				}
 			} catch ( e ) {
 				// keep default
@@ -106,6 +110,7 @@ async function request( method, path, body ) {
 			// tell "rejected" (expired nonce, a security plugin) from "offline".
 			const httpErr = new Error( message );
 			httpErr.status = res.status;
+			httpErr.code = code;
 			throw httpErr;
 		}
 

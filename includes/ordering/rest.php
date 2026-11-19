@@ -34,6 +34,17 @@ function can_manage() {
 }
 
 /**
+ * Ordering settings anyone with Orders may change during service: online
+ * ordering on or off, pausing it, and the service charge on a bill. Everything
+ * else needs the Settings permission.
+ *
+ * @return string[]
+ */
+function service_keys() {
+	return array( 'enabled', 'pause_mins', 'service_pct' );
+}
+
+/**
  * Register routes.
  *
  * @return void
@@ -143,6 +154,17 @@ function register_routes() {
 		)
 	);
 
+	// Public: which delivery zone a postcode is in (its fee and minimum).
+	register_rest_route(
+		$ns,
+		'/delivery-zone',
+		array(
+			'methods'             => \WP_REST_Server::READABLE,
+			'callback'            => __NAMESPACE__ . '\\delivery_zone',
+			'permission_callback' => '__return_true',
+		)
+	);
+
 	// Public: which fulfilment times are already full. Same naming rule as
 	// /checkout — anything starting "orders" inherits the admin permission.
 	register_rest_route(
@@ -215,6 +237,7 @@ function checkout_slots( $request ) {
  * @return array<string,mixed>
  */
 function order_response( $id ) {
+	require_once DINEKIT_DIR . 'includes/track.php';
 	require_once DINEKIT_DIR . 'includes/tax.php';
 	require_once DINEKIT_DIR . 'includes/receipts.php';
 	$items     = json_decode( (string) get_post_meta( $id, 'dinekit_order_items', true ), true );
@@ -255,6 +278,8 @@ function order_response( $id ) {
 		'source'         => (string) get_post_meta( $id, 'dinekit_order_source', true ),
 		'fulfilment'     => 'delivery' === get_post_meta( $id, 'dinekit_order_fulfilment', true ) ? 'delivery' : 'collection',
 		'address'        => (string) get_post_meta( $id, 'dinekit_order_address', true ),
+		// The delivery zone the order's postcode fell in ('' when zones are not used).
+		'zone'           => (string) get_post_meta( $id, 'dinekit_order_zone', true ),
 		'fee'            => (string) get_post_meta( $id, 'dinekit_order_fee', true ),
 		'channel'        => '' !== $channel ? $channel : 'online',
 		'tableId'        => $table_id,
@@ -282,6 +307,9 @@ function order_response( $id ) {
 		// The language the guest was reading when they ordered (null = the
 		// restaurant's own). Information for staff; the order is not translated.
 		'guestLanguage'  => function_exists( '\DineKit\Languages\order_language' ) ? \DineKit\Languages\order_language( $id ) : null,
+		// Dish names, sizes and options that read differently in the kitchen's
+		// language (original => kitchen wording). Empty when none is chosen.
+		'kitchenWords'   => (object) ( function_exists( '\DineKit\Languages\kitchen_words' ) ? \DineKit\Languages\kitchen_words( $items ) : array() ),
 		// Tax added on top of the prices ('0.00' when prices include tax).
 		'taxAdded'       => number_format( $tax_added, 2, '.', '' ),
 		'taxMode'        => \DineKit\Tax\order_exclusive( $id ) ? 'exclusive' : 'inclusive',
@@ -306,6 +334,11 @@ function order_response( $id ) {
 		'printed'        => (string) get_post_meta( $id, 'dinekit_order_printed', true ),
 		'history'        => is_array( $history ) ? $history : array(),
 		'emailLog'       => is_array( $emaillog ) ? $emaillog : array(),
+		// When it should be ready (set on accept; staff can move it) and the page
+		// where the guest follows the order. Empty for table tabs.
+		'readyAt'        => \DineKit\Track\ready_ts( $id ) ? gmdate( 'Y-m-d\TH:i:s\Z', \DineKit\Track\ready_ts( $id ) ) : '',
+		'readyLabel'     => \DineKit\Track\ready_label( $id ),
+		'trackUrl'       => ( 'dine_in' !== $channel && '' !== (string) get_post_meta( $id, \DineKit\Track\TOKEN_META, true ) ) ? \DineKit\Track\url( $id ) : '',
 		'placed'         => (string) get_post_time( 'c', false, $id ),
 		'checkedAt'      => (string) get_post_meta( $id, 'dinekit_order_checked', true ),
 	) + \DineKit\Receipts\response_fields( $id );
@@ -616,10 +649,31 @@ function update_order( $request ) {
 	$num = (int) get_post_meta( $id, 'dinekit_order_number', true );
 
 	if ( 'accept' === $action ) {
-		$accepted = Ordering\accept_order( $id );
+		$accepted = Ordering\accept_order( $id, (int) $request->get_param( 'readyMins' ) );
 		if ( is_wp_error( $accepted ) ) {
 			forget_action_ref( $id, $action_ref ); // A retry must run again, not replay as done.
 			return $accepted;
+		}
+	} elseif ( 'ready_time' === $action ) {
+		// Move the ready time: "add" minutes to it, or ready in "mins" from now.
+		require_once DINEKIT_DIR . 'includes/track.php';
+		$st = (string) get_post_meta( $id, 'dinekit_order_status', true );
+		if ( in_array( $st, array( 'completed', 'cancelled', 'ready', 'served' ), true ) ) {
+			return new \WP_Error( 'dinekit_ready_late', __( 'This order is already ready or finished, so its time can no longer be changed.', 'dinekit' ), array( 'status' => 400 ) );
+		}
+		$add  = (int) $request->get_param( 'add' );
+		$mins = (int) $request->get_param( 'mins' );
+		$base = \DineKit\Track\ready_ts( $id );
+		$base = $base ? max( $base, time() ) : \DineKit\Track\default_ready_ts( $id );
+		$ts   = $mins > 0 ? time() + min( 600, $mins ) * MINUTE_IN_SECONDS : $base + max( -120, min( 600, $add ) ) * MINUTE_IN_SECONDS;
+		\DineKit\Track\set_ready( $id, $ts );
+		/* translators: %s: a time, e.g. 19:45. */
+		Ordering\log_event( $id, sprintf( __( 'Ready time set to %s', 'dinekit' ), \DineKit\Track\ready_label( $id ) ) );
+		// Tell the guest, once the order has been accepted (before that, the
+		// accepted email carries the time).
+		if ( ! Ordering\awaiting_acceptance( $id ) ) {
+			require_once DINEKIT_DIR . 'includes/ordering/emails.php';
+			\DineKit\Ordering\Emails\ready_time_changed( $id );
 		}
 	} elseif ( 'reject' === $action ) {
 		update_post_meta( $id, 'dinekit_order_status', 'cancelled' );
@@ -1366,15 +1420,51 @@ function get_settings() {
  * POST /orders/settings.
  *
  * @param \WP_REST_Request $request Request.
- * @return \WP_REST_Response
+ * @return \WP_REST_Response|\WP_Error
  */
 function save_settings( $request ) {
-	return rest_ensure_response( Ordering\save_settings( (array) $request->get_json_params() ) );
+	require_once DINEKIT_DIR . 'includes/access.php';
+	$data = (array) $request->get_json_params();
+	if ( ! \DineKit\Access\can( 'settings' ) && array_diff( array_keys( $data ), service_keys() ) ) {
+		return new \WP_Error( 'dinekit_no_settings', __( 'Changing the ordering settings needs the Settings permission. Ask your manager, or see Access Control.', 'dinekit' ), array( 'status' => 403 ) );
+	}
+	return rest_ensure_response( Ordering\save_settings( $data ) );
 }
 
 /* -------------------------------------------------------------------------- */
 /* Public                                                                     */
 /* -------------------------------------------------------------------------- */
+
+/**
+ * GET /delivery-zone?postcode= — the zone a postcode is in, for the checkout.
+ *
+ * @param \WP_REST_Request $request Request.
+ * @return \WP_REST_Response
+ */
+function delivery_zone( $request ) {
+	$zone = Ordering\zone_for( sanitize_text_field( (string) $request->get_param( 'postcode' ) ) );
+	if ( false === $zone ) {
+		return rest_ensure_response( array( 'zones' => false ) );
+	}
+	if ( null === $zone ) {
+		return rest_ensure_response(
+			array(
+				'zones'   => true,
+				'ok'      => false,
+				'message' => __( 'Sorry, we don’t deliver to that postcode. You can still order for collection.', 'dinekit' ),
+			)
+		);
+	}
+	return rest_ensure_response(
+		array(
+			'zones' => true,
+			'ok'    => true,
+			'name'  => (string) $zone['name'],
+			'fee'   => (float) $zone['fee'],
+			'min'   => (float) $zone['min'],
+		)
+	);
+}
 
 /**
  * POST /order — place a collection order. Public; guarded by honeypot + per-IP
@@ -1470,10 +1560,22 @@ function place_order( $request ) {
 		if ( '' === trim( $address ) ) {
 			return new \WP_Error( 'dinekit_order_addr', __( 'Please enter a delivery address.', 'dinekit' ), array( 'status' => 400 ) );
 		}
-		if ( $settings['delivery_min'] > 0 && $computed['total'] < (float) $settings['delivery_min'] ) {
+		// Zones by postcode (when the restaurant set them up): each has its own
+		// fee and minimum, and a postcode outside every zone is not delivered to.
+		$postcode = mb_substr( sanitize_text_field( (string) $request->get_param( 'postcode' ) ), 0, 12 );
+		$zone     = Ordering\zone_for( $postcode );
+		if ( null === $zone ) {
+			return new \WP_Error( 'dinekit_order_zone', '' === trim( $postcode ) ? __( 'Please enter your postcode, so we can check that we deliver to you.', 'dinekit' ) : __( 'Sorry, we don’t deliver to that postcode. You can still order for collection.', 'dinekit' ), array( 'status' => 400 ) );
+		}
+		$min_spend = $zone ? (float) $zone['min'] : (float) $settings['delivery_min'];
+		if ( $min_spend > 0 && $computed['total'] < $min_spend ) {
 			return new \WP_Error( 'dinekit_order_dmin', __( 'Your order is below the delivery minimum.', 'dinekit' ), array( 'status' => 400 ) );
 		}
-		$fee = (float) $settings['delivery_fee'];
+		$fee = $zone ? (float) $zone['fee'] : (float) $settings['delivery_fee'];
+		if ( $zone && false === stripos( Ordering\postcode_key( $address ), Ordering\postcode_key( $postcode ) ) ) {
+			$address = trim( $address ) . "\n" . strtoupper( trim( $postcode ) ); // The driver needs it with the address.
+		}
+		$delivery_zone = $zone ? (string) $zone['name'] : '';
 	}
 	$grand = $computed['total'] + $fee;
 
@@ -1547,6 +1649,9 @@ function place_order( $request ) {
 	update_post_meta( $post_id, 'dinekit_order_source', 'online' );
 	update_post_meta( $post_id, 'dinekit_order_fulfilment', $fulfilment );
 	update_post_meta( $post_id, 'dinekit_order_address', $address );
+	if ( ! empty( $delivery_zone ) ) {
+		update_post_meta( $post_id, 'dinekit_order_zone', $delivery_zone );
+	}
 	update_post_meta( $post_id, 'dinekit_order_fee', number_format( $fee, 2, '.', '' ) );
 	// Table QR order with pay-upfront: tag it dine-in for that table + fire to the
 	// kitchen (fulfilment/delivery don't apply).
@@ -1598,6 +1703,15 @@ function place_order( $request ) {
 		Ordering\fire_unfired( $post_id, '', 'qr' );
 	}
 
+	// The private page where the guest follows this order (not for table orders).
+	$track_url = '';
+	if ( ! $tqr && is_readable( DINEKIT_DIR . 'includes/track.php' ) ) {
+		require_once DINEKIT_DIR . 'includes/track.php';
+		$track_url = \DineKit\Track\url( $post_id );
+		if ( $auto ) {
+			\DineKit\Track\set_ready( $post_id, \DineKit\Track\default_ready_ts( $post_id ) );
+		}
+	}
 	require_once DINEKIT_DIR . 'includes/ordering/emails.php';
 	\DineKit\Ordering\Emails\new_order( $post_id );
 	// Auto-accepted orders are confirmed on arrival — print the kitchen ticket
@@ -1641,6 +1755,8 @@ function place_order( $request ) {
 			'tax'     => number_format( \DineKit\Tax\added( $post_id ), 2, '.', '' ),
 			// Loyalty points this order will earn (0 when not collecting).
 			'points'  => $points,
+			// Where the guest can follow the order ('' for table orders).
+			'track'   => $tqr ? '' : $track_url,
 			'message' => $message,
 		)
 	);

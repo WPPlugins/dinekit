@@ -314,6 +314,26 @@
 	margin-left: 0;
 }
 
+/* A section with its own colour (Menu Builder): the heading and its rule wear
+   it, so sections stand apart. Every template reads the same variable. */
+.dinekit-menu .dinekit-section--tinted .dinekit-section__title {
+	color: var(--dinekit-section-accent);
+	border-bottom-color: var(--dinekit-section-accent);
+}
+.dinekit-menu .dinekit-section--tinted .dinekit-section__title::before,
+.dinekit-menu .dinekit-section--tinted .dinekit-section__title::after {
+	border-color: var(--dinekit-section-accent);
+}
+
+/* Caption under a section photo (the photo's description). */
+.dinekit-section__caption {
+	margin: -0.35rem 0 0;
+	font-size: 0.82em;
+	font-style: italic;
+	color: var(--dinekit-muted);
+	text-align: center;
+}
+
 /* ---- Section media (optional banner image / video per section) ---- */
 .dinekit-section__media {
 	margin: 0 0 1rem;
@@ -1503,7 +1523,12 @@ video.dinekit-section__video {
 /* ---- Opening hours ---- */
 .dinekit-hours {
 	--dinekit-accent: #b91c1c;
-	max-width: 420px;
+	/* Full width up to its limit: inside a centred or flex container a box with
+	   only a max-width shrinks to its text, which made it impossible to centre
+	   at a sensible size. The limit can be set with [dinekit_hours width="…"]. */
+	box-sizing: border-box;
+	width: 100%;
+	max-width: var(--dinekit-hours-width, 420px);
 	/* Inherit the surrounding theme's text colour — this widget gets dropped
 	   onto light AND dark sections, so fixed inks made the times invisible on
 	   dark backgrounds. Hierarchy comes from weight/opacity, hairlines from
@@ -1513,6 +1538,20 @@ video.dinekit-section__video {
 	/* This widget's font-sizes are in em too; pin the base so it's independent of
 	   the theme's body size (the menu text-size control doesn't apply here). */
 	font-size: 1rem;
+}
+
+.dinekit-hours--center {
+	margin-left: auto;
+	margin-right: auto;
+}
+.dinekit-hours--right {
+	margin-left: auto;
+	margin-right: 0;
+}
+.dinekit-hours--center .dinekit-hours__title,
+.dinekit-hours--center .dinekit-hours__status {
+	text-align: center;
+	justify-content: center;
 }
 
 .dinekit-hours__title {

@@ -139,7 +139,7 @@ function screens() {
 			'route' => 'reports',
 			'label' => __( 'Reports', 'dinekit' ),
 			'icon'  => 'dashicons-chart-bar',
-			'can'   => \DineKit\Access\can_access(),
+			'can'   => \DineKit\Access\can( 'reports' ),
 		),
 		array(
 			'route' => 'bookings',

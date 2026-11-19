@@ -27,6 +27,7 @@ function render( $atts = array() ) {
 
 	wp_enqueue_style( 'dinekit-booking' );
 	wp_enqueue_script( 'dinekit-booking' );
+	require_once DINEKIT_DIR . 'includes/frontend/render.php'; // The language links.
 
 	// Take deposits on-site only when a deposit rule is set AND Stripe is
 	// connected. Stripe.js (the one external script DineKit loads, required by
@@ -48,6 +49,31 @@ function render( $atts = array() ) {
 			'</p></div>';
 	}
 
+	// Extras: the restaurant's own questions, the areas a guest may choose, and
+	// a booking the guest is changing (they came from the link in their email).
+	require_once DINEKIT_DIR . 'includes/bookings/extras.php';
+	$questions = (array) \DineKit\Bookings\Settings\get()['questions'];
+	$areas     = \DineKit\Bookings\Extras\guest_areas();
+	$rebook    = null;
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- an unguessable token from the guest's own email; read-only here.
+	$old_token = isset( $_GET['dinekit_rebook'] ) ? preg_replace( '/[^A-Za-z0-9]/', '', sanitize_text_field( wp_unslash( $_GET['dinekit_rebook'] ) ) ) : '';
+	if ( '' !== $old_token ) {
+		$old_id = \DineKit\Bookings\Extras\booking_by_token( $old_token );
+		if ( $old_id && \DineKit\Bookings\Extras\guest_can_change( $old_id ) ) {
+			require_once DINEKIT_DIR . 'includes/bookings/emails.php';
+			$old    = \DineKit\Bookings\Emails\booking_data( $old_id );
+			$rebook = array(
+				'token' => $old_token,
+				'name'  => $old['name'],
+				'email' => $old['email'],
+				'phone' => $old['phone'],
+				'party' => (int) $old['party'],
+				/* translators: 1: date, 2: time. */
+				'note'  => sprintf( __( 'You are changing your booking for %1$s at %2$s. It is kept until your new booking is made.', 'dinekit' ), $old['dateFmt'], $old['timeFmt'] ),
+			);
+		}
+	}
+
 	// Config the front-end JS reads from a data attribute (cache-safe, supports
 	// multiple instances per page).
 	$config = wp_json_encode(
@@ -56,9 +82,16 @@ function render( $atts = array() ) {
 			array(
 				'restUrl'        => esc_url_raw( rest_url( 'dinekit/v1/' ) ),
 				'nonce'          => wp_create_nonce( 'wp_rest' ),
+				// The guest language this page is shown in ('' = the restaurant's own).
+				'lang'           => function_exists( '\DineKit\Languages\current' ) ? \DineKit\Languages\current() : '',
 				'publishableKey' => $deposits_live ? \DineKit\Integrations\active_publishable() : '',
 				'payNow'         => $deposits_live,
+				// The booking this one replaces (the guest is changing it), or null.
+				'rebook'         => $rebook,
 				'i18n'           => array(
+					'areaFull'      => __( 'No table in that area at that time. Choose “No preference”, or another time.', 'dinekit' ),
+					/* translators: %s: the question the guest left empty. */
+					'pleaseAnswer'  => __( 'Please answer: %s', 'dinekit' ),
 					'available'     => __( 'Available', 'dinekit' ),
 					'availableReq'  => __( 'Available — request it below', 'dinekit' ),
 					'availDeposit'  => __( 'Available · deposit applies', 'dinekit' ),
@@ -131,6 +164,10 @@ function render( $atts = array() ) {
 			<p class="dinekit-booking__intro"><?php echo esc_html( $intro ); ?></p>
 		<?php endif; ?>
 
+		<?php echo \DineKit\Render\render_languages(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts. ?>
+		<?php if ( $rebook ) : ?>
+			<p class="dinekit-booking__rebook" data-dk="booking-rebook"><?php echo esc_html( $rebook['note'] ); ?></p>
+		<?php endif; ?>
 		<form class="dinekit-booking__form" novalidate>
 			<div class="dinekit-booking__grid">
 				<label class="dinekit-booking__field">
@@ -146,6 +183,18 @@ function render( $atts = array() ) {
 					<select name="party" required><?php echo $party_options; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from esc_* above. ?></select>
 				</label>
 			</div>
+
+			<?php if ( $areas ) : ?>
+				<label class="dinekit-booking__field dinekit-booking__field--full">
+					<span><?php esc_html_e( 'Where would you like to sit?', 'dinekit' ); ?></span>
+					<select name="area">
+						<option value="0"><?php esc_html_e( 'No preference', 'dinekit' ); ?></option>
+						<?php foreach ( $areas as $area ) : ?>
+							<option value="<?php echo esc_attr( (string) $area['id'] ); ?>"><?php echo esc_html( \DineKit\Render\lt( $area['name'] ) ); ?></option>
+						<?php endforeach; ?>
+					</select>
+				</label>
+			<?php endif; ?>
 
 			<p class="dinekit-booking__availability" aria-live="polite"></p>
 
@@ -168,6 +217,34 @@ function render( $atts = array() ) {
 				<span><?php esc_html_e( 'Anything we should know? (allergies, occasion…)', 'dinekit' ); ?></span>
 				<textarea name="notes" rows="2"></textarea>
 			</label>
+
+			<?php
+			// The restaurant's own questions (Bookings settings).
+			foreach ( $questions as $q ) :
+				$q_label = \DineKit\Render\lt( (string) $q['label'] );
+				?>
+				<label class="dinekit-booking__field dinekit-booking__field--full dinekit-booking__question" data-question="<?php echo esc_attr( (string) $q['id'] ); ?>" data-label="<?php echo esc_attr( $q_label ); ?>"<?php echo ! empty( $q['required'] ) ? ' data-required="1"' : ''; ?>>
+					<span><?php echo esc_html( $q_label ); ?><?php echo ! empty( $q['required'] ) ? ' <abbr title="' . esc_attr__( 'needed', 'dinekit' ) . '" aria-hidden="true">*</abbr>' : ''; ?></span>
+					<?php if ( 'yesno' === $q['type'] ) : ?>
+						<select name="q_<?php echo esc_attr( (string) $q['id'] ); ?>">
+							<option value=""><?php esc_html_e( 'Please choose', 'dinekit' ); ?></option>
+							<option value="yes"><?php esc_html_e( 'Yes', 'dinekit' ); ?></option>
+							<option value="no"><?php esc_html_e( 'No', 'dinekit' ); ?></option>
+						</select>
+					<?php elseif ( 'choice' === $q['type'] ) : ?>
+						<select name="q_<?php echo esc_attr( (string) $q['id'] ); ?>">
+							<option value=""><?php esc_html_e( 'Please choose', 'dinekit' ); ?></option>
+							<?php foreach ( (array) $q['options'] as $opt ) : ?>
+								<option value="<?php echo esc_attr( (string) $opt ); ?>"><?php echo esc_html( \DineKit\Render\lt( (string) $opt ) ); ?></option>
+							<?php endforeach; ?>
+						</select>
+					<?php elseif ( 'number' === $q['type'] ) : ?>
+						<input type="number" min="0" max="9999" inputmode="numeric" name="q_<?php echo esc_attr( (string) $q['id'] ); ?>">
+					<?php else : ?>
+						<input type="text" maxlength="300" name="q_<?php echo esc_attr( (string) $q['id'] ); ?>">
+					<?php endif; ?>
+				</label>
+			<?php endforeach; ?>
 
 			<?php // Honeypot — hidden from real users, catches bots. ?>
 			<div class="dinekit-booking__hp" aria-hidden="true">

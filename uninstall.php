@@ -21,6 +21,7 @@ delete_option( 'dinekit_activated_at' );
 // plugin must never leave a scheduled event behind.
 wp_clear_scheduled_hook( 'dinekit_review_cron' );
 wp_clear_scheduled_hook( 'dinekit_sms_cron' );
+wp_clear_scheduled_hook( 'dinekit_booking_reminders' );
 wp_clear_scheduled_hook( 'dinekit_support_cron' );
 wp_clear_scheduled_hook( 'dinekit_welcome_email' );
 delete_option( 'dinekit_welcome_email' );

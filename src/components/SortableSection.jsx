@@ -214,11 +214,11 @@ export default function SortableSection( {
 				) }
 
 				{ ! muted && onEditMedia && (
-					<Tooltip title={ section.image || section.video ? __( 'Photo & video (set)' ) : __( 'Add a photo or video to this section' ) }>
+					<Tooltip title={ section.image || section.video || section.color ? __( 'Photo, video & colour (set)' ) : __( 'Add a photo, video or colour to this section' ) }>
 						<IconButton
 							size="small"
 							onClick={ onEditMedia }
-							sx={ { color: section.image || section.video ? tokens.accent : tokens.muted } }
+							sx={ { color: section.image || section.video || section.color ? tokens.accent : tokens.muted } }
 						>
 							<ImageOutlinedIcon fontSize="small" />
 						</IconButton>

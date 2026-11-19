@@ -21,6 +21,7 @@ import {
 	Drawer,
 	Checkbox,
 	Modal,
+	Menu,
 } from '../ui';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import ReplayIcon from '@mui/icons-material/Replay';
@@ -38,6 +39,9 @@ import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import StorefrontIcon from '@mui/icons-material/Storefront';
 import LaunchIcon from '@mui/icons-material/Launch';
 import QrCode2Icon from '@mui/icons-material/QrCode2';
+import VolumeUpIcon from '@mui/icons-material/VolumeUp';
+import VolumeOffIcon from '@mui/icons-material/VolumeOff';
+import PauseCircleOutlineIcon from '@mui/icons-material/PauseCircleOutline';
 import { tokens } from '../theme';
 import { copyToClipboard } from '../lib/copy-text';
 import { api } from '../api/client';
@@ -61,6 +65,37 @@ import { tenderLabel, tenderWord, stationLabel, sourceLabel, emailTypeLabel } fr
 // Prominent "how customers order online" panel — the link + QR to share, or a
 // one-click create if the ordering page doesn't exist yet. Makes the online
 // channel discoverable (the board itself only shows orders once they arrive).
+// The new-order sound: three short tones made in the browser (no sound file to
+// load). It also announces itself as an event, so add-ons can hook their own
+// signal (a light, a louder bell) to the same moment.
+const SOUND_KEY = 'dinekit_order_sound';
+export function newOrderSound() {
+	try {
+		window.dispatchEvent( new CustomEvent( 'dinekit:new-order-sound' ) );
+		const Ctx = window.AudioContext || window.webkitAudioContext;
+		if ( ! Ctx ) {
+			return;
+		}
+		const ctx = new Ctx();
+		[ 0, 0.22, 0.44 ].forEach( ( at, i ) => {
+			const osc = ctx.createOscillator();
+			const gain = ctx.createGain();
+			osc.type = 'sine';
+			osc.frequency.value = 2 === i ? 1175 : 880;
+			gain.gain.setValueAtTime( 0.0001, ctx.currentTime + at );
+			gain.gain.exponentialRampToValueAtTime( 0.35, ctx.currentTime + at + 0.02 );
+			gain.gain.exponentialRampToValueAtTime( 0.0001, ctx.currentTime + at + 0.18 );
+			osc.connect( gain );
+			gain.connect( ctx.destination );
+			osc.start( ctx.currentTime + at );
+			osc.stop( ctx.currentTime + at + 0.2 );
+		} );
+		window.setTimeout( () => { ctx.close().catch( () => {} ); }, 1200 );
+	} catch ( e ) {
+		// No sound on this device: the on-screen notice still shows.
+	}
+}
+
 function ShareOrdering() {
 	const [ url, setUrl ] = useState( null ); // null = loading, '' = none yet, string = the page URL
 	const [ orderingOn, setOrderingOn ] = useState( true );
@@ -266,6 +301,8 @@ export default function OrdersView() {
 	const [ tab, setTab ] = useHashTab( 'orders', [ 'active', 'done', 'all', 'archived' ], 'active' ); // URL-backed so refresh keeps the tab
 	const [ cur, setCur ] = useState( { symbol: '£', position: 'before' } );
 	const [ settingsOpen, setSettingsOpen ] = useState( false );
+	// Changing settings needs the Settings permission (Access Control).
+	const canSettings = ! window.DINEKIT || ! window.DINEKIT.caps || !! window.DINEKIT.caps.settings;
 	const [ adding, setAdding ] = useState( false );
 	const [ detail, setDetail ] = useState( null ); // Order shown in the detail drawer.
 	const [ payFor, setPayFor ] = useState( null ); // Order open on the payment sheet.
@@ -282,6 +319,35 @@ export default function OrdersView() {
 
 	const toast = useToast();
 	const knownIds = useRef( null ); // ids seen so far — announces genuinely NEW arrivals
+
+	// Pause online ordering (a swamped kitchen), and the usual prep time for
+	// the "Ready in" choice when accepting.
+	const [ ordCfg, setOrdCfg ] = useState( null );
+	useEffect( () => { api.getOrderSettings().then( setOrdCfg ).catch( () => {} ); }, [] );
+	const pausedUntil = ordCfg && Number( ordCfg.paused_until ) * 1000 > Date.now() ? Number( ordCfg.paused_until ) : 0;
+	const pausedOpenEnded = pausedUntil >= 4102444800;
+	const [ pauseAnchor, setPauseAnchor ] = useState( null );
+	const setPause = ( mins ) => {
+		setPauseAnchor( null );
+		api.saveOrderSettings( { pause_mins: mins } ).then( setOrdCfg ).catch( ( e ) => toast.error( e.message || __( 'Could not change that.' ) ) );
+	};
+	// A sound when an online order arrives. Chosen per device: the tablet by
+	// the pass wants it, the office laptop may not.
+	const [ soundOn, setSoundOn ] = useState( () => {
+		try { return '1' === window.localStorage.getItem( SOUND_KEY ); } catch ( e ) { return false; }
+	} );
+	const soundRef = useRef( soundOn );
+	const toggleSound = () => {
+		const next = ! soundOn;
+		setSoundOn( next );
+		soundRef.current = next;
+		try { window.localStorage.setItem( SOUND_KEY, next ? '1' : '0' ); } catch ( e ) { /* still on for this visit */ }
+		if ( next ) {
+			newOrderSound(); // So they hear what it sounds like (and the browser allows it from now on).
+		}
+	};
+	// "Ready in" minutes picked per waiting order (empty = the usual time).
+	const [ readyPick, setReadyPick ] = useState( {} );
 	// Rejecting voids/refunds the payment, so it needs the refunds permission
 	// (a runner has 'orders' but not this). Offering the button to someone the
 	// server will refuse just turns a permission into a mystery.
@@ -308,6 +374,9 @@ export default function OrdersView() {
 		api.getOrders().then( ( list ) => {
 			const next = list || [];
 			const fresh = next.filter( ( o ) => ! knownIds.current.has( o.id ) );
+			if ( soundRef.current && fresh.some( ( o ) => 'dine_in' !== o.channel ) ) {
+				newOrderSound();
+			}
 			setOrders( next );
 			knownIds.current = new Set( next.map( ( o ) => o.id ) );
 			fresh.slice( 0, 3 ).forEach( ( o ) => {
@@ -352,10 +421,21 @@ export default function OrdersView() {
 			toast.error( e.message || __( 'Could not change that order.' ) );
 		} );
 	};
+	const moveReady = ( id, add ) => {
+		api.updateOrder( id, { action: 'ready_time', add } )
+			.then( ( o ) => {
+				if ( o ) {
+					patchLocal( id, o );
+					toast.success( sprintf( __( 'Now ready about %s' ), o.readyLabel ), o.email ? __( 'The guest has been told by email.' ) : '' );
+				}
+			} )
+			.catch( ( e ) => toast.error( e.message || __( 'Could not change that order.' ) ) );
+	};
 	const accept = ( id ) => {
 		const was = orders.find( ( o ) => o.id === id );
+		const mins = Number( readyPick[ id ] ) || 0;
 		patchLocal( id, { status: 'preparing' } );
-		api.updateOrder( id, { action: 'accept' } )
+		api.updateOrder( id, mins ? { action: 'accept', readyMins: mins } : { action: 'accept' } )
 			.then( ( o ) => o && patchLocal( id, o ) )
 			.catch( ( e ) => {
 				// Not accepted (e.g. the card payment failed): put it back as waiting.
@@ -498,10 +578,12 @@ export default function OrdersView() {
 		if ( ! wanted.length ) {
 			return;
 		}
+		// A kitchen ticket: dishes in the kitchen's language when one is chosen.
+		const kw = ( s ) => ( o.kitchenWords && s && o.kitchenWords[ s ] ) || s;
 		const line = ( li ) => {
-			let s = '<div class="dinekit-row"><span><strong>' + li.qty + '×</strong> ' + esc( li.title ) +
-				( li.priceLabel ? ' (' + esc( li.priceLabel ) + ')' : '' ) + '</span></div>';
-			const mods = ( li.chosen || [] ).map( ( c ) => c.label ).concat( ( li.removed || [] ).map( ( r ) => sprintf( __( 'no %s' ), r ) ) );
+			let s = '<div class="dinekit-row"><span><strong>' + li.qty + '×</strong> ' + esc( kw( li.title ) ) +
+				( li.priceLabel ? ' (' + esc( kw( li.priceLabel ) ) + ')' : '' ) + '</span></div>';
+			const mods = ( li.chosen || [] ).map( ( c ) => kw( c.label ) ).concat( ( li.removed || [] ).map( ( r ) => sprintf( __( 'no %s' ), kw( r ) ) ) );
 			if ( mods.length ) {
 				s += '<div style="font-size:13px;color:#64748b;padding:2px 0 6px 16px">' + esc( mods.join( ', ' ) ) + '</div>';
 			}
@@ -557,7 +639,35 @@ export default function OrdersView() {
 							size="small"
 							sx={ { height: 22, fontSize: 12, bgcolor: activeCount ? tokens.accentSoft : tokens.soft, color: activeCount ? tokens.accentDark : tokens.muted, fontWeight: 600 } }
 						/>
-						<Tooltip title={ __( 'Ordering settings & the public page' ) }>
+						<Tooltip title={ soundOn ? __( 'Sound for new online orders is on (this device). Click to switch it off.' ) : __( 'Play a sound on this device when a new online order arrives' ) }>
+							<IconButton
+								aria-label={ __( 'Sound for new orders' ) }
+								aria-pressed={ soundOn }
+								data-dk="order-sound"
+								onClick={ toggleSound }
+								sx={ { border: `1px solid ${ tokens.border }`, borderRadius: 2, color: soundOn ? tokens.accent : tokens.muted } }
+							>
+								{ soundOn ? <VolumeUpIcon /> : <VolumeOffIcon /> }
+							</IconButton>
+						</Tooltip>
+						{ ! pausedUntil && (
+							<>
+								<Button variant="outlined" startIcon={ <PauseCircleOutlineIcon /> } onClick={ ( e ) => setPauseAnchor( e.currentTarget ) } data-dk="order-pause">
+									{ __( 'Pause ordering' ) }
+								</Button>
+								<Menu anchorEl={ pauseAnchor } open={ !! pauseAnchor } onClose={ () => setPauseAnchor( null ) } anchorOrigin={ { vertical: 'bottom', horizontal: 'right' } } transformOrigin={ { vertical: 'top', horizontal: 'right' } }>
+									<Box sx={ { px: 2, pt: 1, pb: 0.5, maxWidth: 280, fontSize: 12.5, color: tokens.muted } }>
+										{ __( 'Stops new online orders for a while when the kitchen is swamped. Orders you already have are not affected, and the till keeps working.' ) }
+									</Box>
+									{ [ 15, 30, 60 ].map( ( m ) => (
+										<MenuItem key={ m } data-dk-pause={ m } onClick={ () => setPause( m ) } sx={ { fontSize: 13.5, fontWeight: 500 } }>{ sprintf( __( 'For %d minutes' ), m ) }</MenuItem>
+									) ) }
+									<MenuItem data-dk-pause="-1" onClick={ () => setPause( -1 ) } sx={ { fontSize: 13.5, fontWeight: 500 } }>{ __( 'Until I switch it back on' ) }</MenuItem>
+								</Menu>
+							</>
+						) }
+						{ canSettings && (
+<Tooltip title={ __( 'Ordering settings & the public page' ) }>
 							<IconButton
 								aria-label={ __( 'Ordering settings' ) }
 								aria-expanded={ settingsOpen }
@@ -567,6 +677,7 @@ export default function OrdersView() {
 								<TuneIcon />
 							</IconButton>
 						</Tooltip>
+) }
 						<Button variant="contained" startIcon={ <AddIcon /> } onClick={ () => setAdding( ( v ) => ! v ) }>
 							{ __( 'New order' ) }
 						</Button>
@@ -583,6 +694,24 @@ export default function OrdersView() {
 					__( 'The gear opens ordering settings & the public order page. You keep 100% — no commission.' ),
 				] }
 			/>
+
+			{ !! pausedUntil && (
+				<Card sx={ { p: 2, mb: 2, bgcolor: tokens.amberSoft, border: `1px solid ${ tokens.amber }` } }>
+					<Stack direction={ { xs: 'column', sm: 'row' } } spacing={ 1.5 } alignItems={ { sm: 'center' } } data-dk="order-paused">
+						<Box sx={ { flex: 1 } }>
+							<Typography sx={ { fontWeight: 700, fontSize: 14.5, color: tokens.ink } }>
+								{ pausedOpenEnded
+									? __( 'Online ordering is paused until you switch it back on' )
+									: sprintf( __( 'Online ordering is paused until %s' ), new Date( pausedUntil * 1000 ).toLocaleTimeString( [], { hour: '2-digit', minute: '2-digit' } ) ) }
+							</Typography>
+							<Typography sx={ { fontSize: 13, color: tokens.ink2 } }>
+								{ __( 'Guests can still see your menu, and are asked to try again later. The till and table orders carry on as normal.' ) }
+							</Typography>
+						</Box>
+						<Button variant="contained" onClick={ () => setPause( 0 ) } data-dk="order-resume">{ __( 'Take orders again' ) }</Button>
+					</Stack>
+				</Card>
+			) }
 
 			<ShareOrdering />
 
@@ -772,11 +901,34 @@ export default function OrdersView() {
 											</Stack>
 
 											{ isNew && tab !== 'archived' && (
-												<Stack direction="row" spacing={ 1 } sx={ { mb: 1.25 } }>
+												<Stack direction="row" spacing={ 1 } alignItems="center" flexWrap="wrap" useFlexGap sx={ { mb: 1.25 } }>
 													<Button size="small" variant="contained" onClick={ () => accept( o.id ) } sx={ { py: 0.4 } }>{ __( 'Accept' ) }</Button>
+													{ ( ! o.when || 'asap' === o.when ) && ! o.whenDate && (
+														<Select
+															size="small"
+															data-dk="order-ready-in"
+															value={ String( readyPick[ o.id ] || 0 ) }
+															onChange={ ( e ) => setReadyPick( ( p ) => ( { ...p, [ o.id ]: Number( e.target.value ) || 0 } ) ) }
+															sx={ { width: 178, fontSize: 12.5 } }
+														>
+															<MenuItem value="0" sx={ { fontSize: 13 } }>{ ordCfg ? sprintf( __( 'Ready in %d min (usual)' ), 'delivery' === o.fulfilment ? Number( ordCfg.delivery_mins ) || 0 : Number( ordCfg.prep_mins ) || 0 ) : __( 'Ready at the usual time' ) }</MenuItem>
+															{ [ 10, 15, 20, 30, 45, 60, 90 ].map( ( m ) => (
+																<MenuItem key={ m } value={ String( m ) } sx={ { fontSize: 13 } }>{ sprintf( __( 'Ready in %d min' ), m ) }</MenuItem>
+															) ) }
+														</Select>
+													) }
 													{ canVoid && ! ( o.tenders || [] ).length && (
 														<Button size="small" variant="outlined" color="error" onClick={ () => reject( o.id ) } sx={ { py: 0.4 } }>{ __( 'Reject' ) }</Button>
 													) }
+												</Stack>
+											) }
+
+											{ ! isNew && tab !== 'archived' && !! o.readyLabel && 'dine_in' !== o.channel && [ 'preparing', 'sent', 'open' ].includes( o.status ) && (
+												<Stack direction="row" spacing={ 1 } alignItems="center" sx={ { mb: 1.25 } } data-dk="order-ready-row">
+													<Chip size="small" label={ sprintf( __( 'Ready about %s' ), o.readyLabel ) } sx={ { fontWeight: 600, bgcolor: tokens.accentSoft, color: tokens.accentDark } } />
+													<Tooltip title={ __( 'Running late? Move the time back 10 minutes. The guest is told by email and on their order page.' ) }>
+														<Button size="small" variant="text" onClick={ () => moveReady( o.id, 10 ) } data-dk="order-ready-plus" sx={ { py: 0.2, minWidth: 0 } }>{ __( '+10 min' ) }</Button>
+													</Tooltip>
 												</Stack>
 											) }
 
@@ -1096,6 +1248,42 @@ function SRow( { title, desc, children, last } ) {
 	);
 }
 
+// Delivery zones by postcode: each zone has its own fee and minimum. With no
+// zones, every delivery pays the flat fee above. With zones, the checkout asks
+// for the postcode and only delivers to postcodes that start with one of them.
+function DeliveryZones( { zones, onChange } ) {
+	const set = ( i, change ) => onChange( zones.map( ( z, k ) => ( k === i ? { ...z, ...change } : z ) ) );
+	return (
+		<Box sx={ { py: 1.5 } } data-dk="delivery-zones">
+			<Typography sx={ { fontSize: 14, fontWeight: 600, color: tokens.ink } }>{ __( 'Delivery zones by postcode' ) }</Typography>
+			<Typography sx={ { fontSize: 12.5, color: tokens.muted, mb: 1 } }>
+				{ __( 'Optional. Charge a different fee for nearer and further postcodes. For each zone, type how its postcodes start, for example GL50, GL51. The checkout then asks for the postcode, shows the right fee, and tells anyone outside your zones that you do not deliver there. With no zones, everyone pays the delivery fee above.' ) }
+			</Typography>
+			{ zones.map( ( z, i ) => (
+				<Stack key={ i } direction={ { xs: 'column', md: 'row' } } spacing={ 1 } alignItems={ { md: 'flex-start' } } sx={ { py: 0.75 } } data-dk="delivery-zone">
+					<TextField size="small" label={ __( 'Zone name' ) } placeholder={ __( 'Town centre' ) } value={ z.name || '' } onChange={ ( e ) => set( i, { name: e.target.value } ) } sx={ { width: 170 } } inputProps={ { maxLength: 60, 'data-dk': 'zone-name' } } />
+					<TextField size="small" label={ __( 'Postcodes start with' ) } placeholder={ __( 'GL50, GL51' ) } value={ Array.isArray( z.codes ) ? z.codes.join( ', ' ) : ( z.codes || '' ) } onChange={ ( e ) => set( i, { codes: e.target.value } ) } sx={ { flex: 1, minWidth: 200 } } inputProps={ { 'data-dk': 'zone-codes' } } />
+					<TextField size="small" type="number" label={ __( 'Fee' ) } value={ z.fee != null ? z.fee : 0 } onChange={ ( e ) => set( i, { fee: Math.max( 0, parseFloat( e.target.value ) || 0 ) } ) } sx={ { width: 100 } } inputProps={ { min: 0, step: 0.5, 'data-dk': 'zone-fee' } } />
+					<TextField size="small" type="number" label={ __( 'Minimum order' ) } value={ z.min != null ? z.min : 0 } onChange={ ( e ) => set( i, { min: Math.max( 0, parseFloat( e.target.value ) || 0 ) } ) } sx={ { width: 130 } } inputProps={ { min: 0, step: 1, 'data-dk': 'zone-min' } } />
+					<Tooltip title={ __( 'Remove this zone' ) }>
+						<IconButton size="small" aria-label={ __( 'Remove this zone' ) } onClick={ () => onChange( zones.filter( ( _, k ) => k !== i ) ) } sx={ { color: tokens.muted, mt: { md: 0.5 } } }>
+							<DeleteOutlineIcon fontSize="small" />
+						</IconButton>
+					</Tooltip>
+				</Stack>
+			) ) }
+			{ zones.length < 20 && (
+				<Button size="small" variant="outlined" startIcon={ <AddIcon /> } onClick={ () => onChange( [ ...zones, { id: '', name: '', codes: '', fee: 0, min: 0 } ] ) } sx={ { mt: 0.5 } } data-dk="zone-add">
+					{ __( 'Add a zone' ) }
+				</Button>
+			) }
+			<Typography sx={ { fontSize: 12, color: tokens.muted2, mt: 1 } }>
+				{ __( 'A zone needs a name and at least one postcode start to be used. When a postcode fits two zones, the longer match wins (GL50 2 beats GL50).' ) }
+			</Typography>
+		</Box>
+	);
+}
+
 function OrderSettings() {
 	const [ cfg, setCfg ] = useState( null );
 	const [ saveState, setSaveState ] = useState( 'idle' );
@@ -1159,6 +1347,12 @@ function OrderSettings() {
 					<Select size="small" value={ 'later' === cfg.closed_orders ? 'later' : 'none' } onChange={ ( e ) => patch( { closed_orders: e.target.value } ) } sx={ { width: 240, fontSize: 13 } }>
 						<MenuItem value="none" sx={ { fontSize: 13 } }>{ __( 'No orders until we open' ) }</MenuItem>
 						<MenuItem value="later" sx={ { fontSize: 13 } }>{ __( 'Take orders for later today' ) }</MenuItem>
+					</Select>
+				</SRow>
+				<SRow title={ __( 'Order page layout' ) } desc={ __( 'How your dishes are shown to guests on the order page. List: one dish per row with a small photo. Picture grid: large photos side by side, good for menus with many dishes.' ) }>
+					<Select size="small" data-dk="order-layout" value={ 'grid' === cfg.order_layout ? 'grid' : 'list' } onChange={ ( e ) => patch( { order_layout: e.target.value } ) } sx={ { width: 240, fontSize: 13 } }>
+						<MenuItem value="list" sx={ { fontSize: 13 } }>{ __( 'List' ) }</MenuItem>
+						<MenuItem value="grid" sx={ { fontSize: 13 } }>{ __( 'Picture grid' ) }</MenuItem>
 					</Select>
 				</SRow>
 				<SRow title={ __( 'Table QR: pay upfront' ) } desc={ __( 'Off: an order from a table\'s QR code joins that table\'s tab, paid at the end like normal dining. On: guests pay by card as they order, each time.' ) } last>
@@ -1246,6 +1440,9 @@ function OrderSettings() {
 				<SRow title={ __( 'Email notifications' ) } desc={ __( 'Email the customer their confirmation and receipt, and alert the kitchen about each new order.' ) }>
 					<Switch checked={ cfg.emails_enabled } onChange={ ( e ) => patch( { emails_enabled: e.target.checked } ) } />
 				</SRow>
+				<SRow title={ __( 'Email the guest when their order is ready' ) } desc={ __( 'When you mark a collection order Ready, the guest gets a “ready to collect” email. Every online order also has its own page where the guest can follow it; the link is in their emails.' ) }>
+					<Switch checked={ !! cfg.ready_email } onChange={ ( e ) => patch( { ready_email: e.target.checked } ) } data-dk="order-ready-email" />
+				</SRow>
 				<SRow title={ __( 'Kitchen email' ) } desc={ __( 'Where new-order alerts are sent. Leave blank to use the site admin address.' ) }>
 					<TextField type="email" size="small" placeholder={ __( 'Defaults to site admin' ) } value={ cfg.notify_email } onChange={ ( e ) => patch( { notify_email: e.target.value } ) } sx={ { width: 240 } } />
 				</SRow>
@@ -1278,9 +1475,10 @@ function OrderSettings() {
 						<SRow title={ __( 'Delivery time (minutes)' ) } desc={ __( 'The estimate shown to diners at checkout.' ) }>
 							<TextField type="number" size="small" value={ cfg.delivery_mins } onChange={ ( e ) => patch( { delivery_mins: Math.max( 0, parseInt( e.target.value, 10 ) || 0 ) } ) } sx={ { width: 110 } } />
 						</SRow>
-						<SRow title={ __( 'Delivery area' ) } desc={ __( 'A note shown at checkout so diners know if you\'ll reach them — e.g. “within 3 miles of GL1”.' ) } last>
+						<SRow title={ __( 'Delivery area' ) } desc={ __( 'A note shown at checkout so diners know if you\'ll reach them — e.g. “within 3 miles of GL1”.' ) }>
 							<TextField size="small" placeholder={ __( 'e.g. within 3 miles' ) } value={ cfg.delivery_area } onChange={ ( e ) => patch( { delivery_area: e.target.value } ) } sx={ { width: 240 } } />
 						</SRow>
+						<DeliveryZones zones={ cfg.delivery_zones || [] } onChange={ ( z ) => patch( { delivery_zones: z } ) } />
 					</>
 				) }
 			</SGroup>

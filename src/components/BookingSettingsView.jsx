@@ -22,6 +22,7 @@ import { api } from '../api/client';
 import { __, sprintf, tx } from '../lib/i18n';
 import Card from './ui/Card';
 import PageHeader from './ui/PageHeader';
+import BookingExtras from './BookingExtras';
 
 // Restaurant-friendly accent presets for the public widget.
 const SWATCHES = [
@@ -192,6 +193,9 @@ export default function BookingSettingsView( { onBack } ) {
 						{ __( 'Online bookings above either covers limit are offered another time or the waitlist. Deposit amounts are collected automatically once Stripe is connected in Integrations — until then the widget shows the deposit note and the booking is flagged.' ) }
 					</Typography>
 				</Card>
+
+				{ /* ---- Questions, areas, blocks, reminders, change or cancel ---- */ }
+				<BookingExtras cfg={ cfg } patch={ patch } />
 
 				{ /* ---- Widget appearance ---- */ }
 				<Card sx={ { p: 2.5 } }>

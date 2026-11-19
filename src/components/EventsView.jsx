@@ -377,6 +377,37 @@ function EventDetail( { detail, menus, onPatch, onDelete, onRemoveGuest, onEditG
 			</Stack>
 			<TextField label={ __( 'Intro (optional)' ) } size="small" fullWidth value={ detail.intro } onChange={ ( e ) => onPatch( { intro: e.target.value } ) } sx={ { mt: 1.5 } } />
 
+			{ /* Table bookings as part of the event (a bottomless brunch, a tasting night). */ }
+			<Box sx={ { mt: 1.5, p: 1.5, border: `1px solid ${ tokens.border }`, borderRadius: '10px' } } data-dk="event-tables">
+				<Stack direction="row" spacing={ 1.5 } alignItems="center">
+					<Box sx={ { flex: 1 } }>
+						<Typography sx={ { fontSize: 14, fontWeight: 600 } }>{ __( 'Guests reserve a table for this event' ) }</Typography>
+						<Typography sx={ { fontSize: 12.5, color: tokens.muted } }>
+							{ __( 'On: the event page first asks for a sitting and how many are coming, and reserves a real table in your booking diary. Then each guest at that table chooses their food. Capacity then counts seats booked. Off: guests only send their food choices, as before.' ) }
+						</Typography>
+					</Box>
+					<Switch checked={ !! detail.tables } onChange={ ( e ) => onPatch( { tables: e.target.checked } ) } data-dk="event-tables-switch" />
+				</Stack>
+				{ !! detail.tables && (
+					<>
+						<TextField
+							label={ __( 'Sittings' ) }
+							size="small"
+							fullWidth
+							placeholder="11:00, 13:30"
+							value={ detail.sittings || '' }
+							onChange={ ( e ) => onPatch( { sittings: e.target.value } ) }
+							helperText={ __( 'The arrival times guests can choose, separated by commas. Leave empty to use the event’s own time as the only sitting.' ) }
+							inputProps={ { 'data-dk': 'event-sittings' } }
+							sx={ { mt: 1.5 } }
+						/>
+						<Typography sx={ { fontSize: 12.5, color: tokens.muted, mt: 0.5 } } data-dk="event-tables-count">
+							{ sprintf( __( 'Booked so far: %1$d seats on %2$d tables. The tables are in your booking diary on the event’s date.' ), detail.coversBooked || 0, detail.tablesBooked || 0 ) }
+						</Typography>
+					</>
+				) }
+			</Box>
+
 			{ ! detail.menu && (
 				<Typography sx={ { fontSize: 13, color: tokens.amber, mt: 1.5 } }>
 					{ __( 'Pick a set menu so guests have courses to choose from.' ) }
