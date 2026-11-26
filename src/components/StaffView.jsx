@@ -200,9 +200,9 @@ export default function StaffView() {
 								<TextField select label={ __( 'Role' ) } size="small" value={ editing.role } onChange={ ( e ) => patch( editing.id, { role: e.target.value } ) } sx={ { flex: 1 } }>
 									{ roles.map( ( r ) => <MenuItem key={ r.key } value={ r.key }>{ r.label }</MenuItem> ) }
 								</TextField>
-								<TextField select label={ __( 'Area' ) } size="small" value={ editing.area } onChange={ ( e ) => patch( editing.id, { area: e.target.value } ) } sx={ { width: 130 } }>
-									<MenuItem value="foh">{ __( 'Front' ) }</MenuItem>
-									<MenuItem value="boh">{ __( 'Back' ) }</MenuItem>
+								<TextField select label={ __( 'Area' ) } size="small" value={ editing.area } onChange={ ( e ) => patch( editing.id, { area: e.target.value } ) } sx={ { width: 160 } }>
+									<MenuItem value="foh">{ __( 'Front of house' ) }</MenuItem>
+									<MenuItem value="boh">{ __( 'Back of house' ) }</MenuItem>
 									<MenuItem value="both">{ __( 'Both' ) }</MenuItem>
 								</TextField>
 							</Stack>

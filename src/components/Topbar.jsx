@@ -111,7 +111,7 @@ export default function Topbar( { saveStatus, title, navigate, businessType, onQ
 					data-dk="topbar-new"
 					sx={ { minHeight: 32, px: 1.5, fontSize: 13 } }
 				>
-					{ __( 'New' ) }
+					{ __( 'Create new' ) }
 				</Button>
 				<Menu
 					anchorEl={ anchor }

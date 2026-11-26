@@ -207,7 +207,7 @@ export default function BookingsView() {
 			body += '</div>';
 		} );
 		body += '</div>';
-		printDoc( sprintf( __( 'Bookings — %s' ), prettyDate( date ) ), body );
+		printDoc( sprintf( __( 'Bookings — %s' ), prettyDate( date ) ), body, { type: 'bookings' } );
 	};
 
 	// Pre-shift service sheet — the FOH/kitchen briefing for the day: a timed
@@ -268,7 +268,7 @@ export default function BookingsView() {
 			} );
 		}
 
-		printDoc( sprintf( __( 'Service sheet — %s' ), prettyDate( date ) ), body );
+		printDoc( sprintf( __( 'Service sheet — %s' ), prettyDate( date ) ), body, { type: 'service-sheet' } );
 	};
 
 	const [ prefill, setPrefill ] = useState( null ); // { time, tableId } for click-to-book.

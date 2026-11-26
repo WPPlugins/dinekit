@@ -17,7 +17,7 @@ import Page from './ui/Page';
 import PageHeader from './ui/PageHeader';
 import Card from './ui/Card';
 import { __ } from '../lib/i18n';
-import { esc } from '../lib/print';
+import { esc, offerPrint } from '../lib/print';
 
 const UTM = 'utm_source=qr';
 const withUtm = ( url ) => ( ! url ? url : url + ( url.includes( '?' ) ? '&' : '?' ) + UTM );
@@ -60,12 +60,9 @@ export default function QRView() {
 		// WP's rendered title arrives entity-encoded (&#038;); decode to plain text, then esc() below.
 		const rendered = ( pages.find( ( p ) => p.link === selected ) || {} ).title?.rendered;
 		const title = heading || ( rendered && new DOMParser().parseFromString( rendered, 'text/html' ).documentElement.textContent ) || __( 'Our Menu' );
-		const win = window.open( '', '_blank' );
-		if ( ! win ) {
-			return;
-		}
-		win.document.write(
-			'<!doctype html><html><head><title>' + esc( __( 'DineKit QR card' ) ) + '</title><style>' +
+		const docTitle = __( 'DineKit QR card' );
+		const html =
+			'<!doctype html><html><head><title>' + esc( docTitle ) + '</title><style>' +
 				'@page{size:' + ( size === 'a4' ? 'A4' : 'A6' ) + ';margin:0}' +
 				'*{box-sizing:border-box;margin:0;padding:0}' +
 				'body{font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#111}' +
@@ -79,8 +76,15 @@ export default function QRView() {
 				'<h1>' + esc( title ) + '</h1><p>' + esc( __( 'Scan to view our menu' ) ) + '</p>' +
 				'<div class="qr">' + svg + '</div>' +
 				'<div class="foot">' + esc( __( 'Powered by DineKit' ) ) + '</div>' +
-				'</div><script>window.onload=function(){window.print()}</scr' + 'ipt></body></html>'
-		);
+				'</div><script>window.onload=function(){window.print()}</scr' + 'ipt></body></html>';
+		if ( offerPrint( docTitle, html, { type: 'qr' } ) ) {
+			return; // A printing integration took it.
+		}
+		const win = window.open( '', '_blank' );
+		if ( ! win ) {
+			return;
+		}
+		win.document.write( html );
 		win.document.close();
 	};
 

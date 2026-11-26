@@ -84,6 +84,9 @@ export default function LanguageOwnText( { lang, hasKey, navigate, onProgress } 
 			if ( 'missing' === show && ( map[ r.text ] || 'site' !== r.where ) ) {
 				return false;
 			}
+			if ( 'missing-admin' === show && ( map[ r.text ] || 'admin' !== r.where ) ) {
+				return false;
+			}
 			if ( 'sensitive' === show && ! r.sensitive ) {
 				return false;
 			}
@@ -103,8 +106,15 @@ export default function LanguageOwnText( { lang, hasKey, navigate, onProgress } 
 
 	const guest = catalog.filter( ( r ) => 'site' === r.where );
 	const guestDone = guest.filter( ( r ) => map[ r.text ] ).length;
+	const staff = catalog.filter( ( r ) => 'admin' === r.where );
+	const staffDone = staff.filter( ( r ) => map[ r.text ] ).length;
 	// What an AI run would send: the text guests see first, never hand-typed text.
-	const scope = 'admin' === show ? catalog : guest;
+	let scope = guest;
+	if ( 'admin' === show ) {
+		scope = catalog;
+	} else if ( 'missing-admin' === show ) {
+		scope = staff;
+	}
 	const missing = scope.filter( ( r ) => ! map[ r.text ] ).map( ( r ) => r.text );
 	const redo = scope.filter( ( r ) => ! map[ r.text ] || aiMade[ r.text ] ).map( ( r ) => r.text );
 
@@ -125,12 +135,13 @@ export default function LanguageOwnText( { lang, hasKey, navigate, onProgress } 
 				/>
 				<ToggleButtonGroup size="small" exclusive value={ show } onChange={ ( e, v ) => { if ( v ) { setShow( v ); setLimit( PAGE ); } } }>
 					<ToggleButton value="site">{ __( 'Guest pages & emails' ) }</ToggleButton>
-					<ToggleButton value="missing">{ sprintf( __( 'Untranslated (%d)' ), guest.length - guestDone ) }</ToggleButton>
+					<ToggleButton value="missing">{ sprintf( __( 'Guest untranslated (%d)' ), guest.length - guestDone ) }</ToggleButton>
 					<ToggleButton value="sensitive">{ __( 'Allergens & legal' ) }</ToggleButton>
 					<ToggleButton value="admin">{ __( 'Staff screens' ) }</ToggleButton>
+					{ ! lang.builtin && <ToggleButton value="missing-admin" data-dk="lang-staff-missing">{ sprintf( __( 'Staff untranslated (%d)' ), staff.length - staffDone ) }</ToggleButton> }
 				</ToggleButtonGroup>
 				<Typography sx={ { color: tokens.muted, fontSize: 13 } }>
-					{ saving ? __( 'Saving…' ) : sprintf( __( '%1$d of %2$d guest phrases translated' ), guestDone, guest.length ) }
+					{ saving ? __( 'Saving…' ) : ( 'admin' === show || 'missing-admin' === show ? sprintf( __( '%1$d of %2$d staff phrases translated' ), staffDone, staff.length ) : sprintf( __( '%1$d of %2$d guest phrases translated' ), guestDone, guest.length ) ) }
 				</Typography>
 			</Stack>
 

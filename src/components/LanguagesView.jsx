@@ -174,7 +174,7 @@ export default function LanguagesView( { navigate } ) {
 									{ sprintf( __( 'Menu: %1$d of %2$d translated' ), p.menu.done, p.menu.total ) }
 									{ p.menu.review > 0 && ' · ' + sprintf( __( '%d to review' ), p.menu.review ) }
 									{ ' · ' }
-									{ l.builtin ? __( 'DineKit’s own text: English, ready' ) : sprintf( __( 'DineKit’s own text: %1$d of %2$d' ), p.text.done, p.text.total ) }
+									{ l.builtin ? __( 'DineKit’s own text: English, ready' ) : sprintf( __( 'DineKit’s own text: guest pages %1$d of %2$d, staff screens %3$d of %4$d' ), p.text.done, p.text.total, ( p.staff || {} ).done || 0, ( p.staff || {} ).total || 0 ) }
 								</Typography>
 							</Box>
 							<Stack direction="row" spacing={ 1 } alignItems="center">
@@ -249,7 +249,7 @@ export default function LanguagesView( { navigate } ) {
 					</Row>
 					<Row
 						label={ __( 'Language of the DineKit screens for your team' ) }
-						hint={ __( 'For everyone who has not chosen their own. Each person can pick a language for their own screens from the top bar. Orders, kitchen tickets and receipts always stay in your own language.' ) }
+						hint={ __( 'For everyone who has not chosen their own. Each person can pick a language for their own screens from the top bar. Orders and kitchen tickets stay in your own language, and receipts follow the Receipt language below.' ) }
 					>
 						<TextField select size="small" fullWidth value={ data.staff || '' } onChange={ ( e ) => save( { staff: e.target.value }, () => toast.success( __( 'Saved. Reload the page to see it.' ) ) ) } aria-label={ __( 'Language of the DineKit screens for your team' ) }>
 							<option value="">{ __( 'Your main wording (the Wording screen)' ) }</option>
@@ -262,6 +262,16 @@ export default function LanguagesView( { navigate } ) {
 					>
 						<TextField select size="small" fullWidth value={ data.kitchen || '' } onChange={ ( e ) => save( { kitchen: e.target.value }, () => toast.success( __( 'Saved. The kitchen screen follows within a few seconds.' ) ) ) } aria-label={ __( 'Kitchen language' ) } data-dk="lang-kitchen">
 							<option value="">{ __( 'As the menu is written' ) }</option>
+							{ langs.map( ( l ) => <option key={ l.code } value={ l.code }>{ l.name }</option> ) }
+						</TextField>
+					</Row>
+					<Row
+						label={ __( 'Receipt language' ) }
+						hint={ __( 'The language printed receipts come out in, whoever takes the payment. “The language the guest ordered in” matches the receipt they get by email; orders taken by your team print in your own language.' ) }
+					>
+						<TextField select size="small" fullWidth value={ data.receipt || '' } onChange={ ( e ) => save( { receipt: e.target.value }, () => toast.success( __( 'Saved. Reload the page to see it.' ) ) ) } aria-label={ __( 'Receipt language' ) } data-dk="lang-receipt">
+							<option value="">{ __( 'Your own language' ) }</option>
+							<option value="guest">{ __( 'The language the guest ordered in' ) }</option>
 							{ langs.map( ( l ) => <option key={ l.code } value={ l.code }>{ l.name }</option> ) }
 						</TextField>
 					</Row>

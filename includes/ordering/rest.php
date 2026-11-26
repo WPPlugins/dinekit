@@ -217,7 +217,9 @@ function checkout_slots( $request ) {
 		// Today: the exact times the server will accept (now + prep, inside
 		// today's opening hours), so the picker never offers one it would refuse.
 		// While closed, only when the restaurant takes orders for later today.
-		$state             = Ordering\today_checkout_state();
+		require_once DINEKIT_DIR . 'includes/table-order.php';
+		$token             = preg_replace( '/[^A-Za-z0-9]/', '', (string) $request->get_param( 'table' ) );
+		$state             = Ordering\today_checkout_state( '' !== $token && \DineKit\TableOrder\table_by_token( $token ) ? 'table' : 'collection' );
 		$out['accepting']  = $state['accepting'];
 		$out['laterToday'] = $state['later'];
 		$out['message']    = $state['message'];
@@ -310,6 +312,10 @@ function order_response( $id ) {
 		// Dish names, sizes and options that read differently in the kitchen's
 		// language (original => kitchen wording). Empty when none is chosen.
 		'kitchenWords'   => (object) ( function_exists( '\DineKit\Languages\kitchen_words' ) ? \DineKit\Languages\kitchen_words( $items ) : array() ),
+		// The printed receipt's language ('' = the restaurant's own) and the dish
+		// words that differ in it.
+		'receiptLang'    => function_exists( '\DineKit\Languages\receipt_language' ) ? \DineKit\Languages\receipt_language( $id ) : '',
+		'receiptWords'   => (object) ( function_exists( '\DineKit\Languages\receipt_words' ) ? \DineKit\Languages\receipt_words( $id, $items ) : array() ),
 		// Tax added on top of the prices ('0.00' when prices include tax).
 		'taxAdded'       => number_format( $tax_added, 2, '.', '' ),
 		'taxMode'        => \DineKit\Tax\order_exclusive( $id ) ? 'exclusive' : 'inclusive',
@@ -1503,8 +1509,12 @@ function place_order( $request ) {
 	// While closed, a restaurant may take orders for later today: a concrete
 	// time inside today's opening hours, held for staff to accept.
 	$closed_later = false;
+	// A table QR order paid upfront follows the table switch, not the collection one.
+	require_once DINEKIT_DIR . 'includes/table-order.php';
+	$token_in = preg_replace( '/[^A-Za-z0-9]/', '', (string) $request->get_param( 'tableToken' ) );
+	$channel  = '' !== $token_in && \DineKit\TableOrder\table_by_token( $token_in ) ? 'table' : 'collection';
 	if ( '' === $when_date ) {
-		$state = Ordering\today_checkout_state();
+		$state = Ordering\today_checkout_state( $channel );
 		if ( ! $state['accepting'] ) {
 			$asked = (string) $request->get_param( 'when' );
 			if ( ! $state['later'] ) {
@@ -1515,7 +1525,7 @@ function place_order( $request ) {
 			}
 			$closed_later = true;
 		}
-	} elseif ( empty( $settings['enabled'] ) ) {
+	} elseif ( empty( $settings[ 'table' === $channel ? 'table_enabled' : 'enabled' ] ) ) {
 		return new \WP_Error( 'dinekit_order_off', __( 'Online ordering is currently unavailable.', 'dinekit' ), array( 'status' => 403 ) );
 	}
 
@@ -1540,6 +1550,9 @@ function place_order( $request ) {
 	// Recompute the order authoritatively.
 	$computed = Ordering\recompute( (array) $request->get_param( 'items' ) );
 	$bad      = Ordering\options_error( $computed );
+	if ( ! $bad ) {
+		$bad = Ordering\menu_error( $computed, $request->get_param( 'menuId' ), $request->get_param( 'menuSig' ), $channel );
+	}
 	if ( $bad ) {
 		return $bad;
 	}

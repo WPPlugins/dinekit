@@ -491,6 +491,7 @@ function printSummary( d, money ) {
 		`<p class="small">${ e( __( 'Sales are orders placed in the period (not cancelled), at the tax each line was sold at. Refunds count on the day they were made. Detailed orders and payments stay in DineKit.' ) ) }</p>`;
 	printDoc(
 		__( 'Accounting summary' ),
-		'<style>body{font-family:system-ui,sans-serif;font-size:13px;max-width:720px;margin:0 auto}h2{margin:0 0 8px}h3{margin:18px 0 6px;font-size:14px}.biz{color:#333;margin-bottom:8px}table{width:100%;border-collapse:collapse}th,td{padding:4px 6px;border-bottom:1px solid #ddd;text-align:right}th:first-child,td:first-child{text-align:left}tr.t td{font-weight:700;border-top:2px solid #000}.small{color:#666;font-size:11.5px;margin-top:16px}</style>' + body
+		'<style>body{font-family:system-ui,sans-serif;font-size:13px;max-width:720px;margin:0 auto}h2{margin:0 0 8px}h3{margin:18px 0 6px;font-size:14px}.biz{color:#333;margin-bottom:8px}table{width:100%;border-collapse:collapse}th,td{padding:4px 6px;border-bottom:1px solid #ddd;text-align:right}th:first-child,td:first-child{text-align:left}tr.t td{font-weight:700;border-top:2px solid #000}.small{color:#666;font-size:11.5px;margin-top:16px}</style>' + body,
+		{ type: 'report' }
 	);
 }

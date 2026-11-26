@@ -38,11 +38,6 @@ function render( $menu_id = 0, $heading = '', $layout = '' ) {
 	$brand      = \DineKit\Settings\order_style_vars();
 	$brand_attr = $brand ? ' style="' . esc_attr( $brand ) . '"' : '';
 
-	if ( empty( $settings['enabled'] ) ) {
-		return '<div class="dinekit-order dinekit-order--off"' . $brand_attr . '><p>' .
-			esc_html__( 'Online ordering is currently closed.', 'dinekit' ) . '</p></div>';
-	}
-
 	// On-site card payment when Stripe is connected. Loads Stripe.js (their domain,
 	// required for PCI SAQ-A) only on this ordering page, only when payable.
 	require_once DINEKIT_DIR . 'includes/integrations.php';
@@ -56,6 +51,30 @@ function render( $menu_id = 0, $heading = '', $layout = '' ) {
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- public read; the token is the credential.
 	$table_token = isset( $_GET['dinekit_table'] ) ? preg_replace( '/[^A-Za-z0-9]/', '', sanitize_text_field( wp_unslash( $_GET['dinekit_table'] ) ) ) : '';
 	$table_id    = $table_token ? \DineKit\TableOrder\table_by_token( $table_token ) : 0;
+
+	// A page used only for table QR codes takes no collection orders: without a
+	// valid table code the guest is asked to scan. Staff still see the menu, as
+	// a preview that cannot send an order.
+	$page_id    = (int) get_queried_object_id();
+	$page_id    = $page_id ? $page_id : (int) get_the_ID();
+	$table_only = ! $table_id && $page_id && \DineKit\Ordering\table_only_page_id() === $page_id;
+	$preview    = false;
+	if ( $table_only ) {
+		require_once DINEKIT_DIR . 'includes/access.php';
+		if ( ! \DineKit\Access\can_access() ) {
+			return '<div class="dinekit-order dinekit-order--off dinekit-order--scan"' . $brand_attr . '><p>' .
+				esc_html__( 'Please scan the QR code on your table to order.', 'dinekit' ) . '</p></div>';
+		}
+		$preview = true;
+	}
+	if ( $table_id && empty( $settings['table_enabled'] ) ) {
+		return '<div class="dinekit-order dinekit-order--off"' . $brand_attr . '><p>' .
+			esc_html__( 'Table ordering is closed at the moment. Please ask a member of staff.', 'dinekit' ) . '</p></div>';
+	}
+	if ( ! $table_id && ! $preview && empty( $settings['enabled'] ) ) {
+		return '<div class="dinekit-order dinekit-order--off"' . $brand_attr . '><p>' .
+			esc_html__( 'Online ordering is currently closed.', 'dinekit' ) . '</p></div>';
+	}
 
 	// Languages: the page is built in ?dinekit_lang=xx when that is one the
 	// guest can choose; the script can then switch without a reload.
@@ -109,6 +128,8 @@ function render( $menu_id = 0, $heading = '', $layout = '' ) {
 			'i18n'           => strings(),
 			// Extra languages the guest can switch to (empty when there are none).
 			'menuId'         => (int) $menu_id,
+			// Sent back with the order: the server only takes dishes from this menu.
+			'menuSig'        => $preview ? '' : \DineKit\Ordering\menu_sig( $menu_id, $table_id ? 'table' : 'collection' ),
 			'lang'           => $lang,
 			'languages'      => $lang_list,
 			'langSource'     => \DineKit\Languages\source_name(),
@@ -128,6 +149,7 @@ function render( $menu_id = 0, $heading = '', $layout = '' ) {
 
 	return '<div class="dinekit-order dinekit-order--' . esc_attr( $layout ) . ( 'varied' === (string) ( $s['menu_badge_style'] ?? '' ) ? ' dinekit-order--badges-varied' : '' ) . '" data-dinekit-order="' . esc_attr( $config ) . '"' . $brand_attr . $dir_attr . '>' .
 		'<h2 class="dinekit-order__heading"' . ( $own_heading ? ' data-dk-own="1"' : '' ) . '>' . esc_html( $heading ) . '</h2>' .
+		( $preview ? '<p class="dinekit-order__preview">' . esc_html__( 'Staff preview. Guests who open this page without scanning a table QR code are asked to scan one, and orders cannot be sent from here.', 'dinekit' ) . '</p>' : '' ) .
 		'<div class="dinekit-order__app"><p class="dinekit-order__loading">' . esc_html__( 'Loading menu…', 'dinekit' ) . '</p></div>' .
 		'</div>';
 }

@@ -14,8 +14,22 @@ import { cloneElement, isValidElement } from 'react';
 
 const map = ( typeof window !== 'undefined' && window.DINEKIT && window.DINEKIT.wording ) || {};
 
+// Words in force for one piece of work (a receipt in its own language), else null.
+let special = null;
+
+// Run something synchronous with another set of words; `words` null = as usual.
+export function withWords( words, work ) {
+	const before = special;
+	special = words || before;
+	try {
+		return work();
+	} finally {
+		special = before;
+	}
+}
+
 export function __( text ) {
-	const v = map[ text ];
+	const v = ( special || map )[ text ];
 	return 'string' === typeof v && '' !== v ? v : text;
 }
 

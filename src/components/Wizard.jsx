@@ -151,7 +151,7 @@ function HoursStep( { week, setWeek } ) {
 							onClick={ () => setDay( key, closed ? { open: '12:00', close: '22:00' } : { closed: true } ) }
 							sx={ { color: tokens.muted, minWidth: 64 } }
 						>
-							{ closed ? __( 'Open' ) : __( 'Close' ) }
+							{ closed ? __( 'Mark as open' ) : __( 'Mark as closed' ) }
 						</Button>
 					</Stack>
 				);

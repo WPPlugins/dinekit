@@ -76,7 +76,7 @@ function clean_code( $code ) {
  * The saved language settings.
  *
  * @param bool $fresh Bypass the per-request cache (after a save).
- * @return array{selector:bool,first:string,sourceName:string,staff:string,languages:array<string,array{code:string,name:string,guest:bool,builtin:bool}>}
+ * @return array{selector:bool,first:string,sourceName:string,staff:string,kitchen:string,receipt:string,languages:array<string,array{code:string,name:string,guest:bool,builtin:bool}>}
  */
 function config( $fresh = false ) {
 	static $cache = null;
@@ -101,7 +101,13 @@ function config( $fresh = false ) {
 	}
 	$staff   = isset( $raw['staff'] ) ? clean_code( $raw['staff'] ) : '';
 	$kitchen = isset( $raw['kitchen'] ) ? clean_code( $raw['kitchen'] ) : '';
-	$cache   = array(
+	$receipt = isset( $raw['receipt'] ) ? clean_code( $raw['receipt'] ) : '';
+	if ( isset( $raw['receipt'] ) && 'guest' === $raw['receipt'] ) {
+		$receipt = 'guest';
+	} elseif ( ! isset( $langs[ $receipt ] ) ) {
+		$receipt = '';
+	}
+	$cache = array(
 		'selector'   => ! isset( $raw['selector'] ) || ! empty( $raw['selector'] ),
 		'first'      => isset( $raw['first'] ) && 'auto' === $raw['first'] ? 'auto' : 'source',
 		'sourceName' => isset( $raw['sourceName'] ) ? (string) $raw['sourceName'] : '',
@@ -109,6 +115,9 @@ function config( $fresh = false ) {
 		// The language dishes are shown in on the Kitchen Display and kitchen
 		// tickets ('' = as the menu was written).
 		'kitchen'    => isset( $langs[ $kitchen ] ) ? $kitchen : '',
+		// The language of printed receipts: '' = the restaurant's own, 'guest' =
+		// the one the guest ordered in, or a language code.
+		'receipt'    => $receipt,
 		'languages'  => $langs,
 	);
 	return $cache;
@@ -996,19 +1005,163 @@ function filter_ngettext( $translation, $single, $plural, $number ) {
 }
 
 /**
+ * Phrases that used to share one English word with another meaning, and the
+ * word each one was. Until the new phrase is translated (or reworded), the old
+ * wording is used, so nothing turns back into English after an update.
+ */
+const SPLIT_PHRASES = array(
+	'Change due'        => 'Change',
+	'Back of house'     => 'Back',
+	'Open for business' => 'Open',
+	'Mark as open'      => 'Open',
+	'Mark as closed'    => 'Close',
+	'Font size'         => 'Size',
+	'Group size'        => 'Size',
+	'Dish size'         => 'Size',
+	'Live mode'         => 'Live',
+	'Create new'        => 'New',
+	'Mark ready'        => 'Ready',
+);
+
+/**
+ * Every phrase printed on a receipt (src/lib/printReceipt.js and what it uses).
+ */
+const RECEIPT_PHRASES = array(
+	'Receipt no. %s',
+	'COPY',
+	'Service',
+	'Tip',
+	'Discount',
+	'Discount %s%%',
+	'Complimentary: %1$s× %2$s',
+	'Loyalty points',
+	'Loyalty points (%s pts)',
+	'Tax',
+	'Cash rounding',
+	'Receipt #%s',
+	'Receipt',
+	'Order #%s',
+	'Total',
+	'Change due',
+	'Thank you!',
+	'Registered office: %s',
+	'Company no. %s',
+	'VAT / tax no. %s',
+	'Rate',
+	'Net',
+	'Gross',
+	'Total tax',
+	'Tax added to prices.',
+	'Prices include tax.',
+	'Cash',
+	'Card',
+	'Voucher',
+	'Comp',
+	'Account',
+	'Customer complaint',
+	'Food quality',
+	'Wrong item',
+	'Staff mistake',
+	'Order cancelled',
+	'Promotion',
+	'Other',
+	'Printed from DineKit',
+);
+
+/**
+ * The staff screens' words in one language ('' = the main wording).
+ *
+ * @param string $code Language code.
+ * @return array<string,string>
+ */
+function words_for( $code ) {
+	require_once DINEKIT_DIR . 'includes/wording.php';
+	$map = \DineKit\Wording\overrides();
+	if ( '' !== $code ) {
+		// array_replace, not array_merge: a numeric phrase such as "86" is an integer
+		// key, and array_merge would renumber it and lose its translation.
+		$map = is_builtin( $code ) ? ui_map( $code ) : array_replace( $map, ui_map( $code ) );
+	}
+	foreach ( SPLIT_PHRASES as $phrase => $was ) {
+		if ( ! isset( $map[ $phrase ] ) && isset( $map[ $was ] ) ) {
+			$map[ $phrase ] = $map[ $was ];
+		}
+	}
+	return $map;
+}
+
+/**
+ * The language of one order's printed receipt ('' = the restaurant's own).
+ *
+ * @param int $order_id Order id (0 = no order).
+ * @return string
+ */
+function receipt_language( $order_id = 0 ) {
+	$c = config();
+	if ( 'guest' !== $c['receipt'] ) {
+		return $c['receipt'];
+	}
+	$guest = $order_id ? order_language( $order_id ) : null;
+	return $guest && isset( $c['languages'][ $guest['code'] ] ) ? $guest['code'] : '';
+}
+
+/**
+ * What the screens need to print receipts in their own language.
+ *
+ * @return array{lang:string,words:array<string,object>}
+ */
+function receipt_boot() {
+	$c     = config();
+	$codes = array( '' );
+	if ( 'guest' === $c['receipt'] ) {
+		$codes = array_merge( $codes, array_map( 'strval', array_keys( $c['languages'] ) ) );
+	} elseif ( '' !== $c['receipt'] ) {
+		$codes[] = $c['receipt'];
+	}
+	$words = array();
+	$keep  = array_flip( RECEIPT_PHRASES );
+	foreach ( $codes as $code ) {
+		$words[ '' === $code ? '_main' : $code ] = (object) array_intersect_key( words_for( $code ), $keep );
+	}
+	return array(
+		'lang'  => receipt_language(),
+		'words' => $words,
+	);
+}
+
+/**
+ * Dish names and sizes on an order that read differently on its receipt.
+ *
+ * @param int                            $order_id Order id.
+ * @param array<int,array<string,mixed>> $items    Order lines as stored.
+ * @return array<string,string>
+ */
+function receipt_words( $order_id, $items ) {
+	$code = receipt_language( $order_id );
+	$out  = array();
+	if ( '' === $code ) {
+		return $out;
+	}
+	foreach ( is_array( $items ) ? $items : array() as $line ) {
+		foreach ( array( 'title', 'priceLabel' ) as $key ) {
+			$text = isset( $line[ $key ] ) && is_string( $line[ $key ] ) ? $line[ $key ] : '';
+			$to   = '' === $text ? '' : tr( $text, $code );
+			if ( $to !== $text ) {
+				$out[ $text ] = $to;
+			}
+		}
+	}
+	return $out;
+}
+
+/**
  * The words the staff app shows the current person: the restaurant's main
  * wording, in the language chosen for staff screens (or by this person).
  *
  * @return array<string,string>
  */
 function staff_wording() {
-	require_once DINEKIT_DIR . 'includes/wording.php';
-	$base = \DineKit\Wording\overrides();
-	$code = staff_language();
-	if ( '' === $code ) {
-		return $base;
-	}
-	return is_builtin( $code ) ? ui_map( $code ) : array_merge( $base, ui_map( $code ) );
+	return words_for( staff_language() );
 }
 
 /**
@@ -1047,7 +1200,9 @@ function register_routes() {
 	};
 	$staff  = static function () {
 		require_once DINEKIT_DIR . 'includes/access.php';
-		return \DineKit\Access\can( 'access' );
+		// Any staff member may choose their own screen language; it changes
+		// nothing but their own preference.
+		return \DineKit\Access\can_access();
 	};
 	$routes = array(
 		'/languages'           => array(
@@ -1095,16 +1250,19 @@ function register_routes() {
 /**
  * How far along each language is.
  *
- * @return array<string,array{menu:array{total:int,done:int,review:int},text:array{total:int,done:int}}>
+ * @return array<string,array{menu:array{total:int,done:int,review:int},text:array{total:int,done:int},staff:array{total:int,done:int}}>
  */
 function progress() {
 	require_once DINEKIT_DIR . 'includes/wording.php';
-	$site = 0;
-	$keys = array();
+	$site  = 0;
+	$keys  = array();
+	$staff = array();
 	foreach ( \DineKit\Wording\catalog() as $row ) {
 		if ( 'site' === $row['where'] ) {
 			++$site;
 			$keys[ $row['text'] ] = true;
+		} else {
+			$staff[ $row['text'] ] = true;
 		}
 	}
 	$out = array();
@@ -1119,15 +1277,21 @@ function progress() {
 				++$review;
 			}
 		}
+		$map          = ui_map( $code );
 		$out[ $code ] = array(
-			'menu' => array(
+			'menu'  => array(
 				'total'  => count( $rows ),
 				'done'   => $done,
 				'review' => $review,
 			),
-			'text' => array(
+			'text'  => array(
 				'total' => $site,
-				'done'  => count( array_intersect_key( ui_map( $code ), $keys ) ),
+				'done'  => count( array_intersect_key( $map, $keys ) ),
+			),
+			// Staff-screen phrases, counted separately on the Languages screen.
+			'staff' => array(
+				'total' => count( $staff ),
+				'done'  => count( array_intersect_key( $map, $staff ) ),
 			),
 		);
 	}
@@ -1150,6 +1314,7 @@ function payload() {
 		'sourceDefault' => strtoupper( substr( (string) get_locale(), 0, 2 ) ),
 		'staff'         => $c['staff'],
 		'kitchen'       => $c['kitchen'],
+		'receipt'       => $c['receipt'],
 		'languages'     => array_values( $c['languages'] ),
 		'progress'      => (object) progress(),
 		'kinds'         => kinds(),
@@ -1172,7 +1337,7 @@ function rest_get() {
 /**
  * POST /languages — save the list of languages and the guest/staff settings.
  *
- * Body: { selector, first, sourceName, staff, languages: [ { code, name, guest, builtin } ] }.
+ * Body: { selector, first, sourceName, staff, kitchen, receipt, languages: [ { code, name, guest, builtin } ] }.
  * A language left out of the list is removed together with its translations.
  *
  * @param \WP_REST_Request $request Request.
@@ -1187,8 +1352,12 @@ function rest_save( $request ) {
 		'sourceName' => isset( $body['sourceName'] ) ? mb_substr( sanitize_text_field( (string) $body['sourceName'] ), 0, 40 ) : $old['sourceName'],
 		'staff'      => isset( $body['staff'] ) ? clean_code( $body['staff'] ) : $old['staff'],
 		'kitchen'    => isset( $body['kitchen'] ) ? clean_code( $body['kitchen'] ) : $old['kitchen'],
+		'receipt'    => $old['receipt'],
 		'languages'  => array_values( $old['languages'] ),
 	);
+	if ( isset( $body['receipt'] ) ) {
+		$next['receipt'] = 'guest' === $body['receipt'] ? 'guest' : clean_code( $body['receipt'] );
+	}
 	if ( isset( $body['languages'] ) && is_array( $body['languages'] ) ) {
 		$list = array();
 		foreach ( $body['languages'] as $row ) {

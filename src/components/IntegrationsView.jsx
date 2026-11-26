@@ -367,7 +367,7 @@ export default function IntegrationsView() {
 						onChange={ ( e, v ) => v && set( { mode: v } ) }
 					>
 						<ToggleButton value="test">{ __( 'Test' ) }</ToggleButton>
-						<ToggleButton value="live">{ __( 'Live' ) }</ToggleButton>
+						<ToggleButton value="live">{ __( 'Live mode' ) }</ToggleButton>
 					</ToggleButtonGroup>
 				</Stack>
 

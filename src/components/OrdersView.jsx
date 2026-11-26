@@ -610,8 +610,15 @@ export default function OrdersView() {
 		if ( o.notes ) {
 			body += '<p class="dinekit-flag">“' + esc( o.notes ) + '”</p>';
 		}
-		printDoc( station === 'all' ? sprintf( __( 'Order #%s' ), o.number ) : sprintf( __( 'Order #%1$s · %2$s' ), o.number, stationLabel( station ) ), body );
-		markPrinted( o.id, station );
+		printDoc( station === 'all' ? sprintf( __( 'Order #%s' ), o.number ) : sprintf( __( 'Order #%1$s · %2$s' ), o.number, stationLabel( station ) ), body, {
+			type: 'ticket', orderId: o.id, number: o.number, station,
+		} ).then( ( printed ) => {
+			if ( printed ) {
+				markPrinted( o.id, station );
+			} else {
+				toast.error( __( 'The ticket was not printed. Check the printer (or allow pop-ups) and try again.' ) );
+			}
+		} );
 	};
 
 	if ( loading ) {
@@ -1337,8 +1344,11 @@ function OrderSettings() {
 			</Stack>
 
 			<SGroup title={ __( 'Taking orders' ) }>
-				<SRow title={ __( 'Accept online orders' ) } desc={ __( 'The master switch for your ordering page. Off = the menu still shows online, but checkout is closed.' ) }>
-					<Switch checked={ cfg.enabled } onChange={ ( e ) => patch( { enabled: e.target.checked } ) } />
+				<SRow title={ __( 'Accept online orders' ) } desc={ __( 'Collection and delivery orders from your ordering page. Off = the menu still shows online, but checkout is closed. Table QR orders have their own switch below.' ) }>
+					<Switch checked={ cfg.enabled } onChange={ ( e ) => patch( { enabled: e.target.checked } ) } data-dk="orders-enabled" />
+				</SRow>
+				<SRow title={ __( 'Accept table QR orders' ) } desc={ __( 'Guests at a table scan its QR code and order from their phone. Off = scanning a table code shows a message asking them to order from staff.' ) }>
+					<Switch checked={ cfg.table_enabled !== false } onChange={ ( e ) => patch( { table_enabled: e.target.checked } ) } data-dk="table-enabled" />
 				</SRow>
 				<SRow title={ __( 'Auto-accept orders' ) } desc={ __( 'On: new orders go straight to the kitchen. Off (recommended with card payments): every order waits for your Accept — a held card is only charged when you accept.' ) }>
 					<Switch checked={ !! cfg.auto_accept } onChange={ ( e ) => patch( { auto_accept: e.target.checked } ) } />
@@ -1370,7 +1380,7 @@ function OrderSettings() {
 									{ orderPages.map( ( p ) => <MenuItem key={ p.id } value={ p.id } sx={ { fontSize: 13 } }>{ pageLabel( p ) }</MenuItem> ) }
 								</Select>
 							</SRow>
-							<SRow title={ __( 'Table QR ordering page' ) } desc={ __( 'The page a table\'s QR code opens. Changing it only affects QR codes you print from now on. Cards already on your tables keep working.' ) } last={ menus.length < 2 }>
+							<SRow title={ __( 'Table QR ordering page' ) } desc={ __( 'The page a table\'s QR code opens. Changing it only affects QR codes you print from now on. Cards already on your tables keep working. When it is a different page from your online ordering page, it only takes table orders: opened without scanning a table code, it asks the guest to scan one.' ) } last={ menus.length < 2 }>
 								<Select size="small" value={ pickValue( cfg.table_page ) } onChange={ ( e ) => patch( { table_page: Number( e.target.value ) } ) } sx={ { width: 240, fontSize: 13 } } data-dk="table-page">
 									<MenuItem value={ 0 } sx={ { fontSize: 13 } }>{ __( 'Automatic (oldest order page)' ) }</MenuItem>
 									{ orderPages.map( ( p ) => <MenuItem key={ p.id } value={ p.id } sx={ { fontSize: 13 } }>{ pageLabel( p ) }</MenuItem> ) }
@@ -1528,6 +1538,7 @@ function DRow( { label, value, mono } ) {
 // Full order detail: customer, items, payment (+Stripe id), receipt email log
 // with resend, and the status/payment history trail.
 function OrderDetail( { order, money, onTakePayment, onClose, onResend, onCancel, onPrint, onRefund, onAmend } ) {
+	const toast = useToast();
 	const m = O_STATUS.find( ( s ) => s.key === order.status ) || O_STATUS[ 0 ];
 	// Amending money is a manager action (same permission as refunds/voids).
 	const canAmendPay = ! window.DINEKIT || ! window.DINEKIT.caps || !! window.DINEKIT.caps.refunds;
@@ -1691,7 +1702,7 @@ function OrderDetail( { order, money, onTakePayment, onClose, onResend, onCancel
 				<DRow label={ __( 'Status' ) } value={ pay ? pay.label : ( order.payment || '—' ) } />
 				{ order.receiptNo && <DRow label={ __( 'Receipt no.' ) } value={ order.receiptNo } /> }
 				{ ( order.tenders || [] ).length > 0 && (
-					<Button size="small" variant="outlined" onClick={ () => printReceipt( order, 0, money ) } sx={ { mt: 1, mr: 1 } } data-dk="drawer-print-receipt">{ __( 'Print receipt' ) }</Button>
+					<Button size="small" variant="outlined" onClick={ () => printReceipt( order, 0, money ).then( ( printed ) => printed || toast.error( __( 'The receipt was not printed. Check the printer (or allow pop-ups) and try again.' ) ) ) } sx={ { mt: 1, mr: 1 } } data-dk="drawer-print-receipt">{ __( 'Print receipt' ) }</Button>
 				) }
 				{ ( order.receiptLog || [] ).length > 0 && (
 					<Box data-dk="receipt-log" sx={ { mt: 0.5 } }>

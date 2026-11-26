@@ -1,15 +1,16 @@
 import { __, sprintf } from './i18n';
 
 // Reasons for a discount, a complimentary item or a refund (same keys as the
-// server's Ordering\adjustment_reasons()).
+// server's Ordering\adjustment_reasons()). Read when shown, so a receipt in its own
+// language gets its own words.
 export const ADJUST_REASONS = [
-	{ key: 'complaint', label: __( 'Customer complaint' ) },
-	{ key: 'quality', label: __( 'Food quality' ) },
-	{ key: 'wrong_item', label: __( 'Wrong item' ) },
-	{ key: 'staff_mistake', label: __( 'Staff mistake' ) },
-	{ key: 'cancelled', label: __( 'Order cancelled' ) },
-	{ key: 'promotion', label: __( 'Promotion' ) },
-	{ key: 'other', label: __( 'Other' ) },
+	{ key: 'complaint', get label() { return __( 'Customer complaint' ); } },
+	{ key: 'quality', get label() { return __( 'Food quality' ); } },
+	{ key: 'wrong_item', get label() { return __( 'Wrong item' ); } },
+	{ key: 'staff_mistake', get label() { return __( 'Staff mistake' ); } },
+	{ key: 'cancelled', get label() { return __( 'Order cancelled' ); } },
+	{ key: 'promotion', get label() { return __( 'Promotion' ); } },
+	{ key: 'other', get label() { return __( 'Other' ); } },
 ];
 
 // "Customer complaint: soup was cold" (or '' when no reason was given).

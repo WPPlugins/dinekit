@@ -551,7 +551,7 @@
 		function openConfig( item ) {
 			var sel = { priceIndex: 0, choices: {}, removed: {}, qty: 1 };
 			( item.modifiers || [] ).forEach( function ( g, gi ) {
-				if ( g.type === 'choose' && g.min >= 1 ) {
+				if ( g.type === 'choose' && g.min >= 1 && ( g.options || [] ).length ) {
 					sel.choices[ gi ] = [ 0 ];
 				}
 			} );
@@ -618,6 +618,10 @@
 			}
 
 			( item.modifiers || [] ).forEach( function ( g, gi ) {
+				// Nothing to choose from: show no empty heading (the server skips it too).
+				if ( ! ( g.options || [] ).length ) {
+					return;
+				}
 				var grp = el( 'div', 'dinekit-order__group' );
 				var lbl = g.type === 'choose' && g.min < 1 ? fmt( t.optionalGroup || '%s (optional)', g.name ) : g.name;
 				grp.setAttribute( 'role', 'group' );
@@ -1185,7 +1189,7 @@
 						addTimes( buildSlots() );
 						return;
 					}
-					fetch( cfg.restUrl + 'checkout-slots' + langQuery( '?' ), { credentials: 'same-origin' } )
+					fetch( cfg.restUrl + 'checkout-slots' + ( cfg.tableMode && cfg.tableToken ? '?table=' + encodeURIComponent( cfg.tableToken ) + langQuery( '&' ) : langQuery( '?' ) ), { credentials: 'same-origin' } )
 						.then( function ( r ) { return r.ok ? r.json() : null; } )
 						.then( function ( d ) {
 							if ( seq !== fillSeq ) {
@@ -1345,7 +1349,7 @@
 						headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': cfg.nonce },
 						// The note travels with the round: allergies and "no coriander"
 						// are the whole point of the field at a table.
-						body: JSON.stringify( { items: orderItems(), notes: form.notes ? form.notes.value : '', lang: curLang } ),
+						body: JSON.stringify( { items: orderItems(), notes: form.notes ? form.notes.value : '', lang: curLang, menuId: cfg.menuId || 0, menuSig: cfg.menuSig || '' } ),
 					} )
 						.then( function ( r ) { return r.json().then( function ( d ) { return { ok: r.ok, d: d }; } ); } )
 						.then( function ( res ) {
@@ -1409,6 +1413,8 @@
 						tableToken: cfg.tableMode ? cfg.tableToken : '',
 						items: orderItems(),
 						lang: curLang,
+						menuId: cfg.menuId || 0,
+						menuSig: cfg.menuSig || '',
 					} ),
 				} )
 					.then( function ( r ) { return r.json().then( function ( d ) { return { ok: r.ok, d: d }; } ); } )

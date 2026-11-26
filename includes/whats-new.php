@@ -76,6 +76,36 @@ function seen_version( $user_id ) {
  */
 function entries() {
 	return array(
+		'1.2.39' => array(
+			array(
+				'kind'  => 'important',
+				'title' => __( 'Table QR orders have their own switch', 'dinekit' ),
+				'text'  => __( 'Orders, Settings now has “Accept table QR orders” next to “Accept online orders”, so you can take table orders with collection closed, or the other way round. If you chose a separate page for table QR codes, that page now only takes table orders: opened without scanning a table code, it asks the guest to scan one. Each order page also only accepts dishes from its own menu, so dine-in and online prices stay apart.', 'dinekit' ),
+				'view'  => 'orders',
+			),
+			array(
+				'kind'  => 'new',
+				'title' => __( 'Close for several weeks in one go', 'dinekit' ),
+				'text'  => __( 'A holiday override in Opening Hours can now have a first and a last day. Every day in between is closed for bookings and online orders. A single day added inside the range wins, so you can open on one day in the middle.', 'dinekit' ),
+				'view'  => 'hours',
+			),
+			array(
+				'kind'  => 'new',
+				'title' => __( 'Choose the language of printed receipts', 'dinekit' ),
+				'text'  => __( 'Receipts no longer follow the language of the person at the till. On the Languages screen, choose your own language, the language the guest ordered in, or one fixed language.', 'dinekit' ),
+				'view'  => 'languages',
+			),
+			array(
+				'kind'  => 'fix',
+				'title' => __( 'Typing in number boxes', 'dinekit' ),
+				'text'  => __( 'Number boxes no longer change the number while you type. Select it, clear it and type a new value as usual.', 'dinekit' ),
+			),
+			array(
+				'kind'  => 'fix',
+				'title' => __( 'Printing tells you when it did not work', 'dinekit' ),
+				'text'  => __( 'If a ticket or receipt could not be printed, you now see a message, and it is not marked as printed. Table QR cards printed from Take Order come out right again.', 'dinekit' ),
+			),
+		),
 		'1.2.38' => array(
 			array(
 				'kind'  => 'important',

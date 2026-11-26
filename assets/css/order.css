@@ -586,6 +586,14 @@
 .dinekit-order--off p {
 	color: var(--dko-muted);
 }
+.dinekit-order__preview {
+	margin: 0 0 12px;
+	padding: 8px 12px;
+	border-radius: 8px;
+	background: var(--dko-soft);
+	color: var(--dko-muted);
+	font-size: 13px;
+}
 
 /* Fulfilment toggle (collection / delivery) */
 .dinekit-order__fulfil {

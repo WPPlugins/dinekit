@@ -17,7 +17,7 @@ import { __, sprintf } from '../lib/i18n';
 // "ready" it leaves the board (completed).
 const COLUMNS = [
 	{ key: 'new', label: __( 'New' ), next: 'preparing', action: __( 'Start' ), fg: '#b45309', bg: '#fffbeb', bar: tokens.amber || '#f59e0b' },
-	{ key: 'preparing', label: __( 'Preparing' ), next: 'ready', action: __( 'Ready' ), fg: tokens.accentDark || '#4f46e5', bg: tokens.accentSoft || '#eef2ff', bar: tokens.accent },
+	{ key: 'preparing', label: __( 'Preparing' ), next: 'ready', action: __( 'Mark ready' ), fg: tokens.accentDark || '#4f46e5', bg: tokens.accentSoft || '#eef2ff', bar: tokens.accent },
 	{ key: 'ready', label: __( 'Ready' ), next: 'done', action: __( 'Done' ), fg: '#166534', bg: '#f0fdf4', bar: tokens.green || '#16a34a' },
 ];
 

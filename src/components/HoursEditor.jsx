@@ -89,7 +89,7 @@ export default function HoursEditor() {
 	const addHoliday = () => {
 		persist( {
 			...hours,
-			holidays: [ ...hours.holidays, { date: '', closed: true, periods: [], note: '' } ],
+			holidays: [ ...hours.holidays, { date: '', until: '', closed: true, periods: [], note: '' } ],
 		} );
 	};
 	const setHoliday = ( index, patch ) => {
@@ -102,7 +102,8 @@ export default function HoursEditor() {
 	// has bookable times straight away instead of an empty (= closed) day.
 	const setHolidayClosed = ( index, closed ) => {
 		const h = hours.holidays[ index ];
-		if ( closed || ( h.periods && h.periods.length ) ) {
+		// (A range keeps each day's own normal hours unless hours are added.)
+		if ( closed || h.until || ( h.periods && h.periods.length ) ) {
 			setHoliday( index, { closed } );
 			return;
 		}
@@ -237,7 +238,7 @@ export default function HoursEditor() {
 					<Stack spacing={ 1 }>
 						{ hours.holidays.length === 0 && (
 							<Typography sx={ { color: tokens.muted, fontSize: 14 } }>
-								{ __( 'Add specific dates (e.g. bank holidays) that override the weekly hours.' ) }
+								{ __( 'Add a date (e.g. a bank holiday), or a first and last day (e.g. three weeks off), to override the weekly hours.' ) }
 							</Typography>
 						) }
 						{ hours.holidays.map( ( h, i ) => (
@@ -255,6 +256,17 @@ export default function HoursEditor() {
 									size="small"
 									value={ h.date }
 									onChange={ ( e ) => setHoliday( i, { date: e.target.value } ) }
+									inputProps={ { 'aria-label': __( 'First day' ), 'data-dk': 'holiday-from' } }
+								/>
+								<Typography sx={ { fontSize: 13, color: tokens.muted } }>{ __( 'to (optional)' ) }</Typography>
+								<TextField
+									type="date"
+									size="small"
+									value={ h.until || '' }
+									onChange={ ( e ) => setHoliday( i, { until: e.target.value } ) }
+									error={ !! ( h.until && h.date && h.until < h.date ) }
+									helperText={ h.until && h.date && h.until < h.date ? __( 'The last day is before the first day, so only the first day counts.' ) : undefined }
+									inputProps={ { 'aria-label': __( 'Last day' ), min: h.date || undefined, 'data-dk': 'holiday-until' } }
 								/>
 								<TextField
 									size="small"
@@ -268,7 +280,7 @@ export default function HoursEditor() {
 										checked={ h.closed }
 										onChange={ ( e ) => setHolidayClosed( i, e.target.checked ) }
 									/>
-									<Typography sx={ { fontSize: 13, width: 48 } }>{ h.closed ? __( 'Closed' ) : __( 'Open' ) }</Typography>
+									<Typography sx={ { fontSize: 13, minWidth: 48 } }>{ h.closed ? __( 'Closed' ) : __( 'Open for business' ) }</Typography>
 								</Stack>
 								<IconButton size="small" onClick={ () => removeHoliday( i ) } sx={ { color: tokens.muted2 } }>
 									<DeleteOutlineIcon fontSize="small" />

@@ -652,7 +652,8 @@ function register() {
  */
 function get_settings() {
 	$defaults = array(
-		'enabled'          => true,
+		'enabled'          => true,  // Collection and delivery orders from the order page.
+		'table_enabled'    => true,  // Table QR orders (separate since 1.2.39).
 		'auto_accept'      => false, // false = receive & hold (accept/reject); true = auto-accept on arrival.
 		// Trading window. Opening Hours is the single source of truth: by default we
 		// take orders whenever the venue is open, right up to closing time.
@@ -693,7 +694,113 @@ function get_settings() {
 		'table_page'       => 0,     // Page table QR codes open.
 	);
 	$stored = get_option( SETTINGS, array() );
-	return is_array( $stored ) ? array_merge( $defaults, $stored ) : $defaults;
+	if ( ! is_array( $stored ) ) {
+		return $defaults;
+	}
+	$merged = array_merge( $defaults, $stored );
+	// Before 1.2.39 one switch closed both kinds of order; a restaurant that
+	// had it off keeps table QR ordering off too until it chooses otherwise.
+	if ( ! array_key_exists( 'table_enabled', $stored ) ) {
+		$merged['table_enabled'] = ! empty( $merged['enabled'] );
+	}
+	return $merged;
+}
+
+/**
+ * The page table QR codes open, when it is only for table orders: a page
+ * chosen for table QR codes that is not also the online ordering page.
+ * Opened without a valid table code, it asks the guest to scan instead of
+ * taking a collection order. 0 when table codes and collection share a page.
+ *
+ * @return int
+ */
+function table_only_page_id() {
+	require_once DINEKIT_DIR . 'includes/sample.php';
+	$s = namespace\get_settings();
+	if ( empty( $s['table_page'] ) ) {
+		return 0;
+	}
+	$table  = \DineKit\Sample\order_page( 'table' );
+	$online = \DineKit\Sample\order_page( 'online' );
+	if ( ! $table || (int) $table['id'] !== (int) $s['table_page'] ) {
+		return 0;
+	}
+	return $online && (int) $online['id'] === (int) $table['id'] ? 0 : (int) $table['id'];
+}
+
+/**
+ * A short signature an order page sends back with its order, naming the menu
+ * it showed and whether it was a table or a collection page. The server only
+ * accepts dishes from that menu, so prices from one channel cannot be used on
+ * the other.
+ *
+ * @param int    $menu_id Menu (0 = every menu).
+ * @param string $channel table|collection.
+ * @return string
+ */
+function menu_sig( $menu_id, $channel ) {
+	return substr( wp_hash( 'dinekit_menu|' . ( 'table' === $channel ? 'table' : 'collection' ) . '|' . (int) $menu_id ), 0, 24 );
+}
+
+/**
+ * Check that every dish in an order is on the menu of the page it came from.
+ *
+ * @param array<string,mixed> $computed recompute() result.
+ * @param mixed               $menu_id  Menu the page says it showed.
+ * @param mixed               $sig      Its menu_sig().
+ * @param string              $channel  table|collection.
+ * @return \WP_Error|null
+ */
+function menu_error( $computed, $menu_id, $sig, $channel ) {
+	$menu_id = absint( $menu_id );
+	$sig     = is_string( $sig ) ? $sig : '';
+	if ( '' === $sig || ! hash_equals( namespace\menu_sig( $menu_id, $channel ), $sig ) ) {
+		// A page cached before 1.2.39 sends no signature. That is only refused
+		// where the channels are kept apart; elsewhere the order goes through
+		// as before.
+		if ( ! namespace\table_only_page_id() ) {
+			return null;
+		}
+		return new \WP_Error( 'dinekit_order_menu', __( 'This page has changed. Please reload it and try again.', 'dinekit' ), array( 'status' => 409 ) );
+	}
+	if ( ! $menu_id ) {
+		return null;
+	}
+	$on_menu = namespace\menu_item_ids( $menu_id );
+	foreach ( (array) ( $computed['items'] ?? array() ) as $line ) {
+		if ( ! in_array( (int) ( $line['itemId'] ?? 0 ), $on_menu, true ) ) {
+			return new \WP_Error( 'dinekit_order_menu', __( 'Some dishes in your basket are not on this menu. Please reload the page and try again.', 'dinekit' ), array( 'status' => 400 ) );
+		}
+	}
+	return null;
+}
+
+/**
+ * Every dish on a menu, its sections included (the same dishes its order page
+ * lists).
+ *
+ * @param int $menu_id Menu.
+ * @return int[]
+ */
+function menu_item_ids( $menu_id ) {
+	$ids = get_posts(
+		array(
+			'post_type'      => 'dinekit_menu_item',
+			'post_status'    => 'publish',
+			'posts_per_page' => 1000, // phpcs:ignore WordPress.WP.PostsPerPage.posts_per_page_posts_per_page -- one menu's dishes.
+			'fields'         => 'ids',
+			'no_found_rows'  => true,
+			// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query
+			'tax_query'      => array(
+				array(
+					'taxonomy' => 'dinekit_menu',
+					'field'    => 'term_id',
+					'terms'    => (int) $menu_id,
+				),
+			),
+		)
+	);
+	return array_map( 'intval', $ids );
 }
 
 /**
@@ -713,16 +820,19 @@ function pos_menu_id() {
  * trading; `last_orders_mins` pulls the shutter down early. Both admin (kitchen
  * board) and the public checkout ask this, so there's one answer, not two.
  *
+ * @param string $channel collection|table.
  * @return array{accepting:bool,reason:string,message:string}
  */
-function accepting_orders() {
+function accepting_orders( $channel = 'collection' ) {
 	$s = namespace\get_settings();
 
-	if ( empty( $s['enabled'] ) ) {
+	if ( 'table' === $channel ? empty( $s['table_enabled'] ) : empty( $s['enabled'] ) ) {
 		return array(
 			'accepting' => false,
 			'reason'    => 'disabled',
-			'message'   => __( 'Online ordering is currently unavailable.', 'dinekit' ),
+			'message'   => 'table' === $channel
+				? __( 'Table ordering is closed at the moment. Please ask a member of staff.', 'dinekit' )
+				: __( 'Online ordering is currently unavailable.', 'dinekit' ),
 		);
 	}
 	// Paused from the Orders screen (a busy kitchen).
@@ -852,17 +962,16 @@ function full_slots( $times, $date = '' ) {
  */
 function periods_for_date( $date ) {
 	require_once DINEKIT_DIR . 'includes/hours.php';
-	$data = \DineKit\Hours\get();
-	foreach ( (array) $data['holidays'] as $holiday ) {
-		if ( isset( $holiday['date'] ) && $holiday['date'] === $date ) {
-			if ( ! empty( $holiday['closed'] ) ) {
-				return array();
-			}
-			if ( ! empty( $holiday['periods'] ) ) {
-				return (array) $holiday['periods'];
-			}
-			break; // "Open" with no hours of its own = the normal week.
+	$data    = \DineKit\Hours\get();
+	$holiday = \DineKit\Hours\holiday_for( $date );
+	if ( $holiday ) {
+		if ( ! empty( $holiday['closed'] ) ) {
+			return array();
 		}
+		if ( ! empty( $holiday['periods'] ) ) {
+			return (array) $holiday['periods'];
+		}
+		// "Open" with no hours of its own = the normal week.
 	}
 	$ts = strtotime( $date . ' 12:00:00' );
 	if ( ! $ts ) {
@@ -966,10 +1075,11 @@ function item_allergen_info( $post, $allergen_map ) {
  * orders until it opens ('none'), or take orders for later times today
  * ('later'). After last orders, or with ordering switched off, nothing today.
  *
+ * @param string $channel collection|table (a table QR order paid upfront).
  * @return array{accepting:bool,later:bool,message:string}
  */
-function today_checkout_state() {
-	$gate = namespace\accepting_orders();
+function today_checkout_state( $channel = 'collection' ) {
+	$gate = namespace\accepting_orders( $channel );
 	if ( ! empty( $gate['accepting'] ) ) {
 		return array(
 			'accepting' => true,
@@ -1156,6 +1266,9 @@ function save_settings( $data ) {
 	if ( isset( $data['enabled'] ) ) {
 		$current['enabled'] = (bool) $data['enabled'];
 	}
+	if ( isset( $data['table_enabled'] ) ) {
+		$current['table_enabled'] = (bool) $data['table_enabled'];
+	}
 	if ( isset( $data['auto_accept'] ) ) {
 		$current['auto_accept'] = (bool) $data['auto_accept'];
 	}
@@ -1265,8 +1378,14 @@ function save_settings( $data ) {
 			$current[ $page_key ] = $page_id && 'page' === get_post_type( $page_id ) ? $page_id : 0;
 		}
 	}
+	// Until the table switch is set, it follows the main one (see get_settings),
+	// so turning ordering back on from the dashboard opens table orders too.
+	$stored = get_option( SETTINGS, array() );
+	if ( ! isset( $data['table_enabled'] ) && ( ! is_array( $stored ) || ! array_key_exists( 'table_enabled', $stored ) ) ) {
+		unset( $current['table_enabled'] );
+	}
 	update_option( SETTINGS, $current );
-	return $current;
+	return namespace\get_settings();
 }
 
 /**

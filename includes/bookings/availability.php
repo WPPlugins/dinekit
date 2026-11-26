@@ -94,17 +94,13 @@ function service_periods( $date ) {
 	// says so. (Hours are seeded on install, so this is never accidentally empty.)
 	// Per-date holiday override wins over the weekly pattern. An "Open" date
 	// with no hours of its own means "open as normal", not closed.
-	if ( ! empty( $hours['holidays'] ) ) {
-		foreach ( $hours['holidays'] as $holiday ) {
-			if ( isset( $holiday['date'] ) && $holiday['date'] === $date ) {
-				if ( ! empty( $holiday['closed'] ) ) {
-					return array();
-				}
-				if ( ! empty( $holiday['periods'] ) ) {
-					return array_values( (array) $holiday['periods'] );
-				}
-				break;
-			}
+	$holiday = \DineKit\Hours\holiday_for( $date );
+	if ( $holiday ) {
+		if ( ! empty( $holiday['closed'] ) ) {
+			return array();
+		}
+		if ( ! empty( $holiday['periods'] ) ) {
+			return array_values( (array) $holiday['periods'] );
 		}
 	}
 

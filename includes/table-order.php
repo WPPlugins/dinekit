@@ -158,6 +158,9 @@ function rest_place( $request ) {
 	if ( ! $table_id ) {
 		return new \WP_Error( 'dinekit_table_404', __( 'This table code is not valid.', 'dinekit' ), array( 'status' => 404 ) );
 	}
+	if ( empty( \DineKit\Ordering\get_settings()['table_enabled'] ) ) {
+		return new \WP_Error( 'dinekit_table_off', __( 'Table ordering is closed at the moment. Please ask a member of staff.', 'dinekit' ), array( 'status' => 403 ) );
+	}
 
 	// Light per-IP rate limit against spam (physical QR, so generous).
 	$ip  = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
@@ -170,6 +173,9 @@ function rest_place( $request ) {
 
 	$computed = \DineKit\Ordering\recompute( (array) $request->get_param( 'items' ) );
 	$bad      = \DineKit\Ordering\options_error( $computed );
+	if ( ! $bad ) {
+		$bad = \DineKit\Ordering\menu_error( $computed, $request->get_param( 'menuId' ), $request->get_param( 'menuSig' ), 'table' );
+	}
 	if ( $bad ) {
 		return $bad;
 	}

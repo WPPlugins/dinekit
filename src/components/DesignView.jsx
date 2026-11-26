@@ -490,7 +490,7 @@ export default function DesignView() {
 				</Button>
 			</Stack>
 			<Stack spacing={ 1.5 }>
-				{ selectedRole.sizeKey && sizeSlider( selectedRole.sizeKey, __( 'Size' ) ) }
+				{ selectedRole.sizeKey && sizeSlider( selectedRole.sizeKey, __( 'Font size' ) ) }
 				{ selectedRole.colorKey && (
 					<Box>
 						<Typography sx={ { fontSize: 12.5, fontWeight: 600, color: tokens.ink2, mb: 0.5 } }>{ selectedRole.colorLabel }</Typography>

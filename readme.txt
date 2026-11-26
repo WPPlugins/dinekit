@@ -4,7 +4,7 @@ Tags: restaurant menu, online ordering, restaurant reservations, qr menu, allerg
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.2.38
+Stable tag: 1.2.39
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -158,6 +158,21 @@ To build the admin app from source: `npm install` then `npm run build` (Vite).
 14. The till knows the guest — open a table and see who's sitting there: VIP flag, allergies, the booking's note and their standing service note, right above the order pad.
 
 == Changelog ==
+
+= 1.2.39 =
+* New: addressed customer requests.
+* New: table QR orders have their own on/off switch, separate from online orders.
+* New: a page chosen only for table QR codes takes table orders only; without scanning a table code, guests are asked to scan one.
+* New: each order page only accepts dishes from its own menu, so dine-in and online prices stay apart.
+* New: holiday overrides in Opening Hours can cover a range of days.
+* New: choose the language of printed receipts.
+* New for developers: a cancelable dinekit:print event, so a printing integration can handle DineKit's print jobs and report back.
+* Fix: number boxes no longer change the number while you type.
+* Fix: a ticket or receipt that could not be printed is no longer marked as printed.
+* Fix: table QR cards printed from Take Order.
+* Fix: a required option group with no choices no longer blocks ordering.
+* Fix: staff can choose their own screen language.
+* Translations: words with two meanings have their own phrases, and staff-screen phrases are counted separately.
 
 = 1.2.38 =
 * New: addressed customer requests.

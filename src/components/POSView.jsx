@@ -25,6 +25,7 @@ import { offlineQueue } from '../lib/offlineQueue';
 import { indexMenu, mirrorLine, localOrder, fold, isUnsynced } from '../lib/posOffline';
 import { printDoc, esc } from '../lib/print';
 import { printReceipt as printReceiptDoc } from '../lib/printReceipt';
+import { useToast } from './Toast';
 import Page from './ui/Page';
 import PageHeader from './ui/PageHeader';
 import Card from './ui/Card';
@@ -790,7 +791,8 @@ export default function POSView() {
 			return;
 		}
 		const hasVariants = ( item.prices || [] ).length > 1;
-		const hasMods = ( item.modifiers || [] ).length > 0;
+		// A group with nothing in it (JJ #58) is not a choice to make.
+		const hasMods = ( item.modifiers || [] ).some( ( g ) => ( g.options || [] ).length );
 		if ( hasVariants || hasMods ) {
 			setMod( item );
 		} else {
@@ -1216,7 +1218,7 @@ export default function POSView() {
 											<Typography sx={ { fontWeight: 600, fontSize: 13.5, color: tokens.ink, lineHeight: 1.25, pr: 5 } }>{ item.title }</Typography>
 											<Typography sx={ { fontSize: 12.5, color: off ? tokens.red : tokens.accentDark, fontWeight: 700, mt: 0.5, fontVariantNumeric: 'tabular-nums' } }>
 												{ off ? __( '86’d — out of stock' ) : ( ( item.prices || [] ).length > 1 ? sprintf( __( 'from %s' ), money( item.prices[ 0 ].amount ) ) : money( ( item.prices[ 0 ] || {} ).amount ) ) }
-												{ ! off && ( item.modifiers || [] ).length > 0 ? __( ' · options' ) : '' }
+												{ ! off && ( item.modifiers || [] ).some( ( g ) => ( g.options || [] ).length ) ? __( ' · options' ) : '' }
 											</Typography>
 											{ /* This sits inside a card whose whole surface adds the dish, so a
 											     fat-fingered miss used to ORDER food instead of 86'ing it. It was a
@@ -1650,7 +1652,9 @@ export function ModifierSheet( { item, money, onAdd, onClose } ) {
 		} );
 	};
 	// Groups still short of their minimum (e.g. "choose 2 sides" with one picked).
-	const missing = groups.filter( ( g, gi ) => 'choose' === g.type && ( choices[ gi ] || [] ).length < ( Number( g.min ) || 0 ) );
+	// A group with nothing to choose from can't be required: it is skipped, the
+	// same as the server, which caps the minimum at the number of choices.
+	const missing = groups.filter( ( g, gi ) => 'choose' === g.type && ( choices[ gi ] || [] ).length < Math.min( Number( g.min ) || 0, ( g.options || [] ).length ) );
 
 	const preview = useMemo( () => {
 		let unit = priceNumber( ( variants[ priceIndex ] || variants[ 0 ] || {} ).amount );
@@ -1674,7 +1678,7 @@ export function ModifierSheet( { item, money, onAdd, onClose } ) {
 
 				{ variants.length > 1 && (
 					<Box sx={ { mb: 2 } }>
-						<Typography sx={ { fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: tokens.muted, mb: 1 } }>{ __( 'Size' ) }</Typography>
+						<Typography sx={ { fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: tokens.muted, mb: 1 } }>{ __( 'Dish size' ) }</Typography>
 						<Stack direction="row" spacing={ 1 } flexWrap="wrap" useFlexGap>
 							{ variants.map( ( p, i ) => (
 								<Chip
@@ -1693,6 +1697,9 @@ export function ModifierSheet( { item, money, onAdd, onClose } ) {
 					const isRemove = 'remove' === g.type;
 					const map = isRemove ? removed : choices;
 					const setMap = isRemove ? setRemoved : setChoices;
+					if ( ! ( g.options || [] ).length ) {
+						return null;
+					}
 					return (
 						<Box key={ gi } sx={ { mb: 2 } }>
 							<Typography sx={ { fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: tokens.muted, mb: 1 } }>
@@ -2033,7 +2040,8 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 		return () => clearInterval( iv );
 	}, [ payToken ] );
 
-	const printReceipt = ( o, changeGiven ) => printReceiptDoc( o, changeGiven, money );
+	const toast = useToast();
+	const printReceipt = ( o, changeGiven ) => printReceiptDoc( o, changeGiven, money ).then( ( printed ) => printed || toast.error( __( 'The receipt was not printed. Check the printer (or allow pop-ups) and try again.' ) ) );
 
 	return (
 		<Modal open onClose={ onClose }>
@@ -2489,7 +2497,9 @@ function TableQrSheet( { onClose } ) {
 			`<div class="c"><div class="t">${ esc( l.name ) }</div>${ qrs[ l.id ] }<div class="s">${ esc( __( 'Scan to order' ) ) }</div></div>`
 		).join( '' );
 		printDoc(
-			'<style>body{font-family:sans-serif;margin:0}.c{page-break-inside:avoid;display:inline-block;width:46%;text-align:center;margin:2%;padding:16px;border:1px solid #ddd;border-radius:12px;box-sizing:border-box}.t{font-size:20px;font-weight:700;margin-bottom:8px}.c svg{width:70%;height:auto}.s{margin-top:8px;font-weight:600;color:#555}</style>' + cards
+			__( 'Table ordering QR codes' ),
+			'<style>body{font-family:sans-serif;margin:0}.c{page-break-inside:avoid;display:inline-block;width:46%;text-align:center;margin:2%;padding:16px;border:1px solid #ddd;border-radius:12px;box-sizing:border-box}.t{font-size:20px;font-weight:700;margin-bottom:8px}.c svg{width:70%;height:auto}.s{margin-top:8px;font-weight:600;color:#555}</style>' + cards,
+			{ type: 'qr' }
 		);
 	};
 

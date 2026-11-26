@@ -337,7 +337,7 @@ function EventDetail( { detail, menus, onPatch, onDelete, onRemoveGuest, onEditG
 			} );
 			body += '</div>';
 		}
-		printDoc( sprintf( __( '%s — kitchen sheet' ), d.name ), body );
+		printDoc( sprintf( __( '%s — kitchen sheet' ), d.name ), body, { type: 'event-sheet' } );
 	};
 
 	return (
@@ -509,7 +509,7 @@ function EventDetail( { detail, menus, onPatch, onDelete, onRemoveGuest, onEditG
 							<TextField
 								size="small"
 								type="number"
-								label={ __( 'Size' ) }
+								label={ __( 'Group size' ) }
 								value={ g.size || 0 }
 								onChange={ ( e ) => updateGroup( g.id, { size: Math.max( 0, parseInt( e.target.value, 10 ) || 0 ) } ) }
 								sx={ { width: 90 } }
