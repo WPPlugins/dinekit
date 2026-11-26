@@ -19,12 +19,27 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Sitting length in minutes — from booking settings ("turn time"), filterable.
  *
+ * Larger parties can be given their own, longer turn time.
+ *
+ * @param int $party Party size (0 = the standard turn time).
  * @return int
  */
-function duration() {
+function duration( $party = 0 ) {
 	require_once DINEKIT_DIR . 'includes/bookings/settings.php';
-	$turn = (int) \DineKit\Bookings\Settings\get()['turn_time'];
-	return (int) apply_filters( 'dinekit_booking_duration', $turn > 0 ? $turn : 120 );
+	$s    = \DineKit\Bookings\Settings\get();
+	$turn = (int) $s['turn_time'];
+	$turn = $turn > 0 ? $turn : 120;
+	$big  = (int) ( $s['turn_big_party'] ?? 0 );
+	if ( $big > 0 && (int) $party >= $big && (int) ( $s['turn_big_mins'] ?? 0 ) > 0 ) {
+		$turn = (int) $s['turn_big_mins'];
+	}
+	/**
+	 * Filters how long a table is held for a booking, in minutes.
+	 *
+	 * @param int $turn  Minutes.
+	 * @param int $party Party size (0 when not known).
+	 */
+	return (int) apply_filters( 'dinekit_booking_duration', $turn, (int) $party );
 }
 
 /**
@@ -79,23 +94,37 @@ function service_periods( $date ) {
 	// says so. (Hours are seeded on install, so this is never accidentally empty.)
 	// Per-date holiday override wins over the weekly pattern. An "Open" date
 	// with no hours of its own means "open as normal", not closed.
-	if ( ! empty( $hours['holidays'] ) ) {
-		foreach ( $hours['holidays'] as $holiday ) {
-			if ( isset( $holiday['date'] ) && $holiday['date'] === $date ) {
-				if ( ! empty( $holiday['closed'] ) ) {
-					return array();
-				}
-				if ( ! empty( $holiday['periods'] ) ) {
-					return array_values( (array) $holiday['periods'] );
-				}
-				break;
-			}
+	$holiday = \DineKit\Hours\holiday_for( $date );
+	if ( $holiday ) {
+		if ( ! empty( $holiday['closed'] ) ) {
+			return array();
+		}
+		if ( ! empty( $holiday['periods'] ) ) {
+			return array_values( (array) $holiday['periods'] );
 		}
 	}
 
 	$dt      = \DateTimeImmutable::createFromFormat( 'Y-m-d', $date, wp_timezone() );
 	$day_key = $dt ? substr( strtolower( $dt->format( 'D' ) ), 0, 3 ) : '';
 	return ( $day_key && isset( $hours['week'][ $day_key ] ) ) ? array_values( (array) $hours['week'][ $day_key ] ) : array();
+}
+
+/**
+ * Has online booking for this date closed for the day? True only for today,
+ * once the venue's same-day cut-off time has passed. Guests can still book
+ * other days, and staff can still add bookings for today themselves.
+ *
+ * @param string $date Y-m-d.
+ * @return bool
+ */
+function same_day_closed( $date ) {
+	require_once DINEKIT_DIR . 'includes/bookings/settings.php';
+	$cut = (string) ( \DineKit\Bookings\Settings\get()['same_day_cutoff'] ?? '' );
+	if ( ! preg_match( '/^\d{2}:\d{2}$/', $cut ) ) {
+		return false;
+	}
+	$now = new \DateTimeImmutable( 'now', wp_timezone() );
+	return $now->format( 'Y-m-d' ) === (string) $date && $now->format( 'H:i' ) >= $cut;
 }
 
 /**
@@ -113,6 +142,9 @@ function slots_for( $date, $ignore_floor = false ) {
 
 	$floor = -1;
 	if ( ! $ignore_floor ) {
+		if ( same_day_closed( $date ) ) {
+			return array(); // Past today's cut-off: nothing left to book online today.
+		}
 		$now = new \DateTimeImmutable( 'now', wp_timezone() );
 		if ( $now->format( 'Y-m-d' ) === $date ) {
 			$floor = (int) $now->format( 'H' ) * 60 + (int) $now->format( 'i' ) + (int) $s['min_notice'] * 60;
@@ -125,6 +157,32 @@ function slots_for( $date, $ignore_floor = false ) {
 		$close = to_minutes( $p['close'] );
 		if ( $close <= $open ) {
 			$close += 1440; // Over-midnight service (e.g. 18:00 → 01:00).
+		}
+		// Fixed sittings: a service that contains one or more of the restaurant's
+		// set times offers only those (e.g. dinner at 18:00 and 20:00). A service
+		// with none of them keeps a time every $step minutes.
+		$sittings = array();
+		foreach ( (array) ( $s['fixed_times'] ?? array() ) as $fixed ) {
+			$fm = to_minutes( (string) $fixed );
+			if ( $fm < $open ) {
+				$fm += 1440; // After midnight in an over-midnight service.
+			}
+			if ( $fm >= $open && $fm < $close ) {
+				$sittings[] = $fm;
+			}
+		}
+		if ( $sittings ) {
+			foreach ( $sittings as $m ) {
+				if ( $m < $floor ) {
+					continue;
+				}
+				$wrapped = $m % 1440;
+				$label   = sprintf( '%02d:%02d', (int) floor( $wrapped / 60 ), $wrapped % 60 );
+				if ( ! isset( $by_label[ $label ] ) ) {
+					$by_label[ $label ] = $m;
+				}
+			}
+			continue;
 		}
 		// Stop before closing time: a table booked at the moment the doors shut is
 		// not a real booking.
@@ -140,6 +198,20 @@ function slots_for( $date, $ignore_floor = false ) {
 		}
 	}
 	asort( $by_label );
+	// A guest is not offered times when the whole restaurant is blocked.
+	if ( guest_scope() ) {
+		foreach ( blocks_on( $date ) as $block ) {
+			if ( 0 !== (int) $block['area'] ) {
+				continue;
+			}
+			foreach ( array_keys( $by_label ) as $label ) {
+				$at = to_minutes( $label );
+				if ( $at >= to_minutes( $block['from'] ) && $at < to_minutes( $block['to'] ) ) {
+					unset( $by_label[ $label ] );
+				}
+			}
+		}
+	}
 	return array_keys( $by_label );
 }
 
@@ -263,7 +335,7 @@ function all_combos() {
 
 	$combos = array();
 	foreach ( $posts as $post ) {
-		$ids = array_filter( array_map( 'intval', explode( ',', (string) get_post_meta( $post->ID, 'dinekit_combo_tables', true ) ) ) );
+		$ids      = array_filter( array_map( 'intval', explode( ',', (string) get_post_meta( $post->ID, 'dinekit_combo_tables', true ) ) ) );
 		$combos[] = array(
 			'id'       => (int) $post->ID,
 			'name'     => $post->post_title,
@@ -283,20 +355,39 @@ function all_combos() {
  * @param string $date       Y-m-d.
  * @param string $time       H:i.
  * @param int    $exclude_id Booking id to ignore (editing).
+ * @param int    $party      Size of the party asking (decides how long it stays).
  * @return array<int,bool> Map of table_id => true.
  */
-function occupied_ids( $date, $time, $exclude_id = 0 ) {
+function occupied_ids( $date, $time, $exclude_id = 0, $party = 0 ) {
 	$bookings  = bookings_on( $date, $exclude_id );
-	$dur       = duration();
 	$buf       = buffer();
 	$req_start = to_minutes( $time );
-	$req_end   = $req_start + $dur;
+	$req_end   = $req_start + duration( $party );
 	$combos    = null; // Loaded lazily only if a combo booking exists.
 
 	$occupied = array();
+	// For a guest booking online: tables in a blocked area (or everywhere,
+	// when the whole restaurant is blocked) count as taken, and so does every
+	// table outside the area the guest asked for. Staff are never held back.
+	if ( guest_scope() ) {
+		$want = guest_area();
+		$shut = array();
+		foreach ( blocks_on( $date ) as $block ) {
+			if ( $req_start < to_minutes( $block['to'] ) && to_minutes( $block['from'] ) < $req_end ) {
+				$shut[ (int) $block['area'] ] = true;
+			}
+		}
+		if ( $want || $shut ) {
+			foreach ( all_tables() as $table ) {
+				if ( isset( $shut[0] ) || isset( $shut[ (int) $table['areaId'] ] ) || ( $want && (int) $table['areaId'] !== $want ) ) {
+					$occupied[ (int) $table['id'] ] = true;
+				}
+			}
+		}
+	}
 	foreach ( $bookings as $booking ) {
 		$b_start = to_minutes( $booking['time'] );
-		$b_end   = $b_start + $dur;
+		$b_end   = $b_start + duration( (int) ( $booking['party'] ?? 0 ) ); // Each booking holds its table for its own length.
 		if ( ! ( $req_start < $b_end + $buf && $b_start < $req_end + $buf ) ) {
 			continue; // No time overlap.
 		}
@@ -316,6 +407,53 @@ function occupied_ids( $date, $time, $exclude_id = 0 ) {
 		}
 	}
 	return $occupied;
+}
+
+/**
+ * Is this request a guest booking online (true) or staff (false)? Set by the
+ * public booking routes; blocks and the guest's area choice apply only then.
+ *
+ * @param bool|null $set Switch it on or off (null = just read).
+ * @return bool
+ */
+function guest_scope( $set = null ) {
+	static $on = false;
+	if ( null !== $set ) {
+		$on = (bool) $set;
+	}
+	return $on;
+}
+
+/**
+ * The area the guest asked for (0 = no preference).
+ *
+ * @param int|null $set Area id to set (null = just read).
+ * @return int
+ */
+function guest_area( $set = null ) {
+	static $area = 0;
+	if ( null !== $set ) {
+		$area = max( 0, (int) $set );
+	}
+	return $area;
+}
+
+/**
+ * The blocks on a date: an area (or 0 = everywhere) closed to online
+ * bookings between two times.
+ *
+ * @param string $date Y-m-d.
+ * @return array<int,array<string,mixed>>
+ */
+function blocks_on( $date ) {
+	require_once DINEKIT_DIR . 'includes/bookings/settings.php';
+	$out = array();
+	foreach ( (array) ( \DineKit\Bookings\Settings\get()['blocks'] ?? array() ) as $block ) {
+		if ( is_array( $block ) && isset( $block['date'], $block['from'], $block['to'] ) && $block['date'] === $date ) {
+			$out[] = $block;
+		}
+	}
+	return $out;
 }
 
 /**
@@ -357,6 +495,65 @@ function within_hour_capacity( $date, $time, $party, $cap, $exclude_id = 0 ) {
 }
 
 /**
+ * Covers already booked to arrive in the same arrival slot as $time. Slots are
+ * fixed blocks of $slot_mins from midnight, so with 15 a 19:00 slot is
+ * 19:00–19:14 and every booking arriving in it counts, whatever its table.
+ *
+ * @param string $date       Y-m-d.
+ * @param string $time       H:i.
+ * @param int    $slot_mins  Arrival slot length in minutes.
+ * @param int    $exclude_id Booking id to ignore (editing).
+ * @return int
+ */
+function covers_in_slot( $date, $time, $slot_mins, $exclude_id = 0 ) {
+	$slot_mins = max( 5, (int) $slot_mins );
+	$slot      = (int) floor( to_minutes( $time ) / $slot_mins );
+	$covers    = 0;
+	foreach ( bookings_on( $date, $exclude_id ) as $booking ) {
+		if ( (int) floor( to_minutes( $booking['time'] ) / $slot_mins ) === $slot ) {
+			$covers += (int) $booking['party'];
+		}
+	}
+	return $covers;
+}
+
+/**
+ * Would adding this party keep its arrival slot within the optional
+ * covers-per-slot limit (booking settings)? Off (0) by default.
+ *
+ * @param string $date       Y-m-d.
+ * @param string $time       H:i.
+ * @param int    $party      Party size.
+ * @param int    $exclude_id Booking id to ignore.
+ * @return bool
+ */
+function within_slot_capacity( $date, $time, $party, $exclude_id = 0 ) {
+	require_once DINEKIT_DIR . 'includes/bookings/settings.php';
+	$s   = \DineKit\Bookings\Settings\get();
+	$cap = (int) $s['covers_per_slot'];
+	if ( $cap <= 0 ) {
+		return true;
+	}
+	return covers_in_slot( $date, $time, (int) $s['cover_slot_mins'], $exclude_id ) + (int) $party <= $cap;
+}
+
+/**
+ * Kitchen pacing: the covers-per-hour cap and the covers-per-arrival-slot
+ * limit together. Independent of whether tables are free.
+ *
+ * @param string $date       Y-m-d.
+ * @param string $time       H:i.
+ * @param int    $party      Party size.
+ * @param int    $hour_cap   Max covers per hour (0 = unlimited).
+ * @param int    $exclude_id Booking id to ignore.
+ * @return bool
+ */
+function within_pacing( $date, $time, $party, $hour_cap, $exclude_id = 0 ) {
+	return within_hour_capacity( $date, $time, $party, $hour_cap, $exclude_id )
+		&& within_slot_capacity( $date, $time, $party, $exclude_id );
+}
+
+/**
  * Single tables free for a party at a date/time.
  *
  * @param string $date       Y-m-d.
@@ -367,7 +564,7 @@ function within_hour_capacity( $date, $time, $party, $cap, $exclude_id = 0 ) {
  */
 function available_tables( $date, $time, $party, $exclude_id = 0 ) {
 	$party    = max( 1, (int) $party );
-	$occupied = occupied_ids( $date, $time, $exclude_id );
+	$occupied = occupied_ids( $date, $time, $exclude_id, $party );
 
 	$free = array();
 	foreach ( all_tables() as $table ) {
@@ -405,7 +602,7 @@ function available_tables( $date, $time, $party, $exclude_id = 0 ) {
  */
 function available_combos( $date, $time, $party, $exclude_id = 0 ) {
 	$party    = max( 1, (int) $party );
-	$occupied = occupied_ids( $date, $time, $exclude_id );
+	$occupied = occupied_ids( $date, $time, $exclude_id, $party );
 
 	$by_id = array();
 	foreach ( all_tables() as $t ) {
@@ -427,14 +624,14 @@ function available_combos( $date, $time, $party, $exclude_id = 0 ) {
 			$seats += $by_id[ $tid ]['seats'];
 		}
 		if ( $all_free ) {
-			$combo['seats']       = $seats;
-			$combo['tableNames']  = array_map(
+			$combo['seats']      = $seats;
+			$combo['tableNames'] = array_map(
 				static function ( $tid ) use ( $by_id ) {
 					return $by_id[ $tid ]['name'];
 				},
 				$combo['tables']
 			);
-			$free[] = $combo;
+			$free[]              = $combo;
 		}
 	}
 	// Smallest adequate join first, so a party of 5 takes a 6-seat combo over an
@@ -451,7 +648,7 @@ function available_combos( $date, $time, $party, $exclude_id = 0 ) {
 
 /**
  * Is a slot bookable for a party — a single table or a combo is free AND the
- * hour is within its covers cap. The one source of truth for "available".
+ * hour and arrival slot are within their covers limits. The one source of truth for "available".
  *
  * @param string $date  Y-m-d.
  * @param string $time  H:i.
@@ -463,7 +660,7 @@ function is_slot_available( $date, $time, $party, $cap ) {
 	if ( empty( available_tables( $date, $time, $party ) ) && empty( available_combos( $date, $time, $party ) ) ) {
 		return false;
 	}
-	return within_hour_capacity( $date, $time, $party, $cap );
+	return within_pacing( $date, $time, $party, $cap );
 }
 
 /**

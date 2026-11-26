@@ -24,6 +24,7 @@ import WarningAmberIcon from '@mui/icons-material/WarningAmber';
 import PeopleIcon from '@mui/icons-material/People';
 import PrintIcon from '@mui/icons-material/Print';
 import { tokens } from '../theme';
+import { __, _n, sprintf, tx } from '../lib/i18n';
 import { api } from '../api/client';
 import { prettyDate } from '../lib/bookings';
 import { printDoc, esc } from '../lib/print';
@@ -89,7 +90,7 @@ export default function EventsView() {
 	};
 
 	const createEvent = async () => {
-		const ev = await api.createEvent( { name: 'New event' } );
+		const ev = await api.createEvent( { name: __( 'New event' ) } );
 		setEvents( ( e ) => [ ...e, ev ] );
 		select( ev.id );
 	};
@@ -149,31 +150,31 @@ export default function EventsView() {
 	return (
 		<Page>
 			<PageHeader
-				title="Events"
-				subtitle="Set-menu events with per-guest pre-orders — guests pick their courses and flag allergens from a share link. The kitchen gets one tidy prep sheet."
+				title={ __( 'Events' ) }
+				subtitle={ __( 'Set-menu events with per-guest pre-orders — guests pick their courses and flag allergens from a share link. The kitchen gets one tidy prep sheet.' ) }
 				actions={
 					<Button variant="contained" startIcon={ <AddIcon /> } onClick={ createEvent }>
-						New event
+						{ __( 'New event' ) }
 					</Button>
 				}
 			/>
 
 			<PageTour
 				id="events"
-				title="Set-menu events with pre-orders"
+				title={ __( 'Set-menu events with pre-orders' ) }
 				points={ [
-					'Create an event, link a menu as its set menu, then publish to activate the share link.',
-					'Split one event into companies/teams — each gets its own link and guests are tagged to it.',
-					'Guests pick courses + flag allergens; you get one consolidated kitchen prep sheet.',
-					'Events also show in the Bookings diary for that day, with call-in availability.',
+					__( 'Create an event, link a menu as its set menu, then publish to activate the share link.' ),
+					__( 'Split one event into companies/teams — each gets its own link and guests are tagged to it.' ),
+					__( 'Guests pick courses + flag allergens; you get one consolidated kitchen prep sheet.' ),
+					__( 'Events also show in the Bookings diary for that day, with call-in availability.' ),
 				] }
 			/>
 
 			{ events.length === 0 ? (
 				<EmptyState
 					icon={ <CelebrationIcon /> }
-					title="No events yet"
-					description="Create an event, link one of your menus as the set menu, then share the link with guests."
+					title={ __( 'No events yet' ) }
+					description={ __( 'Create an event, link one of your menus as the set menu, then share the link with guests.' ) }
 					tint={ { fg: tokens.amber, bg: tokens.amberSoft } }
 				/>
 			) : (
@@ -202,7 +203,7 @@ export default function EventsView() {
 											<Typography sx={ { fontWeight: 650, color: tokens.ink, fontSize: 14 } } noWrap>{ ev.name }</Typography>
 											<Stack direction="row" alignItems="center" spacing={ 1 } sx={ { mt: 0.25 } }>
 												<Chip
-													label={ ev.status === 'published' ? 'Live' : 'Draft' }
+													label={ ev.status === 'published' ? __( 'Live' ) : __( 'Draft' ) }
 													size="small"
 													sx={ {
 														height: 18, fontSize: 10, fontWeight: 600,
@@ -211,7 +212,7 @@ export default function EventsView() {
 													} }
 												/>
 												<Typography sx={ { fontSize: 12, color: tokens.muted } } noWrap>
-													{ ev.guestCount } { ev.guestCount === 1 ? 'guest' : 'guests' }
+													{ sprintf( _n( '%s guest', '%s guests', ev.guestCount ), ev.guestCount ) }
 												</Typography>
 											</Stack>
 										</Box>
@@ -241,12 +242,12 @@ export default function EventsView() {
 				</Stack>
 			) }
 
-			<Snackbar open={ copied } autoHideDuration={ 1800 } onClose={ () => setCopied( false ) } message="Share link copied" anchorOrigin={ { vertical: 'bottom', horizontal: 'center' } } />
+			<Snackbar open={ copied } autoHideDuration={ 1800 } onClose={ () => setCopied( false ) } message={ __( 'Share link copied' ) } anchorOrigin={ { vertical: 'bottom', horizontal: 'center' } } />
 		</Page>
 	);
 }
 
-const MONTHS = [ 'JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC' ];
+const MONTHS = [ __( 'JAN' ), __( 'FEB' ), __( 'MAR' ), __( 'APR' ), __( 'MAY' ), __( 'JUN' ), __( 'JUL' ), __( 'AUG' ), __( 'SEP' ), __( 'OCT' ), __( 'NOV' ), __( 'DEC' ) ];
 
 // Calendar date badge — abbreviated month over day-of-month ('2026-07-14' →
 // JUL / 14). Shows an em dash when the event has no date yet.
@@ -286,7 +287,7 @@ function EventDetail( { detail, menus, onPatch, onDelete, onRemoveGuest, onEditG
 	const groupName = ( gid ) => ( groups.find( ( g ) => g.id === gid ) || {} ).name || '';
 	const groupUrl = ( gid ) => ( detail.shareUrl ? detail.shareUrl + '&g=' + encodeURIComponent( gid ) : '' );
 	const setGroups = ( next ) => onPatch( { groups: next } );
-	const addGroup = () => setGroups( [ ...groups, { id: 'g' + Date.now(), name: 'New company', size: 0, guestCount: 0 } ] );
+	const addGroup = () => setGroups( [ ...groups, { id: 'g' + Date.now(), name: __( 'New company' ), size: 0, guestCount: 0 } ] );
 	const updateGroup = ( id, p ) => setGroups( groups.map( ( g ) => ( g.id === id ? { ...g, ...p } : g ) ) );
 	const removeGroup = ( id ) => setGroups( groups.filter( ( g ) => g.id !== id ) );
 	const dayRemaining = dayLoad && dayLoad.seats > 0 ? dayLoad.seats - ( dayLoad.booked || 0 ) - ( dayLoad.thisEvent || 0 ) : null;
@@ -304,27 +305,27 @@ function EventDetail( { detail, menus, onPatch, onDelete, onRemoveGuest, onEditG
 		const d = detail;
 		const when = [ d.date && prettyDate( d.date ), d.time ].filter( Boolean ).join( ' · ' );
 		let body = '<h1>' + esc( d.name ) + '</h1>';
-		body += '<p class="dinekit-sub">' + esc( when ) + ' · ' + d.prep.totalGuests + ' guests</p>';
+		body += '<p class="dinekit-sub">' + esc( when ) + ' · ' + esc( sprintf( _n( '%s guest', '%s guests', d.prep.totalGuests ), d.prep.totalGuests ) ) + '</p>';
 		prepCourses( d.prep ).forEach( ( c ) => {
-			body += '<div class="dinekit-section-title">' + esc( c.name ? 'Prep totals · ' + c.name : 'Prep totals' ) + '</div>';
+			body += '<div class="dinekit-section-title">' + esc( c.name ? sprintf( __( 'Prep totals · %s' ), c.name ) : __( 'Prep totals' ) ) + '</div>';
 			c.items.forEach( ( it ) => {
 				body += '<div class="dinekit-row"><span>' + esc( it.title ) + '</span><strong>×' + it.count + '</strong></div>';
 			} );
 		} );
 		if ( d.prep.allergens.length ) {
-			body += '<div class="dinekit-section-title">Allergens</div>';
+			body += '<div class="dinekit-section-title">' + esc( __( 'Allergens' ) ) + '</div>';
 			d.prep.allergens.forEach( ( a ) => {
 				body += '<div class="dinekit-row"><span class="dinekit-allergen">' + esc( a.name ) + '</span><span>' + esc( a.guests.join( ', ' ) ) + '</span></div>';
 			} );
 		}
 		if ( d.guests.length ) {
-			body += '<div class="dinekit-section-title">Guest tickets</div><div class="dinekit-grid">';
+			body += '<div class="dinekit-section-title">' + esc( __( 'Guest tickets' ) ) + '</div><div class="dinekit-grid">';
 			d.guests.forEach( ( g ) => {
 				const dishes = Object.values( g.selections ).map( ( id ) => itemName( id ) );
 				body += '<div class="dinekit-ticket"><h3>' + esc( g.name ) + '</h3>';
 				body += '<ul>' + dishes.map( ( x ) => '<li>' + esc( x ) + '</li>' ).join( '' ) + '</ul>';
 				if ( ( g.allergenNames || [] ).length ) {
-					body += '<p class="dinekit-flag dinekit-allergen">Allergens: ' + esc( g.allergenNames.join( ', ' ) ) + '</p>';
+					body += '<p class="dinekit-flag dinekit-allergen">' + esc( sprintf( __( 'Allergens: %s' ), g.allergenNames.join( ', ' ) ) ) + '</p>';
 				}
 				if ( ( g.dietaryNames || [] ).length ) {
 					body += '<p class="dinekit-flag">' + esc( g.dietaryNames.join( ', ' ) ) + '</p>';
@@ -336,7 +337,7 @@ function EventDetail( { detail, menus, onPatch, onDelete, onRemoveGuest, onEditG
 			} );
 			body += '</div>';
 		}
-		printDoc( d.name + ' — kitchen sheet', body );
+		printDoc( sprintf( __( '%s — kitchen sheet' ), d.name ), body, { type: 'event-sheet' } );
 	};
 
 	return (
@@ -352,33 +353,64 @@ function EventDetail( { detail, menus, onPatch, onDelete, onRemoveGuest, onEditG
 				<Stack direction="row" alignItems="center" spacing={ 1 }>
 					<Switch checked={ published } onChange={ ( e ) => onPatch( { status: e.target.checked ? 'published' : 'draft' } ) } />
 					<Typography sx={ { fontSize: 13, fontWeight: 700, color: published ? tokens.green : tokens.muted } }>
-						{ published ? 'Live' : 'Draft' }
+						{ published ? __( 'Live' ) : __( 'Draft' ) }
 					</Typography>
-					<Tooltip title="Delete event">
+					<Tooltip title={ __( 'Delete event' ) }>
 						<IconButton size="small" onClick={ onDelete } sx={ { color: tokens.muted2 } }><DeleteOutlineIcon fontSize="small" /></IconButton>
 					</Tooltip>
 				</Stack>
 			</Stack>
 
 			<Stack direction="row" spacing={ 1.5 } flexWrap="wrap" useFlexGap>
-				<TextField label="Date" type="date" size="small" InputLabelProps={ { shrink: true } } value={ detail.date } onChange={ ( e ) => onPatch( { date: e.target.value } ) } sx={ { width: 160 } } />
-				<TextField label="Time" type="time" size="small" InputLabelProps={ { shrink: true } } value={ detail.time } onChange={ ( e ) => onPatch( { time: e.target.value } ) } sx={ { width: 120 } } />
+				<TextField label={ __( 'Date' ) } type="date" size="small" InputLabelProps={ { shrink: true } } value={ detail.date } onChange={ ( e ) => onPatch( { date: e.target.value } ) } sx={ { width: 160 } } />
+				<TextField label={ __( 'Time' ) } type="time" size="small" InputLabelProps={ { shrink: true } } value={ detail.time } onChange={ ( e ) => onPatch( { time: e.target.value } ) } sx={ { width: 120 } } />
 				<TextField
-					select label="Set menu" size="small" value={ detail.menu || 0 }
+					select label={ __( 'Set menu' ) } size="small" value={ detail.menu || 0 }
 					onChange={ ( e ) => onPatch( { menu: Number( e.target.value ) } ) }
 					sx={ { minWidth: 180 } }
 				>
-					<MenuItem value={ 0 }>— choose a menu —</MenuItem>
+					<MenuItem value={ 0 }>{ __( '— choose a menu —' ) }</MenuItem>
 					{ menus.map( ( m ) => <MenuItem key={ m.id } value={ m.id }>{ m.name }</MenuItem> ) }
 				</TextField>
-				<TextField label="Order-by date" type="date" size="small" InputLabelProps={ { shrink: true } } value={ detail.deadline } onChange={ ( e ) => onPatch( { deadline: e.target.value } ) } sx={ { width: 160 } } />
-				<TextField label="Capacity" type="number" size="small" value={ detail.capacity } onChange={ ( e ) => onPatch( { capacity: Math.max( 0, parseInt( e.target.value, 10 ) || 0 ) } ) } helperText="0 = no limit" sx={ { width: 110 } } />
+				<TextField label={ __( 'Order-by date' ) } type="date" size="small" InputLabelProps={ { shrink: true } } value={ detail.deadline } onChange={ ( e ) => onPatch( { deadline: e.target.value } ) } sx={ { width: 160 } } />
+				<TextField label={ __( 'Capacity' ) } type="number" size="small" value={ detail.capacity } onChange={ ( e ) => onPatch( { capacity: Math.max( 0, parseInt( e.target.value, 10 ) || 0 ) } ) } helperText={ __( '0 = no limit' ) } sx={ { width: 110 } } />
 			</Stack>
-			<TextField label="Intro (optional)" size="small" fullWidth value={ detail.intro } onChange={ ( e ) => onPatch( { intro: e.target.value } ) } sx={ { mt: 1.5 } } />
+			<TextField label={ __( 'Intro (optional)' ) } size="small" fullWidth value={ detail.intro } onChange={ ( e ) => onPatch( { intro: e.target.value } ) } sx={ { mt: 1.5 } } />
+
+			{ /* Table bookings as part of the event (a bottomless brunch, a tasting night). */ }
+			<Box sx={ { mt: 1.5, p: 1.5, border: `1px solid ${ tokens.border }`, borderRadius: '10px' } } data-dk="event-tables">
+				<Stack direction="row" spacing={ 1.5 } alignItems="center">
+					<Box sx={ { flex: 1 } }>
+						<Typography sx={ { fontSize: 14, fontWeight: 600 } }>{ __( 'Guests reserve a table for this event' ) }</Typography>
+						<Typography sx={ { fontSize: 12.5, color: tokens.muted } }>
+							{ __( 'On: the event page first asks for a sitting and how many are coming, and reserves a real table in your booking diary. Then each guest at that table chooses their food. Capacity then counts seats booked. Off: guests only send their food choices, as before.' ) }
+						</Typography>
+					</Box>
+					<Switch checked={ !! detail.tables } onChange={ ( e ) => onPatch( { tables: e.target.checked } ) } data-dk="event-tables-switch" />
+				</Stack>
+				{ !! detail.tables && (
+					<>
+						<TextField
+							label={ __( 'Sittings' ) }
+							size="small"
+							fullWidth
+							placeholder="11:00, 13:30"
+							value={ detail.sittings || '' }
+							onChange={ ( e ) => onPatch( { sittings: e.target.value } ) }
+							helperText={ __( 'The arrival times guests can choose, separated by commas. Leave empty to use the event’s own time as the only sitting.' ) }
+							inputProps={ { 'data-dk': 'event-sittings' } }
+							sx={ { mt: 1.5 } }
+						/>
+						<Typography sx={ { fontSize: 12.5, color: tokens.muted, mt: 0.5 } } data-dk="event-tables-count">
+							{ sprintf( __( 'Booked so far: %1$d seats on %2$d tables. The tables are in your booking diary on the event’s date.' ), detail.coversBooked || 0, detail.tablesBooked || 0 ) }
+						</Typography>
+					</>
+				) }
+			</Box>
 
 			{ ! detail.menu && (
 				<Typography sx={ { fontSize: 13, color: tokens.amber, mt: 1.5 } }>
-					Pick a set menu so guests have courses to choose from.
+					{ __( 'Pick a set menu so guests have courses to choose from.' ) }
 				</Typography>
 			) }
 
@@ -386,7 +418,7 @@ function EventDetail( { detail, menus, onPatch, onDelete, onRemoveGuest, onEditG
 			{ ( detail.courses || [] ).length > 0 && (
 				<Box sx={ { mt: 1.5 } }>
 					<Typography sx={ { fontSize: 12.5, color: tokens.muted2, mb: 0.5 } }>
-						Guests must pick a dish from every course. Switch a course to optional (a side, a dessert) and they can choose &ldquo;No thanks&rdquo;.
+						{ __( 'Guests must pick a dish from every course. Switch a course to optional (a side, a dessert) and they can choose “No thanks”.' ) }
 					</Typography>
 					<Stack direction="row" spacing={ 2 } flexWrap="wrap" useFlexGap>
 						{ detail.courses.map( ( c ) => {
@@ -402,7 +434,7 @@ function EventDetail( { detail, menus, onPatch, onDelete, onRemoveGuest, onEditG
 										} }
 									/>
 									<Typography sx={ { fontSize: 13 } }>
-										{ c.name || 'Course' }{ optional ? ' · optional' : '' }
+										{ optional ? sprintf( __( '%s · optional' ), c.name || __( 'Course' ) ) : ( c.name || __( 'Course' ) ) }
 									</Typography>
 								</Stack>
 							);
@@ -415,16 +447,16 @@ function EventDetail( { detail, menus, onPatch, onDelete, onRemoveGuest, onEditG
 			{ detail.date && dayLoad && dayLoad.booked !== null && (
 				<Box sx={ { mt: 2, p: 1.5, bgcolor: tokens.soft, borderRadius: 2 } }>
 					<Typography sx={ { fontSize: 12, fontWeight: 700, color: tokens.muted, mb: 0.5 } }>
-						That day&rsquo;s availability
+						{ __( 'That day’s availability' ) }
 					</Typography>
 					<Stack direction="row" spacing={ 2.5 } flexWrap="wrap" useFlexGap sx={ { fontSize: 13, color: tokens.ink2, alignItems: 'center' } }>
-						<span>Seats: <strong>{ dayLoad.seats || '—' }</strong></span>
-						<span>Booked in diary: <strong>{ dayLoad.booked }</strong></span>
-						<span>This event: <strong>{ dayLoad.thisEvent }</strong></span>
+						<span>{ tx( __( 'Seats: %1$s' ), <strong>{ dayLoad.seats || '—' }</strong> ) }</span>
+						<span>{ tx( __( 'Booked in diary: %1$s' ), <strong>{ dayLoad.booked }</strong> ) }</span>
+						<span>{ tx( __( 'This event: %1$s' ), <strong>{ dayLoad.thisEvent }</strong> ) }</span>
 						{ null !== dayRemaining && (
 							<Chip
 								size="small"
-								label={ dayRemaining < 0 ? `Over by ${ -dayRemaining }` : `${ dayRemaining } seats left` }
+								label={ dayRemaining < 0 ? sprintf( __( 'Over by %d' ), -dayRemaining ) : sprintf( _n( '%d seat left', '%d seats left', dayRemaining ), dayRemaining ) }
 								sx={ {
 									fontWeight: 700,
 									bgcolor: dayRemaining < 0 ? tokens.redSoft : tokens.greenSoft,
@@ -439,13 +471,13 @@ function EventDetail( { detail, menus, onPatch, onDelete, onRemoveGuest, onEditG
 			{ /* Share link */ }
 			<Box sx={ { mt: 2, p: 1.5, bgcolor: published ? tokens.accentSoft : tokens.soft, borderRadius: 2 } }>
 				<Typography sx={ { fontSize: 12, fontWeight: 700, color: published ? tokens.accentDark : tokens.muted, mb: 0.5 } }>
-					{ published ? 'Guest share link — send this out' : 'Publish the event to activate its share link' }
+					{ published ? __( 'Guest share link — send this out' ) : __( 'Publish the event to activate its share link' ) }
 				</Typography>
 				<Stack direction="row" alignItems="center" spacing={ 1 }>
 					<Typography sx={ { fontSize: 13, fontFamily: 'monospace', color: tokens.ink2, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }>
 						{ detail.shareUrl }
 					</Typography>
-					<Button size="small" startIcon={ <ContentCopyIcon sx={ { fontSize: 15 } } /> } onClick={ () => onCopy( detail.shareUrl ) } disabled={ ! published }>Copy</Button>
+					<Button size="small" startIcon={ <ContentCopyIcon sx={ { fontSize: 15 } } /> } onClick={ () => onCopy( detail.shareUrl ) } disabled={ ! published }>{ __( 'Copy' ) }</Button>
 				</Stack>
 			</Box>
 
@@ -454,15 +486,15 @@ function EventDetail( { detail, menus, onPatch, onDelete, onRemoveGuest, onEditG
 			{ /* Groups / companies — separate teams within one event */ }
 			<Stack direction="row" alignItems="center" spacing={ 1 } sx={ { mb: 1 } }>
 				<PeopleIcon sx={ { fontSize: 18, color: tokens.ink2 } } />
-				<Typography variant="subtitle2" sx={ { color: tokens.ink } }>Groups &amp; companies</Typography>
+				<Typography variant="subtitle2" sx={ { color: tokens.ink } }>{ __( 'Groups & companies' ) }</Typography>
 				<Box sx={ { flex: 1 } } />
-				<Button size="small" startIcon={ <AddIcon sx={ { fontSize: 16 } } /> } onClick={ addGroup }>Add group</Button>
+				<Button size="small" startIcon={ <AddIcon sx={ { fontSize: 16 } } /> } onClick={ addGroup }>{ __( 'Add group' ) }</Button>
 			</Stack>
 			<Typography sx={ { fontSize: 12.5, color: tokens.muted2, mb: 1.5 } }>
-				Split one event into separate teams — each gets its own share link, and guests who use it are tagged to that group. Great for multiple companies at a shared event.
+				{ __( 'Split one event into separate teams — each gets its own share link, and guests who use it are tagged to that group. Great for multiple companies at a shared event.' ) }
 			</Typography>
 			{ groups.length === 0 ? (
-				<Typography sx={ { fontSize: 13, color: tokens.muted, mb: 1 } }>No groups — everyone orders under the main link above.</Typography>
+				<Typography sx={ { fontSize: 13, color: tokens.muted, mb: 1 } }>{ __( 'No groups — everyone orders under the main link above.' ) }</Typography>
 			) : (
 				<Stack spacing={ 1 } sx={ { mb: 1 } }>
 					{ groups.map( ( g ) => (
@@ -471,25 +503,25 @@ function EventDetail( { detail, menus, onPatch, onDelete, onRemoveGuest, onEditG
 								size="small"
 								value={ g.name }
 								onChange={ ( e ) => updateGroup( g.id, { name: e.target.value } ) }
-								placeholder="Company / team name"
+								placeholder={ __( 'Company / team name' ) }
 								sx={ { flex: 1, minWidth: 160 } }
 							/>
 							<TextField
 								size="small"
 								type="number"
-								label="Size"
+								label={ __( 'Group size' ) }
 								value={ g.size || 0 }
 								onChange={ ( e ) => updateGroup( g.id, { size: Math.max( 0, parseInt( e.target.value, 10 ) || 0 ) } ) }
 								sx={ { width: 90 } }
 							/>
 							<Chip
-								label={ `${ g.guestCount || 0 } in` }
+								label={ sprintf( __( '%s in' ), g.guestCount || 0 ) }
 								size="small"
 								sx={ { bgcolor: tokens.accentSoft, color: tokens.accentDark, fontWeight: 600 } }
 							/>
-							<Tooltip title={ published ? 'Copy this group’s share link' : 'Publish the event to activate links' }>
+							<Tooltip title={ published ? __( 'Copy this group’s share link' ) : __( 'Publish the event to activate links' ) }>
 								<span>
-									<Button size="small" startIcon={ <ContentCopyIcon sx={ { fontSize: 15 } } /> } onClick={ () => onCopy( groupUrl( g.id ) ) } disabled={ ! published }>Link</Button>
+									<Button size="small" startIcon={ <ContentCopyIcon sx={ { fontSize: 15 } } /> } onClick={ () => onCopy( groupUrl( g.id ) ) } disabled={ ! published }>{ __( 'Link' ) }</Button>
 								</span>
 							</Tooltip>
 							<IconButton size="small" onClick={ () => removeGroup( g.id ) } sx={ { color: tokens.muted2 } }><DeleteOutlineIcon fontSize="small" /></IconButton>
@@ -503,8 +535,8 @@ function EventDetail( { detail, menus, onPatch, onDelete, onRemoveGuest, onEditG
 			{ /* Prep sheet */ }
 			<Stack direction="row" alignItems="center" spacing={ 1 } sx={ { mb: 1.5 } }>
 				<RestaurantIcon sx={ { fontSize: 18, color: tokens.ink2 } } />
-				<Typography variant="subtitle2" sx={ { color: tokens.ink } }>Kitchen prep sheet</Typography>
-				<Chip icon={ <PeopleIcon sx={ { fontSize: 15 } } /> } label={ `${ detail.prep.totalGuests } ordered` } size="small" sx={ { bgcolor: tokens.soft, fontWeight: 600 } } />
+				<Typography variant="subtitle2" sx={ { color: tokens.ink } }>{ __( 'Kitchen prep sheet' ) }</Typography>
+				<Chip icon={ <PeopleIcon sx={ { fontSize: 15 } } /> } label={ sprintf( __( '%s ordered' ), detail.prep.totalGuests ) } size="small" sx={ { bgcolor: tokens.soft, fontWeight: 600 } } />
 				<Box sx={ { flex: 1 } } />
 				<Button
 					size="small"
@@ -513,16 +545,16 @@ function EventDetail( { detail, menus, onPatch, onDelete, onRemoveGuest, onEditG
 					disabled={ detail.prep.totalGuests === 0 }
 					sx={ { color: tokens.accent } }
 				>
-					Print kitchen sheet
+					{ __( 'Print kitchen sheet' ) }
 				</Button>
 			</Stack>
 
 			{ detail.prep.totalGuests === 0 ? (
-				<Typography sx={ { fontSize: 14, color: tokens.muted } }>No guest orders yet. Share the link above to start collecting choices.</Typography>
+				<Typography sx={ { fontSize: 14, color: tokens.muted } }>{ __( 'No guest orders yet. Share the link above to start collecting choices.' ) }</Typography>
 			) : (
 				<Stack direction="row" spacing={ 3 } flexWrap="wrap" useFlexGap>
 					<Box sx={ { minWidth: { xs: 0, sm: 220 }, flex: '1 1 220px' } }>
-						<Typography sx={ { fontSize: 12, fontWeight: 700, color: tokens.muted, mb: 0.5 } }>DISHES</Typography>
+						<Typography sx={ { fontSize: 12, fontWeight: 700, color: tokens.muted, mb: 0.5 } }>{ __( 'DISHES' ) }</Typography>
 						<Stack spacing={ 1 }>
 							{ prepCourses( detail.prep ).map( ( c ) => (
 								<Box key={ c.id }>
@@ -545,7 +577,7 @@ function EventDetail( { detail, menus, onPatch, onDelete, onRemoveGuest, onEditG
 						<Box sx={ { minWidth: { xs: 0, sm: 220 }, flex: '1 1 220px' } }>
 							<Stack direction="row" alignItems="center" spacing={ 0.5 } sx={ { mb: 0.5 } }>
 								<WarningAmberIcon sx={ { fontSize: 15, color: tokens.amber } } />
-								<Typography sx={ { fontSize: 12, fontWeight: 700, color: tokens.amber } }>ALLERGENS</Typography>
+								<Typography sx={ { fontSize: 12, fontWeight: 700, color: tokens.amber } }>{ __( 'ALLERGENS' ) }</Typography>
 							</Stack>
 							<Stack spacing={ 0.5 }>
 								{ detail.prep.allergens.map( ( a ) => (
@@ -563,7 +595,7 @@ function EventDetail( { detail, menus, onPatch, onDelete, onRemoveGuest, onEditG
 			{ detail.guests.length > 0 && (
 				<>
 					<Divider sx={ { my: 2.5 } } />
-					<Typography variant="subtitle2" sx={ { color: tokens.ink, mb: 1 } }>Guests</Typography>
+					<Typography variant="subtitle2" sx={ { color: tokens.ink, mb: 1 } }>{ __( 'Guests' ) }</Typography>
 					<Stack spacing={ 1 }>
 						{ detail.guests.map( ( g ) => (
 							<GuestRow
@@ -617,7 +649,7 @@ function GuestRow( { guest, groups, courses, itemName, groupName, onSave, onRemo
 	};
 	const save = async () => {
 		if ( ! /\p{L}/u.test( name || '' ) ) {
-			setErr( 'Please enter a real name, not just a number.' );
+			setErr( __( 'Please enter a real name, not just a number.' ) );
 			return;
 		}
 		setBusy( true );
@@ -626,7 +658,7 @@ function GuestRow( { guest, groups, courses, itemName, groupName, onSave, onRemo
 			await onSave( guest.id, { name: name.trim(), group, selections, notes } );
 			setEditing( false );
 		} catch ( e ) {
-			setErr( ( e && e.message ) || 'Could not save the guest.' );
+			setErr( ( e && e.message ) || __( 'Could not save the guest.' ) );
 		} finally {
 			setBusy( false );
 		}
@@ -637,10 +669,10 @@ function GuestRow( { guest, groups, courses, itemName, groupName, onSave, onRemo
 			<Box sx={ { bgcolor: tokens.soft, borderRadius: 2, p: 1.5, border: `1px solid ${ tokens.accent }` } }>
 				<Stack spacing={ 1.25 }>
 					<Stack direction="row" spacing={ 1 } flexWrap="wrap" useFlexGap>
-						<TextField label="Name" size="small" value={ name } onChange={ ( e ) => setName( e.target.value ) } sx={ { flex: 1, minWidth: 160 } } />
+						<TextField label={ __( 'Name' ) } size="small" value={ name } onChange={ ( e ) => setName( e.target.value ) } sx={ { flex: 1, minWidth: 160 } } />
 						{ groups.length > 0 && (
 							<Select size="small" value={ group } displayEmpty onChange={ ( e ) => setGroup( e.target.value ) } sx={ { minWidth: 150 } }>
-								<MenuItem value="">No company</MenuItem>
+								<MenuItem value="">{ __( 'No company' ) }</MenuItem>
 								{ groups.map( ( gr ) => (
 									<MenuItem key={ gr.id } value={ gr.id }>{ gr.name }</MenuItem>
 								) ) }
@@ -649,7 +681,7 @@ function GuestRow( { guest, groups, courses, itemName, groupName, onSave, onRemo
 					</Stack>
 					{ courses.map( ( c ) => (
 						<Stack key={ c.id } direction="row" alignItems="center" spacing={ 1 }>
-							<Typography sx={ { fontSize: 12.5, color: tokens.muted, width: 100, flexShrink: 0 } } noWrap>{ c.name || 'Course' }</Typography>
+							<Typography sx={ { fontSize: 12.5, color: tokens.muted, width: 100, flexShrink: 0 } } noWrap>{ c.name || __( 'Course' ) }</Typography>
 							<Select
 								size="small"
 								value={ selections[ c.id ] || '' }
@@ -657,18 +689,18 @@ function GuestRow( { guest, groups, courses, itemName, groupName, onSave, onRemo
 								onChange={ ( e ) => setSelections( ( s ) => ( { ...s, [ c.id ]: e.target.value } ) ) }
 								sx={ { flex: 1 } }
 							>
-								<MenuItem value="">No choice</MenuItem>
+								<MenuItem value="">{ __( 'No choice' ) }</MenuItem>
 								{ c.items.map( ( it ) => (
 									<MenuItem key={ it.id } value={ it.id }>{ it.title }</MenuItem>
 								) ) }
 							</Select>
 						</Stack>
 					) ) }
-					<TextField label="Notes" size="small" value={ notes } onChange={ ( e ) => setNotes( e.target.value ) } multiline />
+					<TextField label={ __( 'Notes' ) } size="small" value={ notes } onChange={ ( e ) => setNotes( e.target.value ) } multiline />
 					{ err && <Typography sx={ { fontSize: 12.5, color: tokens.red } }>{ err }</Typography> }
 					<Stack direction="row" spacing={ 1 } justifyContent="flex-end">
-						<Button size="small" onClick={ () => setEditing( false ) } disabled={ busy }>Cancel</Button>
-						<Button size="small" variant="contained" onClick={ save } disabled={ busy }>Save</Button>
+						<Button size="small" onClick={ () => setEditing( false ) } disabled={ busy }>{ __( 'Cancel' ) }</Button>
+						<Button size="small" variant="contained" onClick={ save } disabled={ busy }>{ __( 'Save' ) }</Button>
 					</Stack>
 				</Stack>
 			</Box>
@@ -685,12 +717,12 @@ function GuestRow( { guest, groups, courses, itemName, groupName, onSave, onRemo
 					) }
 				</Stack>
 				<Typography sx={ { fontSize: 12, color: tokens.muted } } noWrap>
-					{ Object.values( guest.selections ).map( ( id ) => itemName( id ) ).join( ' · ' ) || 'No choices' }
+					{ Object.values( guest.selections ).map( ( id ) => itemName( id ) ).join( ' · ' ) || __( 'No choices' ) }
 					{ guest.notes ? ` — ${ guest.notes }` : '' }
 				</Typography>
 			</Box>
 			{ guest.allergens.length > 0 && (
-				<Chip label={ `${ guest.allergens.length } allergen${ guest.allergens.length === 1 ? '' : 's' }` } size="small" sx={ { bgcolor: tokens.amberSoft, color: tokens.amber, fontWeight: 600 } } />
+				<Chip label={ sprintf( _n( '%d allergen', '%d allergens', guest.allergens.length ), guest.allergens.length ) } size="small" sx={ { bgcolor: tokens.amberSoft, color: tokens.amber, fontWeight: 600 } } />
 			) }
 			<IconButton size="small" onClick={ start } sx={ { color: tokens.muted2 } }><EditOutlinedIcon fontSize="small" /></IconButton>
 			<IconButton size="small" onClick={ onRemove } sx={ { color: tokens.muted2 } }><DeleteOutlineIcon fontSize="small" /></IconButton>

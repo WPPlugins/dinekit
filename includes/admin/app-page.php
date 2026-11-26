@@ -56,14 +56,20 @@ function help_tab( $screen ) {
 	if ( ! $screen || 'toplevel_page_dinekit' !== $screen->id ) {
 		return;
 	}
-	$screen->add_help_tab(
-		array(
+	// In the language this person chose for their DineKit screens.
+	$tab = static function () {
+		return array(
 			'id'      => 'dinekit-help-setup',
 			'title'   => __( 'Want it set up for you?', 'dinekit' ),
 			'content' => '<p>' . esc_html__( 'Short on time? Web Level Up can build and style your whole menu for you.', 'dinekit' ) . '</p>' .
 				'<p><a href="https://dinekit.co.uk/" target="_blank" rel="noopener">' .
 				esc_html__( 'Get done-for-you setup →', 'dinekit' ) . '</a></p>',
-		)
+		);
+	};
+	$screen->add_help_tab(
+		function_exists( '\DineKit\Languages\with_language' )
+			? \DineKit\Languages\with_language( \DineKit\Languages\staff_language(), $tab )
+			: $tab()
 	);
 }
 
@@ -90,7 +96,12 @@ function register_page() {
 	// WordPress prints it verbatim, so from anywhere in wp-admin the link
 	// loads the app on the right screen — and from inside the app only the
 	// hash changes, which is instant.
-	foreach ( screens() as $screen ) {
+	// The labels follow the language this person chose for their DineKit
+	// screens (they are only shown, never saved).
+	$screens = function_exists( '\DineKit\Languages\with_language' )
+		? \DineKit\Languages\with_language( \DineKit\Languages\staff_language(), __NAMESPACE__ . '\\screens' )
+		: screens();
+	foreach ( $screens as $screen ) {
 		// Every entry registers the render callback: WordPress only builds an
 		// admin.php?page=… link for slugs with a page hook. The browser keeps
 		// the #route client-side, so the server always loads page=dinekit.
@@ -128,7 +139,7 @@ function screens() {
 			'route' => 'reports',
 			'label' => __( 'Reports', 'dinekit' ),
 			'icon'  => 'dashicons-chart-bar',
-			'can'   => \DineKit\Access\can_access(),
+			'can'   => \DineKit\Access\can( 'reports' ),
 		),
 		array(
 			'route' => 'bookings',
@@ -221,6 +232,18 @@ function screens() {
 			'route' => 'emails',
 			'label' => __( 'Emails', 'dinekit' ),
 			'icon'  => 'dashicons-email-alt',
+			'can'   => \DineKit\Access\can( 'settings' ),
+		),
+		array(
+			'route' => 'wording',
+			'label' => __( 'Wording', 'dinekit' ),
+			'icon'  => 'dashicons-translation',
+			'can'   => \DineKit\Access\can( 'settings' ),
+		),
+		array(
+			'route' => 'languages',
+			'label' => __( 'Languages', 'dinekit' ),
+			'icon'  => 'dashicons-admin-site-alt3',
 			'can'   => \DineKit\Access\can( 'settings' ),
 		),
 		array(

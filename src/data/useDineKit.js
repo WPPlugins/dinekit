@@ -3,6 +3,7 @@ import { api } from '../api/client';
 import { saveBus } from '../lib/saveBus';
 import { useToast } from '../components/Toast';
 import { resolveModifiers } from '../lib/optionGroups';
+import { __ } from '../lib/i18n';
 
 // Central data store for the app: loads /state once, then applies optimistic
 // updates while persisting through the REST API. `saveStatus` drives the
@@ -55,7 +56,7 @@ export function useDineKit() {
 			return await promise;
 		} catch ( e ) {
 			setError( e.message );
-			toast.error( 'Couldn’t save that change', e.message );
+			toast.error( __( 'Couldn’t save that change' ), e.message );
 			throw e;
 		}
 	}, [ toast ] );
@@ -176,7 +177,7 @@ export function useDineKit() {
 				};
 			} );
 			await track( api.deleteItem( id ) );
-			toast.success( 'Dish archived', 'You can restore it from Archived dishes.' );
+			toast.success( __( 'Dish archived' ), __( 'You can restore it from Archived dishes.' ) );
 		},
 		[ track, toast ]
 	);
@@ -204,7 +205,7 @@ export function useDineKit() {
 				archived: ( prev.archived || [] ).filter( ( it ) => it.id !== id ),
 				items: [ ...prev.items, restored ],
 			} ) );
-			toast.success( 'Dish restored' );
+			toast.success( __( 'Dish restored' ) );
 			return restored;
 		},
 		[ track, toast ]
@@ -214,7 +215,7 @@ export function useDineKit() {
 		async ( id ) => {
 			const created = await track( api.duplicateItem( id ) );
 			setData( ( prev ) => ( { ...prev, items: [ ...prev.items, created ] } ) );
-			toast.success( 'Dish duplicated' );
+			toast.success( __( 'Dish duplicated' ) );
 			return created;
 		},
 		[ track, toast ]
@@ -228,7 +229,7 @@ export function useDineKit() {
 				sections: [ ...prev.sections, res.section ],
 				items: [ ...prev.items, ...res.items ],
 			} ) );
-			toast.success( 'Section duplicated' );
+			toast.success( __( 'Section duplicated' ) );
 			return res;
 		},
 		[ track, toast ]
@@ -300,7 +301,7 @@ export function useDineKit() {
 		async ( id ) => {
 			const created = await track( api.duplicateMenu( id ) );
 			setData( ( prev ) => ( { ...prev, menus: [ ...prev.menus, created ] } ) );
-			toast.success( 'Menu duplicated' );
+			toast.success( __( 'Menu duplicated' ) );
 			return created;
 		},
 		[ track, toast ]

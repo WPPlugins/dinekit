@@ -13,6 +13,7 @@
 // would never work, so it is abandoned and reported rather than retried forever.
 
 import { offlineQueue } from './offlineQueue';
+import { __, sprintf } from './i18n';
 
 const cfg = window.DINEKIT || {};
 
@@ -33,6 +34,11 @@ function emit( state ) {
 // Raw send — deliberately NOT api.request(), so a failure here can never be
 // re-queued into the queue we are currently draining.
 async function send( method, path, body ) {
+	// Cash taken while offline has already changed hands: the server must record
+	// it even if the bill has moved on since (it never refuses a replayed payment).
+	if ( body && 'tender' === body.action ) {
+		body = { ...body, replayed: true };
+	}
 	const res = await fetch( cfg.restUrl + path.replace( /^\//, '' ), {
 		method,
 		credentials: 'same-origin',
@@ -43,7 +49,7 @@ async function send( method, path, body ) {
 		body: body ? JSON.stringify( body ) : undefined,
 	} );
 	if ( ! res.ok ) {
-		const err = new Error( `Replay failed (${ res.status })` );
+		const err = new Error( sprintf( __( 'Replay failed (%d)' ), res.status ) );
 		err.status = res.status;
 		throw err;
 	}

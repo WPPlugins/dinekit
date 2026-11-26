@@ -21,6 +21,7 @@ import AddIcon from '@mui/icons-material/Add';
 import { tokens, hashTint } from '../theme';
 import { api } from '../api/client';
 import { prettyDate } from '../lib/bookings';
+import { __, sprintf, _n } from '../lib/i18n';
 import Page from './ui/Page';
 import PageHeader from './ui/PageHeader';
 import EmptyState from './ui/EmptyState';
@@ -74,7 +75,7 @@ export default function GuestsView() {
 			)
 		);
 		setEditing( null );
-		setToast( 'Guest profile saved' );
+		setToast( __( 'Guest profile saved' ) );
 	};
 
 	if ( loading ) {
@@ -88,23 +89,23 @@ export default function GuestsView() {
 	return (
 		<Page>
 			<PageHeader
-				title="Guests"
-				subtitle="Everyone who has booked or pre-ordered. Tap a guest to flag VIPs, add tags and record allergies — they carry across every visit."
+				title={ __( 'Guests' ) }
+				subtitle={ __( 'Everyone who has booked or pre-ordered. Tap a guest to flag VIPs, add tags and record allergies — they carry across every visit.' ) }
 				actions={
 					<>
-						<Chip icon={ <PeopleIcon sx={ { fontSize: 16 } } /> } label={ `${ guests.length } guests` } sx={ { bgcolor: tokens.soft, color: tokens.ink2, fontWeight: 600 } } />
+						<Chip icon={ <PeopleIcon sx={ { fontSize: 16 } } /> } label={ sprintf( _n( '%d guest', '%d guests', guests.length ), guests.length ) } sx={ { bgcolor: tokens.soft, color: tokens.ink2, fontWeight: 600 } } />
 						{ vipCount > 0 && (
-							<Chip icon={ <StarIcon sx={ { fontSize: 16 } } /> } label={ `${ vipCount } VIP` } sx={ { bgcolor: tokens.amberSoft, color: tokens.amber, fontWeight: 600 } } />
+							<Chip icon={ <StarIcon sx={ { fontSize: 16 } } /> } label={ sprintf( __( '%d VIP' ), vipCount ) } sx={ { bgcolor: tokens.amberSoft, color: tokens.amber, fontWeight: 600 } } />
 						) }
 						{ withAllergies > 0 && (
-							<Chip icon={ <WarningAmberIcon sx={ { fontSize: 16 } } /> } label={ `${ withAllergies } with allergies` } sx={ { bgcolor: tokens.amberSoft, color: tokens.amber, fontWeight: 600 } } />
+							<Chip icon={ <WarningAmberIcon sx={ { fontSize: 16 } } /> } label={ sprintf( __( '%d with allergies' ), withAllergies ) } sx={ { bgcolor: tokens.amberSoft, color: tokens.amber, fontWeight: 600 } } />
 						) }
 					</>
 				}
 			/>
 
 			<TextField
-				placeholder="Search by name or email…"
+				placeholder={ __( 'Search by name or email…' ) }
 				value={ q }
 				onChange={ ( e ) => setQ( e.target.value ) }
 				fullWidth
@@ -116,8 +117,8 @@ export default function GuestsView() {
 			{ filtered.length === 0 ? (
 				<EmptyState
 					icon={ <PeopleIcon /> }
-					title={ guests.length ? 'No matches' : 'No guests yet' }
-					description={ guests.length ? 'Try a different search.' : 'Guests appear here as bookings and event pre-orders come in.' }
+					title={ guests.length ? __( 'No matches' ) : __( 'No guests yet' ) }
+					description={ guests.length ? __( 'Try a different search.' ) : __( 'Guests appear here as bookings and event pre-orders come in.' ) }
 				/>
 			) : (
 				<Stack spacing={ 1 }>
@@ -145,12 +146,12 @@ export default function GuestsView() {
 							<Box sx={ { flex: 1, minWidth: 0 } }>
 								<Typography sx={ { fontWeight: 700, color: tokens.ink, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.75 } } component="div">
 									{ g.vip && <StarIcon sx={ { fontSize: 17, color: tokens.amber } } /> }
-									<span style={ { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }>{ g.name || 'Guest' }</span>
+									<span style={ { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }>{ g.name || __( 'Guest' ) }</span>
 									{ g.visits >= 3 && ! g.vip && (
-										<Chip label="Regular" size="small" sx={ { height: 18, fontSize: 10, bgcolor: tokens.accentSoft, color: tokens.accentDark, fontWeight: 600 } } />
+										<Chip label={ __( 'Regular' ) } size="small" sx={ { height: 18, fontSize: 10, bgcolor: tokens.accentSoft, color: tokens.accentDark, fontWeight: 600 } } />
 									) }
 									{ g.noShows > 0 && (
-										<Chip label={ `${ g.noShows } no-show${ g.noShows === 1 ? '' : 's' }` } size="small" title="Consider asking for a deposit" sx={ { height: 18, fontSize: 10, bgcolor: tokens.redSoft, color: tokens.red, fontWeight: 700 } } />
+										<Chip label={ sprintf( _n( '%d no-show', '%d no-shows', g.noShows ), g.noShows ) } size="small" title={ __( 'Consider asking for a deposit' ) } sx={ { height: 18, fontSize: 10, bgcolor: tokens.redSoft, color: tokens.red, fontWeight: 700 } } />
 									) }
 									{ ( g.tags || [] ).map( ( t ) => (
 										<Chip key={ t } label={ t } size="small" sx={ { height: 18, fontSize: 10, bgcolor: tokens.soft, color: tokens.ink2, fontWeight: 600 } } />
@@ -175,29 +176,29 @@ export default function GuestsView() {
 							</Box>
 							<Stack alignItems="flex-end" sx={ { width: 64, flexShrink: 0, display: { xs: 'none', sm: 'flex' } } }>
 								<Typography sx={ { fontWeight: 800, fontSize: 18, color: tokens.ink } }>{ g.visits }</Typography>
-								<Typography sx={ { fontSize: 11, color: tokens.muted2 } }>{ g.visits === 1 ? 'booking' : 'bookings' }</Typography>
+								<Typography sx={ { fontSize: 11, color: tokens.muted2 } }>{ g.visits === 1 ? __( 'booking' ) : __( 'bookings' ) }</Typography>
 							</Stack>
 							<Stack alignItems="flex-end" sx={ { width: 92, flexShrink: 0, display: { xs: 'none', sm: 'flex' } } }>
 								{ g.spend > 0 ? (
 									<>
 										<Typography sx={ { fontWeight: 800, fontSize: 15, color: tokens.ink } }>{ money( g.spend ) }</Typography>
 										<Typography sx={ { fontSize: 11, color: tokens.muted2 } }>
-											{ g.orders } order{ g.orders === 1 ? '' : 's' } · avg { money( g.avgSpend ) }
+											{ sprintf( _n( '%1$s order · avg %2$s', '%1$s orders · avg %2$s', g.orders ), g.orders, money( g.avgSpend ) ) }
 										</Typography>
 									</>
 								) : (
 									<Typography sx={ { fontSize: 12, color: tokens.muted2 } }>—</Typography>
 								) }
 								{ g.points > 0 && (
-									<Chip label={ `${ g.points } pts` } size="small" sx={ { height: 16, fontSize: 10, mt: 0.25, bgcolor: tokens.accentSoft, color: tokens.accentDark, fontWeight: 700 } } />
+									<Chip label={ sprintf( __( '%s pts' ), g.points ) } size="small" sx={ { height: 16, fontSize: 10, mt: 0.25, bgcolor: tokens.accentSoft, color: tokens.accentDark, fontWeight: 700 } } />
 								) }
 							</Stack>
 							<Box sx={ { width: 130, flexShrink: 0 } }>
 								{ g.nextVisit ? (
-									<Typography sx={ { fontSize: 12, color: tokens.accentDark, fontWeight: 700 } }>Next: { prettyDate( g.nextVisit ) }</Typography>
+									<Typography sx={ { fontSize: 12, color: tokens.accentDark, fontWeight: 700 } }>{ sprintf( __( 'Next: %s' ), prettyDate( g.nextVisit ) ) }</Typography>
 								) : null }
 								{ g.lastVisit ? (
-									<Typography sx={ { fontSize: 12, color: tokens.muted } }>Last: { prettyDate( g.lastVisit ) }</Typography>
+									<Typography sx={ { fontSize: 12, color: tokens.muted } }>{ sprintf( __( 'Last: %s' ), prettyDate( g.lastVisit ) ) }</Typography>
 								) : null }
 							</Box>
 						</Stack>
@@ -305,36 +306,36 @@ function GuestProfileDrawer( { guest, onClose, onSaved } ) {
 			{ guest && (
 				<Box sx={ { p: 3, display: 'flex', flexDirection: 'column', height: '100%' } }>
 					<Stack direction="row" alignItems="center" justifyContent="space-between" sx={ { mb: 0.5 } }>
-						<Typography variant="h6" sx={ { fontSize: 18 } }>{ guest.name || 'Guest' }</Typography>
+						<Typography variant="h6" sx={ { fontSize: 18 } }>{ guest.name || __( 'Guest' ) }</Typography>
 						<IconButton size="small" onClick={ onClose }><CloseIcon fontSize="small" /></IconButton>
 					</Stack>
 					<Typography sx={ { fontSize: 13, color: tokens.muted, mb: 3 } }>
-						{ [ guest.email, guest.phone ].filter( Boolean ).join( ' · ' ) || 'No contact details' }
+						{ [ guest.email, guest.phone ].filter( Boolean ).join( ' · ' ) || __( 'No contact details' ) }
 					</Typography>
 
 					<Stack direction="row" alignItems="center" justifyContent="space-between" sx={ { bgcolor: vip ? tokens.amberSoft : tokens.soft, borderRadius: 2, px: 2, py: 1.25, mb: 3 } }>
 						<Stack direction="row" alignItems="center" spacing={ 1 }>
 							<StarIcon sx={ { fontSize: 20, color: vip ? tokens.amber : tokens.muted2 } } />
-							<Typography sx={ { fontWeight: 600, fontSize: 14 } }>VIP guest</Typography>
+							<Typography sx={ { fontWeight: 600, fontSize: 14 } }>{ __( 'VIP guest' ) }</Typography>
 						</Stack>
 						<Switch checked={ vip } onChange={ ( e ) => setVip( e.target.checked ) } />
 					</Stack>
 
-					<Typography sx={ { fontWeight: 600, fontSize: 13, mb: 1, color: tokens.ink2 } }>Allergies & dietary</Typography>
+					<Typography sx={ { fontWeight: 600, fontSize: 13, mb: 1, color: tokens.ink2 } }>{ __( 'Allergies & dietary' ) }</Typography>
 					<TextField
-						placeholder="e.g. Nut allergy, coeliac"
+						placeholder={ __( 'e.g. Nut allergy, coeliac' ) }
 						value={ allergens }
 						onChange={ ( e ) => setAllergens( e.target.value ) }
 						fullWidth
 						size="small"
 						sx={ { mb: 3 } }
-						helperText="Shown in red on the pre-shift service sheet."
+						helperText={ __( 'Shown in red on the pre-shift service sheet.' ) }
 					/>
 
-					<Typography sx={ { fontWeight: 600, fontSize: 13, mb: 1, color: tokens.ink2 } }>Tags</Typography>
+					<Typography sx={ { fontWeight: 600, fontSize: 13, mb: 1, color: tokens.ink2 } }>{ __( 'Tags' ) }</Typography>
 					<Stack direction="row" spacing={ 1 } sx={ { mb: 1 } }>
 						<TextField
-							placeholder="Wine club, birthday…"
+							placeholder={ __( 'Wine club, birthday…' ) }
 							value={ tagInput }
 							onChange={ ( e ) => setTagInput( e.target.value ) }
 							onKeyDown={ ( e ) => { if ( e.key === 'Enter' ) { e.preventDefault(); addTag(); } } }
@@ -349,9 +350,9 @@ function GuestProfileDrawer( { guest, onClose, onSaved } ) {
 						) ) }
 					</Stack>
 
-					<Typography sx={ { fontWeight: 600, fontSize: 13, mb: 1, color: tokens.ink2 } }>Service notes</Typography>
+					<Typography sx={ { fontWeight: 600, fontSize: 13, mb: 1, color: tokens.ink2 } }>{ __( 'Service notes' ) }</Typography>
 					<TextField
-						placeholder="Prefers the window table, allergic to the house dog…"
+						placeholder={ __( 'Prefers the window table, allergic to the house dog…' ) }
 						value={ notes }
 						onChange={ ( e ) => setNotes( e.target.value ) }
 						fullWidth
@@ -362,9 +363,9 @@ function GuestProfileDrawer( { guest, onClose, onSaved } ) {
 
 					<Box sx={ { flex: 1 } } />
 					<Stack direction="row" spacing={ 1 } sx={ { borderTop: `1px solid ${ tokens.border }`, pt: 2 } }>
-						<Button onClick={ onClose } sx={ { color: tokens.muted } }>Cancel</Button>
+						<Button onClick={ onClose } sx={ { color: tokens.muted } }>{ __( 'Cancel' ) }</Button>
 						<Box sx={ { flex: 1 } } />
-						<Button variant="contained" onClick={ save } disabled={ saving }>{ saving ? 'Saving…' : 'Save profile' }</Button>
+						<Button variant="contained" onClick={ save } disabled={ saving }>{ saving ? __( 'Saving…' ) : __( 'Save profile' ) }</Button>
 					</Stack>
 				</Box>
 			) }

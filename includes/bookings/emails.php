@@ -58,6 +58,7 @@ function booking_data( $id ) {
 	require_once DINEKIT_DIR . 'includes/hours.php';
 
 	return array(
+		'id'      => (int) $id,
 		'name'    => (string) get_post_meta( $id, 'dinekit_name', true ),
 		'email'   => (string) get_post_meta( $id, 'dinekit_email', true ),
 		'phone'   => (string) get_post_meta( $id, 'dinekit_phone', true ),
@@ -96,6 +97,17 @@ function booking_inner( $d ) {
 	if ( $d['notes'] ) {
 		$rows[ __( 'Notes', 'dinekit' ) ] = $d['notes'];
 	}
+	// Extras: the area asked for and the answers to the restaurant's questions.
+	if ( ! empty( $d['id'] ) ) {
+		$area = (string) get_post_meta( (int) $d['id'], 'dinekit_area_pref_name', true );
+		if ( '' !== $area ) {
+			$rows[ __( 'Area asked for', 'dinekit' ) ] = $area;
+		}
+		require_once DINEKIT_DIR . 'includes/bookings/extras.php';
+		foreach ( \DineKit\Bookings\Extras\answers_of( (int) $d['id'] ) as $answer ) {
+			$rows[ $answer['label'] ] = $answer['value'];
+		}
+	}
 
 	$html = '<table style="width:100%;border-collapse:collapse;font-size:14px">';
 	foreach ( $rows as $label => $value ) {
@@ -109,6 +121,68 @@ function booking_inner( $d ) {
 		$html .= '<p style="font-size:13px;color:#d97706;margin:14px 0 0">' . esc_html__( 'A deposit may be required for this booking.', 'dinekit' ) . '</p>';
 	}
 	return $html;
+}
+
+/**
+ * What only the guest's copy carries: the pre-order note for a large party,
+ * and the links to add the booking to a calendar and to change or cancel it.
+ *
+ * @param int $id Booking id.
+ * @return string HTML.
+ */
+function guest_extra_html( $id ) {
+	require_once DINEKIT_DIR . 'includes/bookings/extras.php';
+	$html   = '';
+	$status = (string) get_post_meta( $id, 'dinekit_status', true );
+	$note   = in_array( $status, array( 'pending', 'confirmed' ), true ) ? \DineKit\Bookings\Extras\preorder_note( (int) get_post_meta( $id, 'dinekit_party', true ) ) : '';
+	if ( '' !== $note ) {
+		$html .= '<p style="font-size:14px;margin:14px 0 0;padding:10px 12px;background:#fffbeb;border-radius:8px">' . wp_kses(
+			\DineKit\Bookings\Extras\linked( $note ),
+			array(
+				'a' => array(
+					'href' => array(),
+					'rel'  => array(),
+				),
+			)
+		) . '</p>';
+	}
+	// A table booked for an event: the link where each guest chooses their food.
+	$event_id = (int) get_post_meta( $id, 'dinekit_event_id', true );
+	if ( $event_id && in_array( $status, array( 'pending', 'confirmed' ), true ) && is_readable( DINEKIT_DIR . 'includes/events/tables.php' ) ) {
+		require_once DINEKIT_DIR . 'includes/events/tables.php';
+		$link = \DineKit\Events\Tables\party_url( $event_id, $id );
+		if ( '' !== $link ) {
+			$html .= '<p style="font-size:14px;margin:14px 0 0"><a href="' . esc_url( $link ) . '">' . esc_html__( 'Choose the food for each guest at your table', 'dinekit' ) . '</a></p>';
+		}
+	}
+	return $html . \DineKit\Bookings\Extras\manage_html( $id );
+}
+
+/**
+ * Remind the guest about a confirmed booking (Bookings settings → reminder).
+ *
+ * @param int $id Booking id.
+ * @return void
+ */
+function reminder( $id ) {
+	if ( ! enabled() ) {
+		return;
+	}
+	require_once DINEKIT_DIR . 'includes/emails.php';
+	$d = booking_data( $id );
+	if ( ! is_email( $d['email'] ) ) {
+		return;
+	}
+	$send = static function () use ( $id ) {
+		$d = booking_data( $id );
+		$t = \DineKit\Emails\template( 'booking_reminder', booking_vars( $d ) );
+		\DineKit\Emails\send( $d['email'], $t['subject'], booking_inner( $d ) . guest_extra_html( $id ), $t['intro'] );
+	};
+	if ( function_exists( '\DineKit\Languages\with_language' ) ) {
+		\DineKit\Languages\with_language( \DineKit\Languages\guest_language_of( (int) $id ), $send );
+	} else {
+		$send();
+	}
 }
 
 /**
@@ -142,8 +216,10 @@ function new_booking( $id, $notify_staff = true ) {
 	$site  = wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES );
 	$inner = booking_inner( $d );
 
-	// Diner.
-	if ( is_email( $d['email'] ) ) {
+	// Diner, in the language they booked in.
+	$to_diner = static function () use ( $id, $site ) {
+		$d     = booking_data( $id );
+		$inner = booking_inner( $d ) . guest_extra_html( $id );
 		if ( 'provisional' === $d['status'] ) {
 			/* translators: %s: guest name. */
 			$intro = sprintf( __( 'Hi %s, you’re on our waitlist — we’ll be in touch if a table frees up.', 'dinekit' ), $d['name'] );
@@ -160,6 +236,13 @@ function new_booking( $id, $notify_staff = true ) {
 			$subject = sprintf( __( 'Your booking request at %s', 'dinekit' ), $site );
 		}
 		\DineKit\Emails\send( $d['email'], $subject, $inner, $intro );
+	};
+	if ( is_email( $d['email'] ) ) {
+		if ( function_exists( '\DineKit\Languages\with_language' ) ) {
+			\DineKit\Languages\with_language( \DineKit\Languages\guest_language_of( (int) $id ), $to_diner );
+		} else {
+			$to_diner();
+		}
 	}
 
 	// Staff.
@@ -193,13 +276,19 @@ function status_changed( $id, $status ) {
 	if ( ! is_email( $d['email'] ) ) {
 		return;
 	}
-	$inner = booking_inner( $d );
-
-	if ( 'confirmed' === $status ) {
-		$t = \DineKit\Emails\template( 'booking_confirmation', booking_vars( $d ) );
-		\DineKit\Emails\send( $d['email'], $t['subject'], $inner, $t['intro'] );
-	} elseif ( 'cancelled' === $status ) {
-		$t = \DineKit\Emails\template( 'booking_cancelled', booking_vars( $d ) );
-		\DineKit\Emails\send( $d['email'], $t['subject'], $inner, $t['intro'] );
+	$key = 'confirmed' === $status ? 'booking_confirmation' : ( 'cancelled' === $status ? 'booking_cancelled' : '' );
+	if ( '' === $key ) {
+		return;
+	}
+	// In the language the guest booked in.
+	$send = static function () use ( $id, $key ) {
+		$d = booking_data( $id );
+		$t = \DineKit\Emails\template( $key, booking_vars( $d ) );
+		\DineKit\Emails\send( $d['email'], $t['subject'], booking_inner( $d ) . guest_extra_html( $id ), $t['intro'] );
+	};
+	if ( function_exists( '\DineKit\Languages\with_language' ) ) {
+		\DineKit\Languages\with_language( \DineKit\Languages\guest_language_of( (int) $id ), $send );
+	} else {
+		$send();
 	}
 }

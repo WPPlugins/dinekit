@@ -22,6 +22,7 @@ import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import CheckIcon from '@mui/icons-material/Check';
 import { tokens } from '../theme';
 import { api } from '../api/client';
+import { __, _n, sprintf } from '../lib/i18n';
 
 const pad = ( n ) => ( n < 10 ? '0' : '' ) + n;
 const toMinRota = ( t ) => {
@@ -29,7 +30,7 @@ const toMinRota = ( t ) => {
 	return ( parseInt( p[ 0 ], 10 ) || 0 ) * 60 + ( parseInt( p[ 1 ], 10 ) || 0 );
 };
 const isoOf = ( d ) => d.getFullYear() + '-' + pad( d.getMonth() + 1 ) + '-' + pad( d.getDate() );
-const DAYNAMES = [ 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun' ];
+const DAYNAMES = [ __( 'Mon' ), __( 'Tue' ), __( 'Wed' ), __( 'Thu' ), __( 'Fri' ), __( 'Sat' ), __( 'Sun' ) ];
 
 function mondayOf( d ) {
 	const dow = ( d.getDay() + 6 ) % 7; // 0 = Monday.
@@ -116,7 +117,7 @@ export default function StaffRota( { staff, roles } ) {
 		} );
 		const leftover = active.filter( ( m ) => ! roles.some( ( r ) => r.key === m.role ) );
 		if ( leftover.length ) {
-			out.push( { key: '_none', label: 'Unassigned', color: tokens.muted2, members: leftover } );
+			out.push( { key: '_none', label: __( 'Unassigned' ), color: tokens.muted2, members: leftover } );
 		}
 		return out;
 		// eslint-disable-next-line react-hooks/exhaustive-deps
@@ -237,7 +238,7 @@ export default function StaffRota( { staff, roles } ) {
 		const out = [];
 		for ( let i = 1; i < rows.length; i++ ) {
 			if ( rows[ i ].s < rows[ i - 1 ].e ) {
-				out.push( `Shifts ${ rows[ i - 1 ].n } and ${ rows[ i ].n } overlap (${ rows[ i - 1 ].start }–${ rows[ i - 1 ].end } and ${ rows[ i ].start }–${ rows[ i ].end }). Adjust one of them — the same person can't work both at once.` );
+				out.push( sprintf( __( 'Shifts %1$d and %2$d overlap (%3$s–%4$s and %5$s–%6$s). Adjust one of them — the same person can\'t work both at once.' ), rows[ i - 1 ].n, rows[ i ].n, rows[ i - 1 ].start, rows[ i - 1 ].end, rows[ i ].start, rows[ i ].end ) );
 			}
 		}
 		return out;
@@ -299,7 +300,7 @@ export default function StaffRota( { staff, roles } ) {
 	};
 
 	if ( ! active.length ) {
-		return <Typography sx={ { fontSize: 14, color: tokens.muted, py: 3, textAlign: 'center' } }>Add active team members to build a rota.</Typography>;
+		return <Typography sx={ { fontSize: 14, color: tokens.muted, py: 3, textAlign: 'center' } }>{ __( 'Add active team members to build a rota.' ) }</Typography>;
 	}
 
 	const NAME_W = 168;
@@ -313,9 +314,9 @@ export default function StaffRota( { staff, roles } ) {
 			<Box sx={ { width: NAME_W, flexShrink: 0, px: 1.5, py: 1, borderRight: `1px solid ${ tokens.border }`, display: 'flex', alignItems: 'center', gap: 0.75 } }>
 				<Box sx={ { width: 10, height: 10, borderRadius: '50%', bgcolor: colorBy === 'role' ? roleColor( m.role ) : m.color, flexShrink: 0 } } />
 				<Box sx={ { minWidth: 0 } }>
-					<Typography sx={ { fontSize: 13, fontWeight: 600, color: tokens.ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }>{ m.name || 'Unnamed' }</Typography>
+					<Typography sx={ { fontSize: 13, fontWeight: 600, color: tokens.ink, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }>{ m.name || __( 'Unnamed' ) }</Typography>
 					<Typography sx={ { fontSize: 11, color: over ? tokens.red : tokens.muted2, fontWeight: over ? 700 : 400, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' } }>
-						{ wk.toFixed( 1 ) }h{ hasContract ? ` / ${ contracted }h` : '' }{ over ? ' ⚠' : '' }
+						{ hasContract ? sprintf( __( '%1$sh / %2$sh' ), wk.toFixed( 1 ), contracted ) : sprintf( __( '%sh' ), wk.toFixed( 1 ) ) }{ over ? ' ⚠' : '' }
 					</Typography>
 				</Box>
 			</Box>
@@ -337,7 +338,7 @@ export default function StaffRota( { staff, roles } ) {
 							flex: 1,
 							minWidth: 0,
 							p: 0.5,
-							borderLeft: i ? `1px solid ${ tokens.border }` : 'none',
+							borderLeft: i ? `1px solid ${ tokens.border }` : 'none', // wording-ignore
 							bgcolor: DAY_BG[ kind ],
 							cursor: cs.length === 0 ? 'pointer' : 'default',
 							'&:hover': cs.length === 0 ? { bgcolor: kind === 'today' ? '#e0e7ff' : tokens.soft } : {},
@@ -346,10 +347,10 @@ export default function StaffRota( { staff, roles } ) {
 						{ cs.map( ( sh ) => {
 							const off = sh.type === 'off';
 							const sick = sh.type === 'sick';
-							const tip = sick ? 'Marked sick — not counted in hours or cost'
-								: off ? 'Day off — blocks this day, no hours'
-									: ( sh.onLeave ? 'Clash — this shift is on the member’s approved holiday'
-										: roleLabel( sh.role ) + ( sh.breakMins ? ` · ${ sh.breakMins }m unpaid break deducted` : '' ) );
+							const tip = sick ? __( 'Marked sick — not counted in hours or cost' )
+								: off ? __( 'Day off — blocks this day, no hours' )
+									: ( sh.onLeave ? __( 'Clash — this shift is on the member’s approved holiday' )
+										: ( sh.breakMins ? sprintf( __( '%1$s · %2$sm unpaid break deducted' ), roleLabel( sh.role ), sh.breakMins ) : roleLabel( sh.role ) ) );
 							return (
 								<Box
 									key={ sh.id }
@@ -358,7 +359,7 @@ export default function StaffRota( { staff, roles } ) {
 									sx={ {
 										bgcolor: off ? tokens.soft : ( sick ? tokens.redSoft : chipColor( sh, m ) ),
 										color: off ? tokens.muted : ( sick ? tokens.red : '#fff' ),
-										border: off ? `1px dashed ${ tokens.border2 }` : 'none',
+										border: off ? `1px dashed ${ tokens.border2 }` : 'none', // wording-ignore
 										borderRadius: '6px',
 										px: 0.75,
 										py: 0.4,
@@ -371,12 +372,12 @@ export default function StaffRota( { staff, roles } ) {
 										...( kind === 'past' ? { opacity: 0.55, filter: 'saturate(0.7)' } : {} ),
 									} }
 								>
-									{ off ? 'DAY OFF' : (
+									{ off ? __( 'DAY OFF' ) : (
 										<Box component="span" sx={ sick ? { textDecoration: 'line-through' } : {} }>{ sh.start }–{ sh.end }</Box>
 									) }
-									{ sick && <Box component="span" sx={ { display: 'block', fontSize: 10, fontWeight: 700 } }>SICK</Box> }
-									{ ! off && ! sick && sh.breakMins > 0 && <Box component="span" sx={ { display: 'block', fontSize: 9.5, fontWeight: 600, opacity: 0.85 } }>{ sh.breakMins }m break</Box> }
-									{ sh.onLeave && ! off && ! sick && <Box component="span" sx={ { display: 'block', fontSize: 10, fontWeight: 700 } }>⚠ on holiday</Box> }
+									{ sick && <Box component="span" sx={ { display: 'block', fontSize: 10, fontWeight: 700 } }>{ __( 'SICK' ) }</Box> }
+									{ ! off && ! sick && sh.breakMins > 0 && <Box component="span" sx={ { display: 'block', fontSize: 9.5, fontWeight: 600, opacity: 0.85 } }>{ sprintf( __( '%sm break' ), sh.breakMins ) }</Box> }
+									{ sh.onLeave && ! off && ! sick && <Box component="span" sx={ { display: 'block', fontSize: 10, fontWeight: 700 } }>{ __( '⚠ on holiday' ) }</Box> }
 								</Box>
 							);
 						} ) }
@@ -388,7 +389,7 @@ export default function StaffRota( { staff, roles } ) {
 							// Split shifts: a second (third…) shift on the same day.
 							<Box
 								onClick={ ( e ) => { e.stopPropagation(); openAddBlock( m, date ); } }
-								title="Add another shift this day (split shift)"
+								title={ __( 'Add another shift this day (split shift)' ) }
 								sx={ { display: 'flex', alignItems: 'center', justifyContent: 'center', py: 0.1, borderRadius: '6px', color: tokens.border2, cursor: 'pointer', '&:hover': { color: tokens.accent, bgcolor: tokens.soft } } }
 							>
 								<AddIcon sx={ { fontSize: 13 } } />
@@ -405,28 +406,28 @@ export default function StaffRota( { staff, roles } ) {
 			{ /* Week navigator */ }
 			<Stack direction="row" alignItems="center" spacing={ 1 } sx={ { mb: 1.5, flexWrap: 'wrap' } }>
 				<IconButton size="small" onClick={ () => setWeekStart( ( w ) => addDays( w, -7 ) ) } sx={ { border: `1px solid ${ tokens.border }`, borderRadius: 2 } }><ChevronLeftIcon fontSize="small" /></IconButton>
-				<Button size="small" variant="outlined" onClick={ () => setWeekStart( mondayOf( new Date() ) ) }>This week</Button>
+				<Button size="small" variant="outlined" onClick={ () => setWeekStart( mondayOf( new Date() ) ) }>{ __( 'This week' ) }</Button>
 				<IconButton size="small" onClick={ () => setWeekStart( ( w ) => addDays( w, 7 ) ) } sx={ { border: `1px solid ${ tokens.border }`, borderRadius: 2 } }><ChevronRightIcon fontSize="small" /></IconButton>
 				<Typography sx={ { fontWeight: 650, fontSize: 14, color: tokens.ink, ml: 1 } }>
-					Week of { days[ 0 ].toLocaleDateString( undefined, { day: 'numeric', month: 'short' } ) }
+					{ sprintf( __( 'Week of %s' ), days[ 0 ].toLocaleDateString( undefined, { day: 'numeric', month: 'short' } ) ) }
 				</Typography>
 				<Box sx={ { flex: 1 } } />
 				{ loading && <CircularProgress size={ 16 } /> }
-				<Chip label={ `${ totalHours.toFixed( 1 ) } h` } size="small" sx={ { bgcolor: tokens.soft, fontWeight: 600 } } />
-				<Chip label={ `${ money( totalCost ) } labour` } size="small" sx={ { bgcolor: tokens.accentSoft, color: tokens.accentDark, fontWeight: 600 } } />
+				<Chip label={ sprintf( __( '%s h' ), totalHours.toFixed( 1 ) ) } size="small" sx={ { bgcolor: tokens.soft, fontWeight: 600 } } />
+				<Chip label={ sprintf( __( '%s labour' ), money( totalCost ) ) } size="small" sx={ { bgcolor: tokens.accentSoft, color: tokens.accentDark, fontWeight: 600 } } />
 			</Stack>
 
 			{ /* View controls */ }
 			<Stack direction="row" alignItems="center" spacing={ 1.5 } sx={ { mb: 1.5, flexWrap: 'wrap' } }>
 				<ToggleButtonGroup size="small" exclusive value={ groupByRole ? 'role' : 'flat' } onChange={ ( e, v ) => v && setGroupByRole( v === 'role' ) }>
-					<ToggleButton value="role">Group by role</ToggleButton>
-					<ToggleButton value="flat">Flat list</ToggleButton>
+					<ToggleButton value="role">{ __( 'Group by role' ) }</ToggleButton>
+					<ToggleButton value="flat">{ __( 'Flat list' ) }</ToggleButton>
 				</ToggleButtonGroup>
 				<Stack direction="row" alignItems="center" spacing={ 0.75 }>
-					<Typography sx={ { fontSize: 12.5, color: tokens.muted } }>Colour</Typography>
+					<Typography sx={ { fontSize: 12.5, color: tokens.muted } }>{ __( 'Colour' ) }</Typography>
 					<ToggleButtonGroup size="small" exclusive value={ colorBy } onChange={ ( e, v ) => v && setColorBy( v ) }>
-						<ToggleButton value="role">Role</ToggleButton>
-						<ToggleButton value="staff">Staff</ToggleButton>
+						<ToggleButton value="role">{ __( 'Role' ) }</ToggleButton>
+						<ToggleButton value="staff">{ __( 'Staff' ) }</ToggleButton>
 					</ToggleButtonGroup>
 				</Stack>
 			</Stack>
@@ -435,23 +436,23 @@ export default function StaffRota( { staff, roles } ) {
 			{ pending.length > 0 && (
 				<Box sx={ { mb: 1.5, p: 1.5, borderRadius: '12px', border: `1px solid ${ tokens.amber }`, bgcolor: tokens.amberSoft } }>
 					<Typography sx={ { fontSize: 12, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: tokens.amber, mb: 1 } }>
-						Holiday requests · { pending.length } pending
+						{ sprintf( __( 'Holiday requests · %d pending' ), pending.length ) }
 					</Typography>
 					<Stack spacing={ 1 }>
 						{ pending.map( ( r ) => (
 							<Stack key={ r.id } direction="row" alignItems="center" spacing={ 1 } sx={ { bgcolor: tokens.surface, border: `1px solid ${ tokens.border }`, borderRadius: '10px', px: 1.25, py: 0.75 } }>
 								<Box sx={ { flex: 1, minWidth: 0 } }>
 									<Typography sx={ { fontSize: 13, fontWeight: 600, color: tokens.ink } }>
-										{ ( r.member && r.member.name ) || 'Unknown' }
-										{ r.thisWeek && <Box component="span" sx={ { ml: 0.75, fontSize: 11, fontWeight: 700, color: tokens.amber } }>this week</Box> }
+										{ ( r.member && r.member.name ) || __( 'Unknown' ) }
+										{ r.thisWeek && <Box component="span" sx={ { ml: 0.75, fontSize: 11, fontWeight: 700, color: tokens.amber } }>{ __( 'this week' ) }</Box> }
 									</Typography>
 									<Typography sx={ { fontSize: 12, color: tokens.muted } }>
-										{ fmtDay( r.from ) }{ r.to !== r.from ? ` – ${ fmtDay( r.to ) }` : '' } · { r.days } day{ Number( r.days ) === 1 ? '' : 's' }
+										{ fmtDay( r.from ) }{ r.to !== r.from ? ` – ${ fmtDay( r.to ) }` : '' } · { Number( r.days ) === 1 ? sprintf( __( '%s day' ), r.days ) : sprintf( __( '%s days' ), r.days ) }
 										{ r.note ? ` · ${ r.note }` : '' }
 									</Typography>
 								</Box>
-								<Button size="small" variant="contained" startIcon={ <CheckIcon /> } onClick={ () => setLeaveStatus( r.id, 'approved' ) }>Approve</Button>
-								<Button size="small" color="error" startIcon={ <CloseIcon /> } onClick={ () => setLeaveStatus( r.id, 'denied' ) }>Decline</Button>
+								<Button size="small" variant="contained" startIcon={ <CheckIcon /> } onClick={ () => setLeaveStatus( r.id, 'approved' ) }>{ __( 'Approve' ) }</Button>
+								<Button size="small" color="error" startIcon={ <CloseIcon /> } onClick={ () => setLeaveStatus( r.id, 'denied' ) }>{ __( 'Decline' ) }</Button>
 							</Stack>
 						) ) }
 					</Stack>
@@ -462,12 +463,12 @@ export default function StaffRota( { staff, roles } ) {
 				<Box sx={ { mb: 1.5, p: 1.5, borderRadius: '12px', border: `1px solid ${ tokens.border }`, bgcolor: tokens.accentSoft } }>
 					<Stack direction="row" alignItems="center" spacing={ 1 } sx={ { mb: todayShifts.length ? 1 : 0 } }>
 						<Typography sx={ { fontSize: 12, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: tokens.accentDark } }>
-							On today
+							{ __( 'On today' ) }
 						</Typography>
 						<Typography sx={ { fontSize: 12.5, color: tokens.muted } }>
-							{ todayShifts.length ? `${ workingCount } working` : 'Nobody scheduled' }
-							{ clashCount > 0 ? ` · ${ clashCount } on holiday ⚠` : '' }
-							{ absentCount > 0 ? ` · ${ absentCount } off/sick` : '' }
+							{ todayShifts.length ? sprintf( __( '%d working' ), workingCount ) : __( 'Nobody scheduled' ) }
+							{ clashCount > 0 ? ` · ${ sprintf( __( '%d on holiday ⚠' ), clashCount ) }` : '' }
+							{ absentCount > 0 ? ` · ${ sprintf( __( '%d off/sick' ), absentCount ) }` : '' }
 						</Typography>
 					</Stack>
 					{ todayShifts.length > 0 && (
@@ -475,12 +476,12 @@ export default function StaffRota( { staff, roles } ) {
 							{ todayShifts.map( ( s ) => (
 								<Stack key={ s.id } direction="row" alignItems="center" spacing={ 0.75 } sx={ { bgcolor: tokens.surface, border: `1px solid ${ s.onLeave ? tokens.amber : tokens.border }`, borderRadius: '999px', pl: 0.75, pr: 1.25, py: 0.5, opacity: s.onLeave ? 0.85 : 1 } }>
 									<Box sx={ { width: 8, height: 8, borderRadius: '50%', bgcolor: colorBy === 'role' ? roleColor( s.role ) : ( ( s.member && s.member.color ) || tokens.muted2 ), flexShrink: 0 } } />
-									<Typography sx={ { fontSize: 12.5, fontWeight: 600, color: tokens.ink } }>{ ( s.member && s.member.name ) || 'Unnamed' }</Typography>
+									<Typography sx={ { fontSize: 12.5, fontWeight: 600, color: tokens.ink } }>{ ( s.member && s.member.name ) || __( 'Unnamed' ) }</Typography>
 									<Typography sx={ { fontSize: 11.5, color: tokens.muted } }>
-										{ s.type === 'off' ? 'Day off' : s.type === 'sick' ? `${ roleLabel( s.role ) } · sick` : `${ roleLabel( s.role ) } · ${ s.start }–${ s.end }` }
+										{ s.type === 'off' ? __( 'Day off' ) : s.type === 'sick' ? sprintf( __( '%s · sick' ), roleLabel( s.role ) ) : `${ roleLabel( s.role ) } · ${ s.start }–${ s.end }` }
 									</Typography>
-									{ s.type === 'sick' && <Typography sx={ { fontSize: 11, fontWeight: 700, color: tokens.red } }>sick</Typography> }
-									{ s.onLeave && s.type !== 'off' && s.type !== 'sick' && <Typography sx={ { fontSize: 11, fontWeight: 700, color: tokens.amber } }>on holiday ⚠</Typography> }
+									{ s.type === 'sick' && <Typography sx={ { fontSize: 11, fontWeight: 700, color: tokens.red } }>{ __( 'sick' ) }</Typography> }
+									{ s.onLeave && s.type !== 'off' && s.type !== 'sick' && <Typography sx={ { fontSize: 11, fontWeight: 700, color: tokens.amber } }>{ __( 'on holiday ⚠' ) }</Typography> }
 								</Stack>
 							) ) }
 						</Stack>
@@ -493,7 +494,7 @@ export default function StaffRota( { staff, roles } ) {
 					{ /* Header */ }
 					<Stack direction="row" sx={ { bgcolor: tokens.soft, borderBottom: `1px solid ${ tokens.border }` } }>
 						<Box sx={ { width: NAME_W, flexShrink: 0, px: 1.5, py: 1, borderRight: `1px solid ${ tokens.border }` } }>
-							<Typography sx={ { fontSize: 12, fontWeight: 700, color: tokens.muted } }>Team</Typography>
+							<Typography sx={ { fontSize: 12, fontWeight: 700, color: tokens.muted } }>{ __( 'Team' ) }</Typography>
 						</Box>
 						{ days.map( ( d, i ) => {
 							const kind = dayKind( isoOf( d ) );
@@ -505,7 +506,7 @@ export default function StaffRota( { staff, roles } ) {
 										px: 1,
 										py: 0.75,
 										textAlign: 'center',
-										borderLeft: i ? `1px solid ${ tokens.border }` : 'none',
+										borderLeft: i ? `1px solid ${ tokens.border }` : 'none', // wording-ignore
 										bgcolor: DAY_BG[ kind ],
 										...( kind === 'today' ? { boxShadow: `inset 0 -2px 0 ${ tokens.accent }` } : {} ),
 									} }
@@ -518,7 +519,7 @@ export default function StaffRota( { staff, roles } ) {
 									) }
 									{ ( kind === 'today' || kind === 'tomorrow' ) && (
 										<Typography sx={ { fontSize: 9, fontWeight: 700, letterSpacing: '0.05em', textTransform: 'uppercase', color: tokens.accentDark, opacity: kind === 'tomorrow' ? 0.65 : 1 } }>
-											{ kind === 'today' ? 'Today' : 'Tomorrow' }
+											{ kind === 'today' ? __( 'Today' ) : __( 'Tomorrow' ) }
 										</Typography>
 									) }
 								</Box>
@@ -556,7 +557,7 @@ export default function StaffRota( { staff, roles } ) {
 				{ editing && (
 					<Box sx={ { p: 3 } }>
 						<Stack direction="row" alignItems="center" justifyContent="space-between" sx={ { mb: 2 } }>
-							<Typography variant="h6" sx={ { fontSize: 18 } }>{ editing.blocks.some( ( b ) => b.id ) ? 'Edit shifts' : 'Add shift' }</Typography>
+							<Typography variant="h6" sx={ { fontSize: 18 } }>{ editing.blocks.some( ( b ) => b.id ) ? __( 'Edit shifts' ) : __( 'Add shift' ) }</Typography>
 							<IconButton size="small" onClick={ () => setEditing( null ) }><CloseIcon fontSize="small" /></IconButton>
 						</Stack>
 						<Typography sx={ { fontSize: 13, color: tokens.muted, mb: 2 } }>
@@ -566,9 +567,9 @@ export default function StaffRota( { staff, roles } ) {
 							{ /* Working / day off / sick — a day off blocks the day with no
 							     hours; sick keeps the record but zeroes hours + cost. */ }
 							<ToggleButtonGroup size="small" exclusive value={ editing.type || 'work' } onChange={ ( e, v ) => v && setEditing( { ...editing, type: v } ) }>
-								<ToggleButton value="work">Working</ToggleButton>
-								<ToggleButton value="off">Day off</ToggleButton>
-								<ToggleButton value="sick">Sick</ToggleButton>
+								<ToggleButton value="work">{ __( 'Working' ) }</ToggleButton>
+								<ToggleButton value="off">{ __( 'Day off' ) }</ToggleButton>
+								<ToggleButton value="sick">{ __( 'Sick' ) }</ToggleButton>
 							</ToggleButtonGroup>
 							{ /* One row per block of hours; a split shift is just two rows.
 							     ✕ removes a row, "Add shift" appends the next one starting
@@ -577,18 +578,18 @@ export default function StaffRota( { staff, roles } ) {
 								<Stack spacing={ 1 }>
 									{ ( 'work' === ( editing.type || 'work' ) ? editing.blocks : editing.blocks.slice( 0, 1 ) ).map( ( b, i ) => (
 										<Stack key={ i } direction="row" spacing={ 1.5 } alignItems="center">
-											<TextField label={ i === 0 ? 'Start' : `Start (${ i + 1 })` } type="time" size="small" value={ b.start } onChange={ ( e ) => setBlock( i, { start: e.target.value } ) } sx={ { flex: 1 } } />
-											<TextField label={ i === 0 ? 'End' : `End (${ i + 1 })` } type="time" size="small" value={ b.end } onChange={ ( e ) => setBlock( i, { end: e.target.value } ) } sx={ { flex: 1 } } />
+											<TextField label={ i === 0 ? __( 'Start' ) : sprintf( __( 'Start (%d)' ), i + 1 ) } type="time" size="small" value={ b.start } onChange={ ( e ) => setBlock( i, { start: e.target.value } ) } sx={ { flex: 1 } } />
+											<TextField label={ i === 0 ? __( 'End' ) : sprintf( __( 'End (%d)' ), i + 1 ) } type="time" size="small" value={ b.end } onChange={ ( e ) => setBlock( i, { end: e.target.value } ) } sx={ { flex: 1 } } />
 											{ editing.blocks.length > 1 && (
-												<IconButton size="small" onClick={ () => removeBlock( i ) } title="Remove this block of hours" sx={ { color: tokens.muted, flexShrink: 0 } }>
+												<IconButton size="small" onClick={ () => removeBlock( i ) } title={ __( 'Remove this block of hours' ) } sx={ { color: tokens.muted, flexShrink: 0 } }>
 													<CloseIcon fontSize="small" />
 												</IconButton>
 											) }
 										</Stack>
 									) ) }
 									{ 'work' === ( editing.type || 'work' ) && (
-										<Button size="small" startIcon={ <AddIcon /> } onClick={ addBlock } sx={ { alignSelf: 'flex-start' } } title="Add another block of hours the same day (split shift)">
-											Add shift
+										<Button size="small" startIcon={ <AddIcon /> } onClick={ addBlock } sx={ { alignSelf: 'flex-start' } } title={ __( 'Add another block of hours the same day (split shift)' ) }>
+											{ __( 'Add shift' ) }
 										</Button>
 									) }
 									{ /* What the day adds up to, in plain terms — including a
@@ -599,9 +600,9 @@ export default function StaffRota( { staff, roles } ) {
 											{ editing.blocks.filter( ( b ) => b.start && b.end ).map( ( b ) => {
 												const sp = blockSpan( b );
 												const h = Math.round( ( ( sp.e - sp.s ) / 60 ) * 10 ) / 10;
-												return `${ b.start }–${ b.end } (${ h }h${ sp.e > 1440 ? ', past midnight' : '' })`;
+												return sp.e > 1440 ? sprintf( __( '%1$s–%2$s (%3$sh, past midnight)' ), b.start, b.end, h ) : sprintf( __( '%1$s–%2$s (%3$sh)' ), b.start, b.end, h );
 											} ).join( ' · ' ) }
-											{ editing.blocks.length > 1 ? ' — copying to other days copies the whole day.' : '' }
+											{ editing.blocks.length > 1 ? ` ${ __( '— copying to other days copies the whole day.' ) }` : '' }
 										</Typography>
 									) }
 									{ blockIssues( editing ).map( ( msg ) => (
@@ -610,18 +611,18 @@ export default function StaffRota( { staff, roles } ) {
 								</Stack>
 							) }
 							{ ( editing.type || 'work' ) === 'sick' && (
-								<Typography sx={ { fontSize: 12, color: tokens.red } }>Marked sick — kept on the rota for the record, but no hours or labour cost are counted.</Typography>
+								<Typography sx={ { fontSize: 12, color: tokens.red } }>{ __( 'Marked sick — kept on the rota for the record, but no hours or labour cost are counted.' ) }</Typography>
 							) }
-							<TextField select label="Role for this shift" size="small" value={ editing.role } onChange={ ( e ) => setEditing( { ...editing, role: e.target.value } ) } fullWidth>
+							<TextField select label={ __( 'Role for this shift' ) } size="small" value={ editing.role } onChange={ ( e ) => setEditing( { ...editing, role: e.target.value } ) } fullWidth>
 								{ roles.map( ( r ) => <MenuItem key={ r.key } value={ r.key }>{ r.label }</MenuItem> ) }
 							</TextField>
-							<TextField label="Note (optional)" size="small" value={ editing.note } onChange={ ( e ) => setEditing( { ...editing, note: e.target.value } ) } fullWidth />
+							<TextField label={ __( 'Note (optional)' ) } size="small" value={ editing.note } onChange={ ( e ) => setEditing( { ...editing, note: e.target.value } ) } fullWidth />
 
 							{ /* Copy to other days: tick the days, then ONE press of Save does
 						     the saving and the copying — the button says so. Available
 						     when creating too (make Monday, tick Tue–Fri, done). */ }
 							<Box sx={ { border: `1px solid ${ tokens.border }`, borderRadius: 2, p: 1.5 } }>
-								<Typography sx={ { fontSize: 12.5, fontWeight: 700, color: tokens.ink2, mb: 1 } }>Also copy to…</Typography>
+								<Typography sx={ { fontSize: 12.5, fontWeight: 700, color: tokens.ink2, mb: 1 } }>{ __( 'Also copy to…' ) }</Typography>
 								<Stack direction="row" spacing={ 0.75 } flexWrap="wrap" useFlexGap>
 									{ days.map( ( d, i ) => {
 										const date = isoOf( d );
@@ -642,19 +643,19 @@ export default function StaffRota( { staff, roles } ) {
 								</Stack>
 								{ copyTargets.length > 0 && (
 									<Typography sx={ { fontSize: 12, color: tokens.muted, mt: 1 } }>
-										Saving will also create this shift on { copyTargets.length } more day{ copyTargets.length === 1 ? '' : 's' } (days that already have one are skipped).
+										{ sprintf( _n( 'Saving will also create this shift on %d more day (days that already have one are skipped).', 'Saving will also create this shift on %d more days (days that already have one are skipped).', copyTargets.length ), copyTargets.length ) }
 									</Typography>
 								) }
 							</Box>
 
 							<Stack direction="row" alignItems="center" spacing={ 1 }>
 								{ editing.blocks.some( ( b ) => b.id ) && (
-									<Button color="error" size="small" startIcon={ <DeleteOutlineIcon /> } onClick={ () => setConfirmDel( true ) }>Delete day</Button>
+									<Button color="error" size="small" startIcon={ <DeleteOutlineIcon /> } onClick={ () => setConfirmDel( true ) }>{ __( 'Delete day' ) }</Button>
 								) }
 								<Box sx={ { flex: 1 } } />
-								<Button onClick={ () => setEditing( null ) } sx={ { color: tokens.muted } }>Cancel</Button>
+								<Button onClick={ () => setEditing( null ) } sx={ { color: tokens.muted } }>{ __( 'Cancel' ) }</Button>
 								<Button variant="contained" onClick={ saveShift } disabled={ blockIssues( editing ).length > 0 }>
-									{ copyTargets.length ? `Save + copy to ${ copyTargets.length } day${ copyTargets.length === 1 ? '' : 's' }` : ( editing.blocks.length > 1 ? `Save ${ editing.blocks.length } shifts` : 'Save shift' ) }
+									{ copyTargets.length ? sprintf( _n( 'Save + copy to %d day', 'Save + copy to %d days', copyTargets.length ), copyTargets.length ) : ( editing.blocks.length > 1 ? sprintf( __( 'Save %d shifts' ), editing.blocks.length ) : __( 'Save shift' ) ) }
 								</Button>
 							</Stack>
 						</Stack>
@@ -663,9 +664,9 @@ export default function StaffRota( { staff, roles } ) {
 			</Drawer>
 			<ConfirmDialog
 				open={ confirmDel }
-				title="Clear this day?"
-				message={ editing ? `${ editing.staffName }'s ${ editing.blocks.length > 1 ? `${ editing.blocks.length } shifts` : 'shift' } on this day will be removed from the rota.` : '' }
-				confirmLabel="Delete day"
+				title={ __( 'Clear this day?' ) }
+				message={ editing ? ( editing.blocks.length > 1 ? sprintf( __( '%1$s\'s %2$d shifts on this day will be removed from the rota.' ), editing.staffName, editing.blocks.length ) : sprintf( __( '%s\'s shift on this day will be removed from the rota.' ), editing.staffName ) ) : '' }
+				confirmLabel={ __( 'Delete day' ) }
 				onConfirm={ () => { setConfirmDel( false ); deleteDay(); } }
 				onCancel={ () => setConfirmDel( false ) }
 			/>

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 // Lightweight hash router so the admin app is deep-linkable and survives a
 // refresh. URLs look like admin.php?page=dinekit#/design or
 // #/builder/item/8 (a specific dish open in the editor).
-const VALID_VIEWS = [ 'home', 'reports', 'builder', 'design', 'qr', 'orders', 'kds', 'pos', 'hours', 'bookings', 'floor', 'events', 'guests', 'reviews', 'staff', 'support', 'integrations', 'emails', 'access', 'activity', 'settings' ];
+const VALID_VIEWS = [ 'home', 'reports', 'builder', 'design', 'qr', 'orders', 'kds', 'pos', 'hours', 'bookings', 'floor', 'events', 'guests', 'reviews', 'staff', 'support', 'integrations', 'emails', 'wording', 'languages', 'access', 'activity', 'settings' ];
 
 function parse() {
 	const raw = window.location.hash.replace( /^#\/?/, '' );

@@ -44,6 +44,7 @@ import EmptyState from './ui/EmptyState';
 import { ListSkeleton } from './ui/Skeletons';
 import PageTour from './PageTour';
 import ConfirmDialog from './ui/ConfirmDialog';
+import { __, _n, sprintf, tx } from '../lib/i18n';
 
 // Canvas geometry, the design space and the fit maths all live in lib/floor.js
 // so the editor and the read-only floor (FloorCanvas) share one contract. This
@@ -132,7 +133,7 @@ export default function FloorPlan() {
 	const zones = useMemo( () => {
 		const list = areas.map( ( a ) => ( { id: a.id, name: a.name } ) );
 		if ( unzonedCount > 0 ) {
-			list.push( { id: 0, name: 'Unzoned' } );
+			list.push( { id: 0, name: __( 'Unzoned' ) } );
 		}
 		return list;
 	}, [ areas, unzonedCount ] );
@@ -173,7 +174,7 @@ export default function FloorPlan() {
 	// Deleting a zone is destructive (it can take tables — and their bookings —
 	// with it), so open a dialog that first checks what it would affect.
 	const askDeleteZone = async ( id ) => {
-		const name = areas.find( ( a ) => a.id === id )?.name || 'this zone';
+		const name = areas.find( ( a ) => a.id === id )?.name || __( 'this zone' );
 		setMoveTo( 0 ); // default: keep the tables, just un-zone them.
 		setZoneDel( { id, name, tables: [], upcoming: [], loading: true, error: '' } );
 		try {
@@ -185,7 +186,7 @@ export default function FloorPlan() {
 					: z
 			);
 		} catch ( e ) {
-			setZoneDel( ( z ) => ( z && z.id === id ? { ...z, loading: false, error: e.message || 'Could not read the zone.' } : z ) );
+			setZoneDel( ( z ) => ( z && z.id === id ? { ...z, loading: false, error: e.message || __( 'Could not read the zone.' ) } : z ) );
 		}
 	};
 
@@ -215,7 +216,7 @@ export default function FloorPlan() {
 			setSelectedId( null );
 			setZoneDel( null );
 		} catch ( e ) {
-			setZoneDel( ( z ) => ( z ? { ...z, error: e.message || 'Could not delete the zone.' } : z ) );
+			setZoneDel( ( z ) => ( z ? { ...z, error: e.message || __( 'Could not delete the zone.' ) } : z ) );
 		} finally {
 			setZoneDelBusy( false );
 		}
@@ -235,13 +236,13 @@ export default function FloorPlan() {
 	const askDeleteTable = async ( id ) => {
 		const t = tables.find( ( x ) => x.id === id );
 		const joins = combosForTable( id ).map( ( c ) => c.name );
-		setTableDel( { id, name: t?.name || 'this table', upcoming: [], joins, loading: true, error: '' } );
+		setTableDel( { id, name: t?.name || __( 'this table' ), upcoming: [], joins, loading: true, error: '' } );
 		try {
 			const impact = await api.getTableImpact( id );
 			setReassign( defaultReassign( impact.upcoming || [] ) );
 			setTableDel( ( d ) => ( d && d.id === id ? { ...d, upcoming: impact.upcoming || [], loading: false } : d ) );
 		} catch ( e ) {
-			setTableDel( ( d ) => ( d && d.id === id ? { ...d, loading: false, error: e.message || 'Could not read the table.' } : d ) );
+			setTableDel( ( d ) => ( d && d.id === id ? { ...d, loading: false, error: e.message || __( 'Could not read the table.' ) } : d ) );
 		}
 	};
 
@@ -257,7 +258,7 @@ export default function FloorPlan() {
 			setSelectedId( null );
 			setTableDel( null );
 		} catch ( e ) {
-			setTableDel( ( d ) => ( d ? { ...d, error: e.message || 'Could not delete the table.' } : d ) );
+			setTableDel( ( d ) => ( d ? { ...d, error: e.message || __( 'Could not delete the table.' ) } : d ) );
 		} finally {
 			setTableDelBusy( false );
 		}
@@ -461,7 +462,7 @@ export default function FloorPlan() {
 	if ( loading ) {
 		return (
 			<Page>
-				<PageHeader title="Floor Plan" />
+				<PageHeader title={ __( 'Floor Plan' ) } />
 				<ListSkeleton rows={ 4 } />
 			</Page>
 		);
@@ -472,18 +473,18 @@ export default function FloorPlan() {
 	return (
 		<Page>
 			<PageHeader
-				title="Floor Plan"
-				subtitle="Arrange your real tables, then join tables that can be pushed together for bigger parties. Availability is worked out from this."
+				title={ __( 'Floor Plan' ) }
+				subtitle={ __( 'Arrange your real tables, then join tables that can be pushed together for bigger parties. Availability is worked out from this.' ) }
 				actions={
 					<>
 						<Chip
 							icon={ <TableRestaurantIcon sx={ { fontSize: 16 } } /> }
-							label={ `${ tables.length } table${ tables.length === 1 ? '' : 's' }` }
+							label={ sprintf( _n( '%d table', '%d tables', tables.length ), tables.length ) }
 							sx={ { bgcolor: tokens.soft, color: tokens.ink2, fontWeight: 600 } }
 						/>
 						<Chip
 							icon={ <EventSeatIcon sx={ { fontSize: 16 } } /> }
-							label={ `${ totalSeats } covers` }
+							label={ sprintf( _n( '%d cover', '%d covers', totalSeats ), totalSeats ) }
 							sx={ { bgcolor: tokens.accentSoft, color: tokens.accentDark, fontWeight: 600 } }
 						/>
 						<ToggleButtonGroup
@@ -492,9 +493,9 @@ export default function FloorPlan() {
 							value={ viewMode }
 							onChange={ ( e, v ) => v && setViewMode( v ) }
 						>
-							<ToggleButton value="plan"><GridViewIcon sx={ { fontSize: 16, mr: 0.5 } } /> Plan</ToggleButton>
-							<ToggleButton value="list"><ViewListIcon sx={ { fontSize: 17, mr: 0.5 } } /> List</ToggleButton>
-							<ToggleButton value="history"><HistoryIcon sx={ { fontSize: 17, mr: 0.5 } } /> History</ToggleButton>
+							<ToggleButton value="plan"><GridViewIcon sx={ { fontSize: 16, mr: 0.5 } } /> { __( 'Plan' ) }</ToggleButton>
+							<ToggleButton value="list"><ViewListIcon sx={ { fontSize: 17, mr: 0.5 } } /> { __( 'List' ) }</ToggleButton>
+							<ToggleButton value="history"><HistoryIcon sx={ { fontSize: 17, mr: 0.5 } } /> { __( 'History' ) }</ToggleButton>
 						</ToggleButtonGroup>
 					</>
 				}
@@ -502,12 +503,12 @@ export default function FloorPlan() {
 
 			<PageTour
 				id="floor"
-				title="Designing your floor"
+				title={ __( 'Designing your floor' ) }
 				points={ [
-					'Add a zone (a room or area), then “Add table” and drag tables to match your real layout.',
-					'Click a table to set seats, party sizes, shape and zone — or mark it Out of service.',
-					'“Join tables” groups tables that push together for bigger parties.',
-					'Switch to List view for a quick overview; availability is worked out from all this.',
+					__( 'Add a zone (a room or area), then “Add table” and drag tables to match your real layout.' ),
+					__( 'Click a table to set seats, party sizes, shape and zone — or mark it Out of service.' ),
+					__( '“Join tables” groups tables that push together for bigger parties.' ),
+					__( 'Switch to List view for a quick overview; availability is worked out from all this.' ),
 				] }
 			/>
 
@@ -543,14 +544,14 @@ export default function FloorPlan() {
 				} ) }
 				<Stack direction="row" spacing={ 0.5 } alignItems="center">
 					<TextField
-						placeholder="Add zone (e.g. Terrace)"
+						placeholder={ __( 'Add zone (e.g. Terrace)' ) }
 						value={ newArea }
 						onChange={ ( e ) => setNewArea( e.target.value ) }
 						onKeyDown={ ( e ) => e.key === 'Enter' && addArea() }
 						sx={ { width: 170 } }
 					/>
 					<Button size="small" startIcon={ <AddIcon /> } onClick={ addArea } disabled={ busy || ! newArea.trim() }>
-						Zone
+						{ __( 'Zone' ) }
 					</Button>
 				</Stack>
 			</Stack>
@@ -558,8 +559,8 @@ export default function FloorPlan() {
 			{ noZones ? (
 				<EmptyState
 					icon={ <TableRestaurantIcon /> }
-					title="Add a zone to start"
-					description="A zone is a room or area — Main Restaurant, Terrace, Bar. Then drop your tables in."
+					title={ __( 'Add a zone to start' ) }
+					description={ __( 'A zone is a room or area — Main Restaurant, Terrace, Bar. Then drop your tables in.' ) }
 				/>
 			) : (
 				<Stack direction={ { xs: 'column', md: 'row' } } spacing={ 2 } alignItems={ { xs: 'stretch', md: 'flex-start' } }>
@@ -578,17 +579,17 @@ export default function FloorPlan() {
 						<Stack direction="row" justifyContent="space-between" alignItems="center" sx={ { mb: 1, flexWrap: 'wrap', gap: 1 } }>
 							<Typography sx={ { fontSize: 13, color: tokens.muted } }>
 								{ joinMode
-									? 'Click tables to join them together'
-									: `${ zoneTables.length } table${ zoneTables.length === 1 ? '' : 's' } in this zone · drag to arrange` }
+									? __( 'Click tables to join them together' )
+									: sprintf( _n( '%d table in this zone · drag to arrange', '%d tables in this zone · drag to arrange', zoneTables.length ), zoneTables.length ) }
 							</Typography>
 							<Stack direction="row" spacing={ 1 }>
 								{ joinMode ? (
 									<>
 										<Button size="small" variant="contained" onClick={ createCombo } disabled={ joinSel.length < 2 }>
-											Join { joinSel.length || '' } tables
+											{ joinSel.length ? sprintf( _n( 'Join %d table', 'Join %d tables', joinSel.length ), joinSel.length ) : __( 'Join tables' ) }
 										</Button>
 										<Button size="small" onClick={ () => { setJoinMode( false ); setJoinSel( [] ); } } sx={ { color: tokens.muted } }>
-											Cancel
+											{ __( 'Cancel' ) }
 										</Button>
 									</>
 								) : (
@@ -600,13 +601,13 @@ export default function FloorPlan() {
 											disabled={ zoneTables.length < 2 }
 											sx={ { color: tokens.accent } }
 										>
-											Join tables
+											{ __( 'Join tables' ) }
 										</Button>
 										<Button size="small" variant="outlined" startIcon={ <AddIcon /> } onClick={ addTable }>
-											Add table
+											{ __( 'Add table' ) }
 										</Button>
 										{ fsSupported && (
-											<Tooltip title={ isFull ? 'Exit full screen' : 'Full screen — more room to arrange on a tablet' }>
+											<Tooltip title={ isFull ? __( 'Exit full screen' ) : __( 'Full screen — more room to arrange on a tablet' ) }>
 												<IconButton size="small" onClick={ toggleFull } sx={ { color: tokens.muted } }>
 													{ isFull ? <FullscreenExitIcon fontSize="small" /> : <FullscreenIcon fontSize="small" /> }
 												</IconButton>
@@ -625,12 +626,12 @@ export default function FloorPlan() {
 							sx={ {
 								position: 'relative',
 								width: '100%',
-								height: isFull ? 'calc(100vh - 92px)' : FIT_HEIGHT,
+								height: isFull ? 'calc(100vh - 92px)' : FIT_HEIGHT, // wording-ignore
 								overflow: 'auto',
 								WebkitOverflowScrolling: 'touch',
 								borderRadius: '12px',
 								border: `1px solid ${ joinMode ? tokens.accent : tokens.border }`,
-								boxShadow: joinMode ? `0 0 0 3px ${ tokens.accentSoft }` : `inset 0 1px 3px rgba(24,24,27,.03)`,
+								boxShadow: joinMode ? `0 0 0 3px ${ tokens.accentSoft }` : `inset 0 1px 3px rgba(24,24,27,.03)`, // wording-ignore
 								bgcolor: '#fbfbfd',
 								transition: 'border-color .2s ease, box-shadow .2s ease',
 							} }
@@ -655,7 +656,7 @@ export default function FloorPlan() {
 						>
 							{ zoneTables.length === 0 && (
 								<Box sx={ { position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: tokens.muted2, fontSize: 14, pointerEvents: 'none' } }>
-									No tables here yet — click “Add table”.
+									{ __( 'No tables here yet — click “Add table”.' ) }
 								</Box>
 							) }
 							{ zoneTables.map( ( t ) => {
@@ -668,7 +669,7 @@ export default function FloorPlan() {
 								// joins blends both soft tints so you can see the grouping.
 								const tTints = inCombo ? tintsForTable( t.id ) : [];
 								const joinBg = tTints.length > 1
-									? `linear-gradient(135deg, ${ tTints.map( ( x ) => x.bg ).join( ', ' ) })`
+									? `linear-gradient(135deg, ${ tTints.map( ( x ) => x.bg ).join( ', ' ) })` // wording-ignore
 									: tTints.length === 1 ? tTints[ 0 ].bg : null;
 								const joinFg = tTints.length ? tTints[ 0 ].fg : null;
 								return (
@@ -687,10 +688,10 @@ export default function FloorPlan() {
 											transform: `rotate(${ t.rotation || 0 }deg)`,
 											borderRadius: s.radius,
 											background: isPicked ? tokens.accent : isSel ? tokens.accentSoft : isMaint ? tokens.soft : ( joinBg || tokens.surface ),
-											border: `${ isPicked ? '2px dashed' : isSel ? '2px solid' : isMaint ? '1.5px dashed' : '1.5px solid' } ${ isPicked || isSel ? tokens.accent : isMaint ? tokens.amber : ( joinFg || tokens.border2 ) }`,
+											border: `${ isPicked ? '2px dashed' : isSel ? '2px solid' : isMaint ? '1.5px dashed' : '1.5px solid' } ${ isPicked || isSel ? tokens.accent : isMaint ? tokens.amber : ( joinFg || tokens.border2 ) }`, // wording-ignore
 											opacity: isMaint && ! isSel ? 0.72 : 1,
 											boxShadow: isPicked
-												? '0 4px 12px rgba(79,70,229,.35)'
+												? '0 4px 12px rgba(79,70,229,.35)' // wording-ignore
 												: isSel
 													? `0 0 0 3px ${ tokens.accentSoft }, ${ tokens.shadowSm }`
 													: tokens.shadowSm,
@@ -702,7 +703,7 @@ export default function FloorPlan() {
 											lineHeight: 1.1,
 											userSelect: 'none',
 											transition: 'box-shadow .15s ease, background-color .15s ease',
-											'&:hover': { boxShadow: isPicked ? '0 4px 12px rgba(79,70,229,.35)' : tokens.shadowMd },
+											'&:hover': { boxShadow: isPicked ? '0 4px 12px rgba(79,70,229,.35)' : tokens.shadowMd }, // wording-ignore
 											'&:active': { cursor: joinMode ? 'pointer' : 'grabbing' },
 										} }
 									>
@@ -727,7 +728,7 @@ export default function FloorPlan() {
 											<Typography sx={ { fontSize: labelFont, fontWeight: 650, color: isPicked ? '#fff' : tokens.ink } }>{ t.name }</Typography>
 											{ scale >= 0.55 && (
 												<Typography sx={ { fontSize: subFont, fontWeight: 550, color: isPicked ? 'rgba(255,255,255,0.85)' : isSel ? tokens.accentDark : tokens.muted } }>
-													{ t.seats } seats
+													{ sprintf( _n( '%s seat', '%s seats', t.seats ), t.seats ) }
 												</Typography>
 											) }
 										</Box>
@@ -741,7 +742,7 @@ export default function FloorPlan() {
 													height: 16,
 													borderRadius: '50%',
 													background: tTints.length > 1
-														? `linear-gradient(135deg, ${ tTints.map( ( x ) => x.fg ).join( ', ' ) })`
+														? `linear-gradient(135deg, ${ tTints.map( ( x ) => x.fg ).join( ', ' ) })` // wording-ignore
 														: ( joinFg || tokens.accent ),
 													border: '1.5px solid #fff',
 													display: 'flex',
@@ -807,9 +808,9 @@ export default function FloorPlan() {
 						{ combos.length > 0 && (
 							<Box sx={ { mt: 2 } }>
 								<Typography variant="subtitle2" sx={ { color: tokens.ink2, mb: 1 } }>
-									Table combinations
+									{ __( 'Table combinations' ) }
 									<Typography component="span" sx={ { color: tokens.muted2, fontWeight: 600, ml: 1 } }>
-										offered top-first when no single table fits
+										{ __( 'offered top-first when no single table fits' ) }
 									</Typography>
 								</Typography>
 								<Stack spacing={ 1 }>
@@ -837,10 +838,10 @@ export default function FloorPlan() {
 													{ c.tables.map( ( id ) => (
 														<Chip key={ id } label={ byId[ id ]?.name || `#${ id }` } size="small" sx={ { bgcolor: tint.bg, color: tint.fg, fontWeight: 700 } } />
 													) ) }
-													<Chip label={ `${ seats } seats` } size="small" sx={ { bgcolor: tint.bg, color: tint.fg, fontWeight: 700 } } />
+													<Chip label={ sprintf( _n( '%s seat', '%s seats', seats ), seats ) } size="small" sx={ { bgcolor: tint.bg, color: tint.fg, fontWeight: 700 } } />
 												</Stack>
 												<TextField
-													label="Min"
+													label={ __( 'Min' ) }
 													type="number"
 													size="small"
 													value={ c.min }
@@ -848,14 +849,14 @@ export default function FloorPlan() {
 													sx={ { width: 74 } }
 												/>
 												<TextField
-													label="Max"
+													label={ __( 'Max' ) }
 													type="number"
 													size="small"
 													value={ c.max }
 													onChange={ ( e ) => patchCombo( c.id, { max: Math.max( 1, parseInt( e.target.value, 10 ) || 1 ) } ) }
 													sx={ { width: 74 } }
 												/>
-												<Tooltip title="Delete combination">
+												<Tooltip title={ __( 'Delete combination' ) }>
 													<IconButton size="small" onClick={ () => removeCombo( c.id ) } sx={ { color: tokens.muted2 } }>
 														<DeleteOutlineIcon fontSize="small" />
 													</IconButton>
@@ -904,26 +905,24 @@ export default function FloorPlan() {
 				<>
 					<Divider sx={ { my: 3 } } />
 					<Typography sx={ { fontSize: 13, color: tokens.muted } }>
-						Tip: <strong>Join tables</strong> for parties too big for one table — set the combined
-						min/max covers, and the order decides which join is offered first (put your best fit at the
-						top). A booked join blocks all its tables.
+						{ tx( __( 'Tip: %1$s for parties too big for one table — set the combined min/max covers, and the order decides which join is offered first (put your best fit at the top). A booked join blocks all its tables.' ), <strong>{ __( 'Join tables' ) }</strong> ) }
 					</Typography>
 				</>
 			) }
 
 			<ConfirmDialog
 				open={ !! zoneDel }
-				title={ zoneDel ? `Delete “${ zoneDel.name }”?` : '' }
+				title={ zoneDel ? sprintf( __( 'Delete “%s”?' ), zoneDel.name ) : '' }
 				message={
 					! zoneDel
 						? ''
 						: zoneDel.loading
-							? 'Checking what this zone contains…'
+							? __( 'Checking what this zone contains…' )
 							: zoneDel.tables.length
-								? `This zone has ${ zoneDel.tables.length } table${ zoneDel.tables.length === 1 ? '' : 's' } (${ zoneDel.tables.reduce( ( s, t ) => s + ( t.seats || 0 ), 0 ) } covers). Choose what happens to them.`
-								: 'This zone is empty — deleting it can’t be undone.'
+								? sprintf( _n( 'This zone has %1$d table (%2$d covers). Choose what happens to them.', 'This zone has %1$d tables (%2$d covers). Choose what happens to them.', zoneDel.tables.length ), zoneDel.tables.length, zoneDel.tables.reduce( ( s, t ) => s + ( t.seats || 0 ), 0 ) )
+								: __( 'This zone is empty — deleting it can’t be undone.' )
 				}
-				confirmLabel="Delete zone"
+				confirmLabel={ __( 'Delete zone' ) }
 				busy={ zoneDelBusy }
 				confirmDisabled={ !! zoneDel && zoneDel.loading }
 				onCancel={ () => setZoneDel( null ) }
@@ -935,18 +934,18 @@ export default function FloorPlan() {
 								<>
 									<TextField
 										select
-										label="What happens to the tables?"
+										label={ __( 'What happens to the tables?' ) }
 										size="small"
 										value={ moveTo }
 										onChange={ ( e ) => setMoveTo( Number( e.target.value ) ) }
 										fullWidth
 									>
-										<MenuItem value={ 0 }>Move them to Unzoned</MenuItem>
+										<MenuItem value={ 0 }>{ __( 'Move them to Unzoned' ) }</MenuItem>
 										{ areas.filter( ( a ) => a.id !== zoneDel.id ).map( ( a ) => (
-											<MenuItem key={ a.id } value={ a.id }>Move them to { a.name }</MenuItem>
+											<MenuItem key={ a.id } value={ a.id }>{ sprintf( __( 'Move them to %s' ), a.name ) }</MenuItem>
 										) ) }
 										<MenuItem value={ -1 }>
-											Delete the { zoneDel.tables.length } table{ zoneDel.tables.length === 1 ? '' : 's' } too
+											{ sprintf( _n( 'Delete the %d table too', 'Delete the %d tables too', zoneDel.tables.length ), zoneDel.tables.length ) }
 										</MenuItem>
 									</TextField>
 									{ moveTo === -1 && (
@@ -970,15 +969,15 @@ export default function FloorPlan() {
 
 			<ConfirmDialog
 				open={ !! tableDel }
-				title={ tableDel ? `Delete “${ tableDel.name }”?` : '' }
+				title={ tableDel ? sprintf( __( 'Delete “%s”?' ), tableDel.name ) : '' }
 				message={
 					! tableDel
 						? ''
 						: tableDel.loading
-							? 'Checking for upcoming bookings…'
-							: 'The table is removed from the plan but kept in History, so you can restore it later.'
+							? __( 'Checking for upcoming bookings…' )
+							: __( 'The table is removed from the plan but kept in History, so you can restore it later.' )
 				}
-				confirmLabel="Delete table"
+				confirmLabel={ __( 'Delete table' ) }
 				busy={ tableDelBusy }
 				confirmDisabled={ !! tableDel && tableDel.loading }
 				onCancel={ () => setTableDel( null ) }
@@ -988,7 +987,7 @@ export default function FloorPlan() {
 						<Stack spacing={ 1.25 }>
 							{ tableDel.joins && tableDel.joins.length > 0 && (
 								<Typography sx={ { fontSize: 12.5, color: tokens.ink2 } }>
-									Joined in { tableDel.joins.join( ', ' ) } — deleting it breaks that join.
+									{ sprintf( __( 'Joined in %s — deleting it breaks that join.' ), tableDel.joins.join( ', ' ) ) }
 								</Typography>
 							) }
 							{ ! tableDel.loading && tableDel.upcoming.length > 0 && (
@@ -1010,13 +1009,13 @@ export default function FloorPlan() {
 			<ConfirmDialog
 				open={ !! zoneMove }
 				destructive={ false }
-				title="Break this join?"
+				title={ __( 'Break this join?' ) }
 				message={
 					zoneMove
-						? `${ byId[ zoneMove.id ]?.name || 'This table' } is joined in ${ zoneMove.names }. Moving it to another zone will break that join.`
+						? sprintf( __( '%1$s is joined in %2$s. Moving it to another zone will break that join.' ), byId[ zoneMove.id ]?.name || __( 'This table' ), zoneMove.names )
 						: ''
 				}
-				confirmLabel="Move &amp; break join"
+				confirmLabel={ __( 'Move & break join' ) }
 				onConfirm={ confirmZoneMove }
 				onCancel={ () => setZoneMove( null ) }
 			/>
@@ -1032,7 +1031,7 @@ function FloorListView( { zones, tables, combos, selectedId, onSelect } ) {
 	const toggle = ( id ) => setCollapsed( ( c ) => ( { ...c, [ id ]: ! c[ id ] } ) );
 
 	if ( ! zones.length ) {
-		return <Typography sx={ { fontSize: 13, color: tokens.muted } }>Add a zone and some tables to see them here.</Typography>;
+		return <Typography sx={ { fontSize: 13, color: tokens.muted } }>{ __( 'Add a zone and some tables to see them here.' ) }</Typography>;
 	}
 
 	return (
@@ -1053,12 +1052,12 @@ function FloorListView( { zones, tables, combos, selectedId, onSelect } ) {
 							<KeyboardArrowDownIcon sx={ { fontSize: 20, color: tokens.muted, transform: open ? 'none' : 'rotate(-90deg)', transition: 'transform .15s' } } />
 							<Typography sx={ { fontWeight: 700, color: tokens.ink, flex: 1 } }>{ z.name }</Typography>
 							<Typography sx={ { fontSize: 12.5, color: tokens.muted } }>
-								{ zt.length } table{ zt.length === 1 ? '' : 's' } · { seats } covers
+								{ sprintf( _n( '%1$d table · %2$d covers', '%1$d tables · %2$d covers', zt.length ), zt.length, seats ) }
 							</Typography>
 						</Stack>
 						<Collapse in={ open } unmountOnExit>
 							{ zt.length === 0 ? (
-								<Typography sx={ { fontSize: 13, color: tokens.muted2, px: 2, py: 1.5 } }>No tables in this zone.</Typography>
+								<Typography sx={ { fontSize: 13, color: tokens.muted2, px: 2, py: 1.5 } }>{ __( 'No tables in this zone.' ) }</Typography>
 							) : (
 								zt.map( ( t ) => (
 									<Stack
@@ -1078,13 +1077,13 @@ function FloorListView( { zones, tables, combos, selectedId, onSelect } ) {
 									>
 										<Typography sx={ { fontWeight: 650, color: tokens.ink, width: 90 } }>{ t.name }</Typography>
 										<Typography sx={ { fontSize: 13, color: tokens.muted, flex: 1 } }>
-											{ t.seats } seats · party { t.min }–{ t.max } · { ( SHAPES[ t.shape ] || SHAPES.round ).label }
+											{ sprintf( _n( '%1$s seat · party %2$s–%3$s · %4$s', '%1$s seats · party %2$s–%3$s · %4$s', t.seats ), t.seats, t.min, t.max, ( SHAPES[ t.shape ] || SHAPES.round ).label ) }
 										</Typography>
 										{ joinedIds.has( t.id ) && (
-											<Chip icon={ <LinkIcon sx={ { fontSize: 14 } } /> } label="Joined" size="small" sx={ { bgcolor: tokens.accentSoft, color: tokens.accentDark, fontWeight: 600, height: 22 } } />
+											<Chip icon={ <LinkIcon sx={ { fontSize: 14 } } /> } label={ __( 'Joined' ) } size="small" sx={ { bgcolor: tokens.accentSoft, color: tokens.accentDark, fontWeight: 600, height: 22 } } />
 										) }
 										{ 'maintenance' === t.status && (
-											<Chip icon={ <BuildIcon sx={ { fontSize: 13 } } /> } label="Out of service" size="small" sx={ { bgcolor: tokens.amberSoft, color: tokens.amber, fontWeight: 600, height: 22 } } />
+											<Chip icon={ <BuildIcon sx={ { fontSize: 13 } } /> } label={ __( 'Out of service' ) } size="small" sx={ { bgcolor: tokens.amberSoft, color: tokens.amber, fontWeight: 600, height: 22 } } />
 										) }
 									</Stack>
 								) )
@@ -1112,27 +1111,27 @@ function TableProps( { table, areas, onChange, onChangeZone, onDelete, onClose }
 	return (
 		<Box sx={ { width: { xs: '100%', md: 264 }, flexShrink: 0, bgcolor: tokens.surface, border: `1px solid ${ tokens.border }`, borderRadius: '12px', p: 2, boxShadow: tokens.shadowMd } }>
 			<Stack direction="row" alignItems="center" justifyContent="space-between" sx={ { mb: 1.5 } }>
-				<Typography sx={ { color: tokens.ink, fontWeight: 650, fontSize: 14 } }>Table settings</Typography>
+				<Typography sx={ { color: tokens.ink, fontWeight: 650, fontSize: 14 } }>{ __( 'Table settings' ) }</Typography>
 				<IconButton size="small" onClick={ onClose } sx={ { color: tokens.muted2 } }>
 					<CloseIcon fontSize="small" />
 				</IconButton>
 			</Stack>
 			<Stack spacing={ 1.5 }>
 				<TextField
-					label="Name"
+					label={ __( 'Name' ) }
 					size="small"
 					value={ table.name }
 					onChange={ ( e ) => onChange( { name: e.target.value } ) }
 					fullWidth
 				/>
-				{ num( 'Seats', 'seats' ) }
+				{ num( __( 'Seats' ), 'seats' ) }
 				<Stack direction="row" spacing={ 1 }>
-					{ num( 'Min party', 'min' ) }
-					{ num( 'Max party', 'max' ) }
+					{ num( __( 'Min party' ), 'min' ) }
+					{ num( __( 'Max party' ), 'max' ) }
 				</Stack>
 				<TextField
 					select
-					label="Shape"
+					label={ __( 'Shape' ) }
 					size="small"
 					value={ table.shape || 'round' }
 					onChange={ ( e ) => onChange( { shape: e.target.value } ) }
@@ -1147,16 +1146,16 @@ function TableProps( { table, areas, onChange, onChangeZone, onDelete, onClose }
 				<Stack direction="row" spacing={ 1 } alignItems="flex-end">
 					<TextField
 						select
-						label="Zone"
+						label={ __( 'Zone' ) }
 						size="small"
 						value={ table.areaId || 0 }
 						onChange={ ( e ) => onChangeZone( Number( e.target.value ) ) }
 						sx={ { flex: 1 } }
 					>
-						<MenuItem value={ 0 }>Unzoned</MenuItem>
+						<MenuItem value={ 0 }>{ __( 'Unzoned' ) }</MenuItem>
 						{ areas.map( ( a ) => <MenuItem key={ a.id } value={ a.id }>{ a.name }</MenuItem> ) }
 					</TextField>
-					<Tooltip title="Rotate 90°">
+					<Tooltip title={ __( 'Rotate 90°' ) }>
 						<IconButton
 							onClick={ () => onChange( { rotation: ( ( table.rotation || 0 ) + 90 ) % 360 } ) }
 							sx={ { border: `1px solid ${ tokens.border }`, borderRadius: 2, width: 40, height: 40 } }
@@ -1168,7 +1167,7 @@ function TableProps( { table, areas, onChange, onChangeZone, onDelete, onClose }
 				<Stack direction="row" alignItems="center" justifyContent="space-between" sx={ { bgcolor: tokens.soft, borderRadius: 2, px: 1.25, py: 0.5 } }>
 					<Stack direction="row" alignItems="center" spacing={ 0.75 }>
 						<BuildIcon sx={ { fontSize: 16, color: 'maintenance' === table.status ? tokens.amber : tokens.muted2 } } />
-						<Typography sx={ { fontSize: 13, fontWeight: 600, color: tokens.ink2 } }>Out of service</Typography>
+						<Typography sx={ { fontSize: 13, fontWeight: 600, color: tokens.ink2 } }>{ __( 'Out of service' ) }</Typography>
 					</Stack>
 					<Switch
 						size="small"
@@ -1183,7 +1182,7 @@ function TableProps( { table, areas, onChange, onChangeZone, onDelete, onClose }
 					onClick={ onDelete }
 					sx={ { justifyContent: 'flex-start' } }
 				>
-					Delete table
+					{ __( 'Delete table' ) }
 				</Button>
 			</Stack>
 		</Box>
@@ -1202,11 +1201,11 @@ function ReassignList( { upcoming, reassign, onSet, onAuto, onKeep } ) {
 		<Box sx={ { bgcolor: tokens.soft, border: `1px solid ${ tokens.border }`, borderRadius: '10px', p: 1.25 } }>
 			<Stack direction="row" alignItems="center" justifyContent="space-between" sx={ { mb: 0.75 } }>
 				<Typography sx={ { fontSize: 13, fontWeight: 700, color: tokens.ink2 } }>
-					{ upcoming.length } upcoming booking{ upcoming.length === 1 ? '' : 's' } to move
+					{ sprintf( _n( '%d upcoming booking to move', '%d upcoming bookings to move', upcoming.length ), upcoming.length ) }
 				</Typography>
 				<Stack direction="row" spacing={ 0.5 }>
-					<Button size="small" variant="text" onClick={ onAuto } sx={ { color: tokens.accent, minWidth: 0 } }>Auto-assign</Button>
-					<Button size="small" variant="text" onClick={ onKeep } sx={ { color: tokens.muted, minWidth: 0 } }>Keep all</Button>
+					<Button size="small" variant="text" onClick={ onAuto } sx={ { color: tokens.accent, minWidth: 0 } }>{ __( 'Auto-assign' ) }</Button>
+					<Button size="small" variant="text" onClick={ onKeep } sx={ { color: tokens.muted, minWidth: 0 } }>{ __( 'Keep all' ) }</Button>
 				</Stack>
 			</Stack>
 			<Stack spacing={ 1 }>
@@ -1217,20 +1216,20 @@ function ReassignList( { upcoming, reassign, onSet, onAuto, onKeep } ) {
 								{ b.tableName } · { b.date } { b.time }
 							</Typography>
 							<Typography sx={ { fontSize: 11.5, color: tokens.muted } }>
-								party of { b.party }{ b.name ? ` · ${ b.name }` : '' }
+								{ sprintf( __( 'party of %s' ), b.party ) }{ b.name ? ` · ${ b.name }` : '' }
 							</Typography>
 						</Box>
 						<TextField
 							select
 							size="small"
-							label="Move to"
+							label={ __( 'Move to' ) }
 							value={ reassign[ b.id ] ?? 0 }
 							onChange={ ( e ) => onSet( b.id, Number( e.target.value ) ) }
 							sx={ { width: 156 } }
 						>
-							<MenuItem value={ 0 }>Keep (void with table)</MenuItem>
+							<MenuItem value={ 0 }>{ __( 'Keep (void with table)' ) }</MenuItem>
 							{ ( b.candidates || [] ).map( ( c ) => (
-								<MenuItem key={ c.id } value={ c.id }>{ c.name } · { c.seats } seats</MenuItem>
+								<MenuItem key={ c.id } value={ c.id }>{ sprintf( __( '%1$s · %2$s seats' ), c.name, c.seats ) }</MenuItem>
 							) ) }
 						</TextField>
 					</Stack>
@@ -1238,7 +1237,7 @@ function ReassignList( { upcoming, reassign, onSet, onAuto, onKeep } ) {
 			</Stack>
 			{ anyStranded && (
 				<Typography sx={ { fontSize: 11.5, color: tokens.muted2, mt: 0.75 } }>
-					A booking with no free table at its time can only be kept — it stays on the voided table until you rebook it.
+					{ __( 'A booking with no free table at its time can only be kept — it stays on the voided table until you rebook it.' ) }
 				</Typography>
 			) }
 		</Box>
@@ -1248,7 +1247,7 @@ function ReassignList( { upcoming, reassign, onSet, onAuto, onKeep } ) {
 // History tab: voided zones and tables, newest first, each restorable in one click.
 function FloorHistoryView( { history, busy, onRestoreZone, onRestoreTable } ) {
 	if ( busy && ! history ) {
-		return <Typography sx={ { fontSize: 13, color: tokens.muted, mt: 2 } }>Loading…</Typography>;
+		return <Typography sx={ { fontSize: 13, color: tokens.muted, mt: 2 } }>{ __( 'Loading…' ) }</Typography>;
 	}
 	const zones = history?.zones || [];
 	const voidTables = history?.tables || [];
@@ -1257,8 +1256,8 @@ function FloorHistoryView( { history, busy, onRestoreZone, onRestoreTable } ) {
 			<Box sx={ { mt: 2 } }>
 				<EmptyState
 					icon={ <HistoryIcon /> }
-					title="Nothing deleted yet"
-					description="Deleted zones and tables show up here — bring any of them back with one click."
+					title={ __( 'Nothing deleted yet' ) }
+					description={ __( 'Deleted zones and tables show up here — bring any of them back with one click.' ) }
 				/>
 			</Box>
 		);
@@ -1272,7 +1271,7 @@ function FloorHistoryView( { history, busy, onRestoreZone, onRestoreTable } ) {
 				<Typography sx={ { fontSize: 12, color: tokens.muted } }>{ sub }</Typography>
 			</Box>
 			<Button size="small" variant="outlined" startIcon={ <RestoreIcon sx={ { fontSize: 16 } } /> } onClick={ onRestore }>
-				Restore
+				{ __( 'Restore' ) }
 			</Button>
 		</Stack>
 	);
@@ -1280,14 +1279,14 @@ function FloorHistoryView( { history, busy, onRestoreZone, onRestoreTable } ) {
 		<Stack spacing={ 2 } sx={ { mt: 2 } }>
 			{ zones.length > 0 && (
 				<Box>
-					<Typography variant="subtitle2" sx={ { color: tokens.ink2, mb: 1 } }>Deleted zones</Typography>
+					<Typography variant="subtitle2" sx={ { color: tokens.ink2, mb: 1 } }>{ __( 'Deleted zones' ) }</Typography>
 					<Stack spacing={ 1 }>
 						{ zones.map( ( z ) => (
 							<Row
 								key={ z.id }
 								icon={ <TableRestaurantIcon sx={ { color: tokens.accent, fontSize: 20 } } /> }
 								title={ z.name }
-								sub={ `Deleted ${ when( z.voidedAt ) }` }
+								sub={ sprintf( __( 'Deleted %s' ), when( z.voidedAt ) ) }
 								onRestore={ () => onRestoreZone( z.id ) }
 							/>
 						) ) }
@@ -1296,14 +1295,14 @@ function FloorHistoryView( { history, busy, onRestoreZone, onRestoreTable } ) {
 			) }
 			{ voidTables.length > 0 && (
 				<Box>
-					<Typography variant="subtitle2" sx={ { color: tokens.ink2, mb: 1 } }>Deleted tables</Typography>
+					<Typography variant="subtitle2" sx={ { color: tokens.ink2, mb: 1 } }>{ __( 'Deleted tables' ) }</Typography>
 					<Stack spacing={ 1 }>
 						{ voidTables.map( ( t ) => (
 							<Row
 								key={ t.id }
 								icon={ <EventSeatIcon sx={ { color: tokens.muted, fontSize: 20 } } /> }
 								title={ t.name }
-								sub={ `${ t.seats } seats${ t.zone ? ` · was in ${ t.zone }` : '' } · deleted ${ when( t.voidedAt ) }` }
+								sub={ t.zone ? sprintf( _n( '%1$s seat · was in %2$s · deleted %3$s', '%1$s seats · was in %2$s · deleted %3$s', t.seats ), t.seats, t.zone, when( t.voidedAt ) ) : sprintf( _n( '%1$s seat · deleted %2$s', '%1$s seats · deleted %2$s', t.seats ), t.seats, when( t.voidedAt ) ) }
 								onRestore={ () => onRestoreTable( t.id ) }
 							/>
 						) ) }
@@ -1311,7 +1310,7 @@ function FloorHistoryView( { history, busy, onRestoreZone, onRestoreTable } ) {
 				</Box>
 			) }
 			<Typography sx={ { fontSize: 12, color: tokens.muted2 } }>
-				Restoring a table whose old zone is gone brings it back Unzoned. Restoring a zone brings back the empty zone — restore its tables separately.
+				{ __( 'Restoring a table whose old zone is gone brings it back Unzoned. Restoring a zone brings back the empty zone — restore its tables separately.' ) }
 			</Typography>
 		</Stack>
 	);

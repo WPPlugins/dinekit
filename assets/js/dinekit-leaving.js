@@ -8,6 +8,7 @@
  */
 ( function () {
 	var cfg = window.DINEKIT_LEAVING || {};
+	var t = cfg.i18n || {};
 	var dialog = document.getElementById( 'dinekit-lv' );
 	if ( ! dialog || ! cfg.plugin ) {
 		return;
@@ -86,7 +87,7 @@
 			return;
 		}
 		sendBtn.disabled = true;
-		sendBtn.textContent = 'Sending…';
+		sendBtn.textContent = t.sending || 'Sending…';
 		errorEl.hidden = true;
 
 		var body = {
@@ -111,7 +112,7 @@
 				go();
 			} )
 			.catch( function () {
-				errorEl.textContent = 'We couldn’t send that just now — deactivating anyway.';
+				errorEl.textContent = t.sendError || 'We couldn’t send that just now — deactivating anyway.';
 				errorEl.hidden = false;
 				window.setTimeout( go, 1200 );
 			} );

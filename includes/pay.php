@@ -163,6 +163,11 @@ function rest_intent( $request ) {
 	if ( $amt <= 0 ) {
 		return new \WP_Error( 'dinekit_pay_settled', __( 'This bill is already paid.', 'dinekit' ), array( 'status' => 400 ) );
 	}
+	// Checked before the card is charged: the guest is told, not the kitchen.
+	require_once DINEKIT_DIR . 'includes/ordering/ordering.php';
+	if ( is_wp_error( \DineKit\Ordering\can_settle( $id, $amt ) ) ) {
+		return new \WP_Error( 'dinekit_unsent_items', __( 'Part of your order is still being sent to the kitchen. Please try again in a moment, or ask a member of staff.', 'dinekit' ), array( 'status' => 409 ) );
+	}
 	$params = \DineKit\Payments\intent_params(
 		$amt,
 		array(
@@ -218,6 +223,24 @@ function maybe_render_page() {
 			'table'       => $st ? $st['table'] : '',
 			'currency'    => $st ? $st['currency'] : '£',
 			'currencyPos' => $st ? $st['currencyPos'] : 'before',
+			'i18n'        => array(
+				'invalid'      => __( 'This payment link is not valid.', 'dinekit' ),
+				/* translators: %s: the order number. */
+				'orderNumber'  => __( 'Order #%s', 'dinekit' ),
+				/* translators: 1: the order number, 2: the table name. */
+				'orderAtTable' => __( 'Order #%1$s · %2$s', 'dinekit' ),
+				'notReady'     => __( 'Card payment isn’t available here.', 'dinekit' ),
+				'alreadyPaid'  => __( 'This bill is already paid.', 'dinekit' ),
+				/* translators: %s: the amount to pay, e.g. £24.50. */
+				'payAmount'    => __( 'Pay %s', 'dinekit' ),
+				'startError'   => __( 'Could not start the payment.', 'dinekit' ),
+				'loadError'    => __( 'The card form could not load. Your card has not been charged — please ask a member of staff.', 'dinekit' ),
+				/* translators: %s: the error message from the card processor. */
+				'loadErrorWhy' => __( 'The card form could not load: %s', 'dinekit' ),
+				'networkError' => __( 'Network error — please try again.', 'dinekit' ),
+				'paying'       => __( 'Processing…', 'dinekit' ),
+				'payFailed'    => __( 'Payment failed.', 'dinekit' ),
+			),
 		)
 	);
 

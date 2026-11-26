@@ -72,7 +72,7 @@ function table_by_token( $token ) {
  */
 function table_url( $table_id ) {
 	require_once DINEKIT_DIR . 'includes/sample.php';
-	$page = \DineKit\Sample\find_page( 'order' );
+	$page = \DineKit\Sample\order_page( 'table' );
 	if ( empty( $page['url'] ) ) {
 		return '';
 	}
@@ -158,6 +158,9 @@ function rest_place( $request ) {
 	if ( ! $table_id ) {
 		return new \WP_Error( 'dinekit_table_404', __( 'This table code is not valid.', 'dinekit' ), array( 'status' => 404 ) );
 	}
+	if ( empty( \DineKit\Ordering\get_settings()['table_enabled'] ) ) {
+		return new \WP_Error( 'dinekit_table_off', __( 'Table ordering is closed at the moment. Please ask a member of staff.', 'dinekit' ), array( 'status' => 403 ) );
+	}
 
 	// Light per-IP rate limit against spam (physical QR, so generous).
 	$ip  = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
@@ -169,6 +172,13 @@ function rest_place( $request ) {
 	set_transient( $key, $n + 1, HOUR_IN_SECONDS );
 
 	$computed = \DineKit\Ordering\recompute( (array) $request->get_param( 'items' ) );
+	$bad      = \DineKit\Ordering\options_error( $computed );
+	if ( ! $bad ) {
+		$bad = \DineKit\Ordering\menu_error( $computed, $request->get_param( 'menuId' ), $request->get_param( 'menuSig' ), 'table' );
+	}
+	if ( $bad ) {
+		return $bad;
+	}
 	if ( empty( $computed['items'] ) ) {
 		return new \WP_Error( 'dinekit_table_empty', __( 'Please choose at least one item.', 'dinekit' ), array( 'status' => 400 ) );
 	}
@@ -208,6 +218,9 @@ function rest_place( $request ) {
 		update_post_meta( $oid, 'dinekit_order_items', '[]' );
 	}
 	\DineKit\Ordering\unlock_table( $table_id );
+	if ( function_exists( '\DineKit\Languages\remember_order_language' ) ) {
+		\DineKit\Languages\remember_order_language( $oid, $request->get_param( 'lang' ) );
+	}
 
 	// The guest's note for THIS round ("no coriander", "nut allergy at seat 2").
 	// It rides on the round's own lines exactly as a staff-fired round's note
@@ -264,6 +277,7 @@ function rest_place( $request ) {
 		return new \WP_Error( 'dinekit_table_busy', __( 'The kitchen is busy right now — please try again in a moment.', 'dinekit' ), array( 'status' => 409 ) );
 	}
 	update_post_meta( $oid, 'dinekit_order_total', number_format( $total, 2, '.', '' ) );
+	\DineKit\Ordering\sync_adjustments( $oid ); // A percentage discount follows the food.
 	update_post_meta( $oid, 'dinekit_order_status', 'sent' );
 	$count = count( $computed['items'] );
 	/* translators: %d: number of items. */

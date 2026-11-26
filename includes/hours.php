@@ -44,7 +44,7 @@ function defaults() {
 	}
 	return array(
 		'week'     => $week,
-		'holidays' => array(), // [ { date:Y-m-d, closed:bool, periods:[{open,close}], note } ].
+		'holidays' => array(), // [ { date:Y-m-d, until:Y-m-d|'', closed:bool, periods:[{open,close}], note } ].
 		'name'     => wp_specialchars_decode( get_bloginfo( 'name' ), ENT_QUOTES ),
 	);
 }
@@ -128,8 +128,14 @@ function save( $input ) {
 			if ( ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $date ) ) {
 				continue;
 			}
+			// Optional last day: the entry then covers every day from date to until.
+			$until = isset( $holiday['until'] ) ? (string) $holiday['until'] : '';
+			if ( ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $until ) || $until <= $date ) {
+				$until = '';
+			}
 			$clean['holidays'][] = array(
 				'date'    => $date,
+				'until'   => $until,
 				'closed'  => ! empty( $holiday['closed'] ),
 				'periods' => isset( $holiday['periods'] ) ? sanitize_periods( $holiday['periods'] ) : array(),
 				'note'    => isset( $holiday['note'] ) ? sanitize_text_field( (string) $holiday['note'] ) : '',
@@ -189,6 +195,32 @@ function sanitize_time( $value ) {
 }
 
 /**
+ * The holiday override for a date, or null. An entry for that one date wins
+ * over a range covering it, so a venue can open for one day of a long closure.
+ *
+ * @param string $date Y-m-d.
+ * @return array<string,mixed>|null
+ */
+function holiday_for( $date ) {
+	$data  = get();
+	$range = null;
+	foreach ( (array) $data['holidays'] as $holiday ) {
+		if ( ! is_array( $holiday ) || empty( $holiday['date'] ) ) {
+			continue;
+		}
+		$until = empty( $holiday['until'] ) ? '' : (string) $holiday['until'];
+		if ( '' === $until ) {
+			if ( $holiday['date'] === $date ) {
+				return $holiday;
+			}
+		} elseif ( null === $range && $date >= $holiday['date'] && $date <= $until ) {
+			$range = $holiday;
+		}
+	}
+	return $range;
+}
+
+/**
  * Current open/closed state and the next change, computed in the site timezone.
  *
  * @return array{open:bool,label:string,until:string,today_periods:array}
@@ -204,15 +236,13 @@ function status() {
 
 	// Holiday override for today?
 	$periods = null;
-	foreach ( $data['holidays'] as $holiday ) {
-		if ( $holiday['date'] === $today_str ) {
-			// An "Open" date with no hours of its own is open as normal.
-			if ( $holiday['closed'] ) {
-				$periods = array();
-			} elseif ( ! empty( $holiday['periods'] ) ) {
-				$periods = $holiday['periods'];
-			}
-			break;
+	$holiday = holiday_for( $today_str );
+	if ( $holiday ) {
+		// An "Open" date with no hours of its own is open as normal.
+		if ( ! empty( $holiday['closed'] ) ) {
+			$periods = array();
+		} elseif ( ! empty( $holiday['periods'] ) ) {
+			$periods = $holiday['periods'];
 		}
 	}
 	if ( null === $periods ) {
@@ -294,7 +324,7 @@ function format_period( $p ) {
 /**
  * Render the opening-hours table (block + shortcode).
  *
- * @param array<string,mixed> $args show_status (bool), title (string).
+ * @param array<string,mixed> $args show_status (bool), title (string), align (left | center | right), width (e.g. 600px, 100%).
  * @return string
  */
 function render( $args = array() ) {
@@ -303,15 +333,28 @@ function render( $args = array() ) {
 		array(
 			'show_status' => true,
 			'title'       => '',
+			'align'       => '',
+			'width'       => '',
 		)
 	);
+	$align = in_array( $args['align'], array( 'center', 'right' ), true ) ? ' dinekit-hours--' . $args['align'] : '';
+	// A plain number means pixels; otherwise a simple CSS length or "none"/"full".
+	$width = strtolower( trim( (string) $args['width'] ) );
+	if ( in_array( $width, array( 'full', 'none' ), true ) ) {
+		$width = '100%';
+	} elseif ( preg_match( '/^[0-9]+(\.[0-9]+)?$/', $width ) ) {
+		$width .= 'px';
+	} elseif ( ! preg_match( '/^[0-9]+(\.[0-9]+)?(px|%|em|rem|vw|ch)$/', $width ) ) {
+		$width = '';
+	}
+	$style = '' !== $width ? ' style="--dinekit-hours-width:' . esc_attr( $width ) . '"' : '';
 	$data  = get();
 	$state = status();
 	$today = strtolower( substr( ( new \DateTimeImmutable( 'now', wp_timezone() ) )->format( 'D' ), 0, 3 ) );
 
 	ob_start();
 	?>
-	<div class="dinekit-hours">
+	<div class="dinekit-hours<?php echo esc_attr( $align ); ?>"<?php echo $style; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from an escaped, pattern-checked length. ?>>
 		<?php if ( $args['title'] ) : ?>
 			<h3 class="dinekit-hours__title"><?php echo esc_html( $args['title'] ); ?></h3>
 		<?php endif; ?>

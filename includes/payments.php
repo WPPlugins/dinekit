@@ -152,23 +152,30 @@ function intent_params( $amount, $extra, $context, $post_id ) {
 /**
  * POST to the Stripe API with the merchant's secret key (form-encoded).
  *
- * @param string              $path Endpoint path, e.g. 'payment_intents'.
- * @param array<string,mixed> $body Form fields (supports one nested level via bracket keys).
+ * @param string              $path            Endpoint path, e.g. 'payment_intents'.
+ * @param array<string,mixed> $body            Form fields (supports one nested level via bracket keys).
+ * @param string              $idempotency_key Optional Stripe Idempotency-Key.
  * @return array<string,mixed>|\WP_Error Decoded JSON, or WP_Error.
  */
-function stripe_post( $path, $body ) {
+function stripe_post( $path, $body, $idempotency_key = '' ) {
 	require_once DINEKIT_DIR . 'includes/integrations.php';
 	$sk = \DineKit\Integrations\active_secret();
 	if ( '' === $sk ) {
 		return new \WP_Error( 'dinekit_pay_nokey', __( 'Stripe is not connected.', 'dinekit' ), array( 'status' => 400 ) );
 	}
+	$headers = array(
+		'Authorization' => 'Bearer ' . $sk,
+		'Content-Type'  => 'application/x-www-form-urlencoded',
+	);
+	// Stripe answers a repeated key with the first result instead of acting
+	// twice, so a retry after a lost reply can never refund twice.
+	if ( '' !== $idempotency_key ) {
+		$headers['Idempotency-Key'] = $idempotency_key;
+	}
 	$res = wp_remote_post(
 		'https://api.stripe.com/v1/' . $path,
 		array(
-			'headers' => array(
-				'Authorization' => 'Bearer ' . $sk,
-				'Content-Type'  => 'application/x-www-form-urlencoded',
-			),
+			'headers' => $headers,
 			'timeout' => 20,
 			'body'    => $body,
 		)
@@ -342,7 +349,9 @@ function create_order_intent( $request ) {
 	if ( ! $order_id || 'dinekit_order' !== get_post_type( $order_id ) ) {
 		return new \WP_Error( 'dinekit_pay_order', __( 'Order not found.', 'dinekit' ), array( 'status' => 404 ) );
 	}
-	$total = (float) get_post_meta( $order_id, 'dinekit_order_total', true );
+	require_once DINEKIT_DIR . 'includes/tax.php';
+	// Food + any delivery fee, plus tax when it is added on top of the prices.
+	$total = round( (float) get_post_meta( $order_id, 'dinekit_order_total', true ) + \DineKit\Tax\added( $order_id ), 2 );
 	if ( $total <= 0 ) {
 		return new \WP_Error( 'dinekit_pay_amount', __( 'This order has no payable total.', 'dinekit' ), array( 'status' => 400 ) );
 	}
@@ -468,9 +477,26 @@ function handle_webhook( $request ) {
 				$obj = $event['data']['object'];
 				$got = isset( $obj['amount_received'] ) ? (int) $obj['amount_received'] : (int) ( $obj['amount'] ?? 0 );
 				require_once DINEKIT_DIR . 'includes/ordering/ordering.php';
-				\DineKit\Ordering\add_tender( $order_id, 'card', display_amount( $got, (string) ( $obj['currency'] ?? '' ) ), 'qr' );
+				\DineKit\Ordering\add_tender( $order_id, 'card', display_amount( $got, (string) ( $obj['currency'] ?? '' ) ), 'qr', sanitize_text_field( (string) ( $obj['id'] ?? '' ) ) );
 			} else {
 				update_post_meta( $order_id, 'dinekit_order_payment', 'paid' );
+				// Upfront card payment (online, table QR). A held card is recorded
+				// when it is captured; capture_payment() and this event share the
+				// PaymentIntent ID, so the ledger keeps one record either way.
+				$obj = $event['data']['object'];
+				$got = isset( $obj['amount_received'] ) ? (int) $obj['amount_received'] : (int) ( $obj['amount'] ?? 0 );
+				require_once DINEKIT_DIR . 'includes/ledger.php';
+				\DineKit\Ledger\record(
+					array(
+						'order'        => $order_id,
+						'kind'         => 'payment',
+						'method'       => 'card',
+						'amount'       => display_amount( $got, (string) ( $obj['currency'] ?? '' ) ),
+						'via'          => 'online',
+						'currency'     => (string) ( $obj['currency'] ?? '' ),
+						'provider_ref' => sanitize_text_field( (string) ( $obj['id'] ?? '' ) ),
+					)
+				);
 				// A table order paid upfront goes to the kitchen now the money is in.
 				if ( 'dine_in' === (string) get_post_meta( $order_id, 'dinekit_order_channel', true ) ) {
 					require_once DINEKIT_DIR . 'includes/ordering/ordering.php';

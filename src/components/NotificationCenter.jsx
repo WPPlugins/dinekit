@@ -8,6 +8,7 @@ import BeachAccessIcon from '@mui/icons-material/BeachAccess';
 import CheckCircleOutlineIcon from '@mui/icons-material/CheckCircleOutline';
 import { tokens } from '../theme';
 import { api } from '../api/client';
+import { __, _n, sprintf } from '../lib/i18n';
 
 // How often to refresh the count in the background. Local data only — no
 // external calls — so a gentle poll keeps the badge honest during service.
@@ -65,11 +66,12 @@ export default function NotificationCenter( { navigate } ) {
 	return (
 		<>
 			<Box sx={ { position: 'relative', display: 'inline-flex' } }>
-				<Tooltip title={ total > 0 ? `${ total } item${ total === 1 ? '' : 's' } need your attention` : 'Notifications' }>
+				<Tooltip title={ total > 0 ? sprintf( _n( '%d item needs your attention', '%d items need your attention', total ), total ) : __( 'Notifications' ) }>
 					<IconButton
 						size="small"
 						onClick={ open }
-						aria-label="Notifications"
+						data-dk="topbar-notifications"
+						aria-label={ __( 'Notifications' ) }
 						sx={ { color: tokens.muted, '&:hover': { color: tokens.ink, bgcolor: tokens.soft } } }
 					>
 						<NotificationsNoneIcon sx={ { fontSize: 20 } } />
@@ -109,14 +111,14 @@ export default function NotificationCenter( { navigate } ) {
 			>
 				<Box sx={ { px: 2, pt: 1.25, pb: 1, minWidth: 268 } }>
 					<Typography sx={ { fontSize: 13, fontWeight: 700, color: tokens.ink } }>
-						Needs your attention
+						{ __( 'Needs your attention' ) }
 					</Typography>
 				</Box>
 
 				{ items.length === 0 ? (
 					<Box sx={ { px: 2, py: 3, textAlign: 'center' } }>
 						<CheckCircleOutlineIcon sx={ { fontSize: 30, color: tokens.green || tokens.accent, mb: 0.5 } } />
-						<Typography sx={ { fontSize: 13, color: tokens.muted } }>You&apos;re all caught up.</Typography>
+						<Typography sx={ { fontSize: 13, color: tokens.muted } }>{ __( "You're all caught up." ) }</Typography>
 					</Box>
 				) : (
 					items.map( ( item ) => (

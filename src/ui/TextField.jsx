@@ -15,21 +15,34 @@ const TextField = React.forwardRef( function TextField(
 	ref
 ) {
 	const [ focused, setFocused ] = useState( false );
+	// Number boxes: while someone is typing, show exactly what they typed. Most
+	// screens clamp on every keystroke (minimum 15, say), and showing the clamped
+	// value turned "120" into "152". The stored value appears on blur or Enter.
+	const [ draft, setDraft ] = useState( null );
+	const isNumber = 'number' === type && ! select && ! multiline && undefined !== value;
 	const r = sxResolve( sx );
 	const innerSx = sxResolve( InputProps.sx );
 
 	const common = {
 		className: cx( 'dk-field__input', innerSx.className ),
 		style: innerSx.style,
-		value,
+		value: isNumber && null !== draft ? draft : value,
 		defaultValue,
 		disabled,
-		onChange,
+		onChange: isNumber
+			? ( e ) => { setDraft( e.target.value ); onChange && onChange( e ); }
+			: onChange,
 		onFocus: ( e ) => { setFocused( true ); rest.onFocus && rest.onFocus( e ); },
-		onBlur: ( e ) => { setFocused( false ); rest.onBlur && rest.onBlur( e ); },
+		onBlur: ( e ) => { setFocused( false ); setDraft( null ); rest.onBlur && rest.onBlur( e ); },
+		onKeyDown: ( e ) => {
+			if ( isNumber && 'Enter' === e.key ) {
+				setDraft( null );
+			}
+			rest.onKeyDown && rest.onKeyDown( e );
+		},
 		...inputProps,
 	};
-	const { onFocus: _f, onBlur: _b, ...restProps } = rest;
+	const { onFocus: _f, onBlur: _b, onKeyDown: _k, ...restProps } = rest;
 
 	let control;
 	if ( select ) {

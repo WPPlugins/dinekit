@@ -197,10 +197,12 @@ function sanitize_group( $group ) {
 			}
 			$options[] = array(
 				'label'    => $label,
-				'price'    => isset( $opt['price'] ) ? sanitize_text_field( (string) $opt['price'] ) : '',
+				'price'    => isset( $opt['price'] ) ? tidy_amount( sanitize_text_field( (string) $opt['price'] ) ) : '',
 				// Optional per-option cost (private) + calories, for ingredient-level detail.
 				'cost'     => isset( $opt['cost'] ) ? preg_replace( '/[^0-9.]/', '', (string) $opt['cost'] ) : '',
 				'calories' => isset( $opt['calories'] ) ? preg_replace( '/[^0-9]/', '', (string) $opt['calories'] ) : '',
+				// Optional tax rate id for this option ('' = the group's, else the dish's).
+				'tax'      => isset( $opt['tax'] ) && preg_match( '/^tr_[a-z0-9]{4,20}$/', (string) $opt['tax'] ) ? (string) $opt['tax'] : '',
 			);
 		}
 	}
@@ -212,6 +214,7 @@ function sanitize_group( $group ) {
 		'type'    => $type,
 		'min'     => $min,
 		'max'     => $max,
+		'tax'     => isset( $group['tax'] ) && preg_match( '/^tr_[a-z0-9]{4,20}$/', (string) $group['tax'] ) ? (string) $group['tax'] : '',
 		'options' => $options,
 	);
 }
@@ -320,6 +323,61 @@ function resolved_modifiers( $item_or_mods ) {
 }
 
 /**
+ * The one rule for turning a typed price into money. Used wherever a price is
+ * charged or added up (ordering, the till, QR ordering, Google's price data),
+ * so every screen agrees. The order page and the till follow the same rule
+ * (assets/js/dinekit-order.js priceNum(), src/lib/numbers.js priceNumber()).
+ *
+ * - Anything that is not a digit, dot, comma or minus is ignored ("£12" = 12).
+ * - With both a dot and a comma, the last one is the decimal mark
+ *   ("1,250.50" and "1.250,50" = 1250.5).
+ * - A single comma followed by one or two digits is a decimal mark
+ *   ("12,5" = 12.5); any other comma groups thousands ("1,250" = 1250).
+ * - More than one dot groups thousands ("1.250.000").
+ * - The result is whole cents (halves round up). No number = 0.
+ *
+ * @param mixed $raw Typed price.
+ * @return float
+ */
+function price_number( $raw ) {
+	if ( is_int( $raw ) || is_float( $raw ) ) {
+		return round( (float) $raw, 2 );
+	}
+	$s   = preg_replace( '/[^0-9.,\-]/', '', (string) $raw );
+	$neg = '' !== $s && '-' === $s[0];
+	$s   = str_replace( '-', '', $s );
+	$dot = strrpos( $s, '.' );
+	$com = strrpos( $s, ',' );
+	if ( false !== $dot && false !== $com ) {
+		$s = $dot > $com ? str_replace( ',', '', $s ) : str_replace( ',', '.', str_replace( '.', '', $s ) );
+	} elseif ( false !== $com ) {
+		$s = preg_match( '/^[0-9]*,[0-9]{1,2}$/', $s ) ? str_replace( ',', '.', $s ) : str_replace( ',', '', $s );
+	} elseif ( substr_count( $s, '.' ) > 1 ) {
+		$s = str_replace( '.', '', $s );
+	}
+	$n = round( (float) $s, 2 );
+	return $neg ? -$n : $n;
+}
+
+/**
+ * Tidy a typed price before it is saved: a plain number with more than two
+ * decimal places is rounded to two ("12.345" becomes "12.35"), because that
+ * is what is charged. Everything else is kept exactly as typed ("12.5",
+ * "12,50", "59", "Market price").
+ *
+ * @param string $amount Typed price.
+ * @return string
+ */
+function tidy_amount( $amount ) {
+	$amount = trim( (string) $amount );
+	if ( preg_match( '/^([0-9]+)([.,])([0-9]{3,})$/', $amount, $m ) ) {
+		$n = number_format( round( (float) ( $m[1] . '.' . $m[3] ), 2 ), 2, '.', '' );
+		return '.' === $m[2] ? $n : str_replace( '.', ',', $n );
+	}
+	return $amount;
+}
+
+/**
  * Sanitize the prices array.
  *
  * @param mixed $value Raw meta value.
@@ -335,7 +393,7 @@ function sanitize_prices( $value ) {
 			continue;
 		}
 		$label  = isset( $row['label'] ) ? sanitize_text_field( (string) $row['label'] ) : '';
-		$amount = isset( $row['amount'] ) ? sanitize_text_field( (string) $row['amount'] ) : '';
+		$amount = isset( $row['amount'] ) ? tidy_amount( sanitize_text_field( (string) $row['amount'] ) ) : '';
 		if ( '' === $label && '' === $amount ) {
 			continue;
 		}

@@ -83,6 +83,7 @@ export default function FloorCanvas( {
 				bgcolor: '#fbfbfd',
 			} }
 		>
+			{ /* wording-ignore-next-line */ }
 			<style>{ '@keyframes dkCheckPulse{0%,100%{box-shadow:0 0 0 0 rgba(220,38,38,.55)}50%{box-shadow:0 0 0 9px rgba(220,38,38,0)}}' }</style>
 			{ /* Outer box reserves the SCALED footprint so the page lays out correctly;
 			     the inner box keeps natural design-space coordinates. This replaces the
@@ -135,7 +136,7 @@ export default function FloorCanvas( {
 									transform: `rotate(${ rot }deg)`,
 									borderRadius: d.radius,
 									background: st.bg || tokens.surface,
-									border: `${ st.dashed ? '2px dashed' : '2px solid' } ${ st.border || tokens.border2 }`,
+									border: `${ st.dashed ? '2px dashed' : '2px solid' } ${ st.border || tokens.border2 }`, // wording-ignore
 									opacity: st.dim ? 0.62 : 1,
 									boxShadow: st.raised ? tokens.shadowSm : 'none',
 									display: 'flex',
@@ -145,7 +146,7 @@ export default function FloorCanvas( {
 									userSelect: 'none',
 									touchAction: 'manipulation',
 									transition: 'box-shadow .15s ease, transform .08s ease',
-									animation: st.pulse ? 'dkCheckPulse 1.15s ease-in-out infinite' : 'none',
+									animation: st.pulse ? 'dkCheckPulse 1.15s ease-in-out infinite' : 'none', // wording-ignore
 									'&:hover': st.disabled ? {} : { boxShadow: tokens.shadowMd },
 								} }
 							>

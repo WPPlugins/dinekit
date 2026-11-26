@@ -32,6 +32,7 @@ function render( $token, $group = '' ) {
 
 	wp_enqueue_style( 'dinekit-event' );
 	wp_enqueue_script( 'dinekit-event' );
+	require_once DINEKIT_DIR . 'includes/frontend/render.php'; // The language links.
 
 	$menu     = (int) get_post_meta( $event->ID, 'dinekit_event_menu', true );
 	$date     = (string) get_post_meta( $event->ID, 'dinekit_event_date', true );
@@ -63,13 +64,38 @@ function render( $token, $group = '' ) {
 
 	$group_name = '' !== $group ? \DineKit\Events\group_name( $event->ID, $group ) : '';
 
+	// Events with table bookings: first the table, then the food per guest.
+	$tables     = \DineKit\Events\Tables\enabled( $event->ID );
+	$booking    = 0;
+	$book_token = '';
+	$seats_left = 0;
+	if ( $tables ) {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- an unguessable token from the guest's own booking; read-only here.
+		$book_token = isset( $_GET['b'] ) ? preg_replace( '/[^A-Za-z0-9]/', '', sanitize_text_field( wp_unslash( $_GET['b'] ) ) ) : '';
+		$booking    = '' !== $book_token ? \DineKit\Events\Tables\booking_for( $event->ID, $book_token ) : 0;
+		require_once DINEKIT_DIR . 'includes/events/rest.php';
+		$deadline_x = \DineKit\Events\Rest\deadline_passed( $deadline );
+		// "Closed" now means: no new tables. A booked party can still choose food
+		// until the order-by date.
+		$closed     = $deadline_x || ( ! $booking && ( 0 === \DineKit\Events\Tables\spaces_left( $event->ID ) || $date < wp_date( 'Y-m-d' ) ) );
+		$seats_left = $booking ? max( 0, (int) get_post_meta( $booking, 'dinekit_party', true ) - \DineKit\Events\Tables\guests_in( $booking ) ) : 0;
+	}
+
 	$config = wp_json_encode(
 		array(
 			'restUrl' => esc_url_raw( rest_url( 'dinekit/v1/' ) ),
 			'token'   => $token,
+			'lang'    => function_exists( '\DineKit\Languages\current' ) ? \DineKit\Languages\current() : '',
 			'group'   => '' !== $group_name ? $group : '',
 			'nonce'   => wp_create_nonce( 'wp_rest' ),
+			// Table events: the booking this guest's choices belong to ('' = none yet).
+			'booking' => $booking ? $book_token : '',
 			'i18n'    => array(
+				'nextGuest'    => __( 'Choose for the next guest', 'dinekit' ),
+				'allChosen'    => __( 'Everyone at your table has chosen. See you there!', 'dinekit' ),
+				/* translators: %d: guests at the table who still have to choose. */
+				'guestsLeft'   => __( 'Guests at your table still to choose: %d', 'dinekit' ),
+				'needTable'    => __( 'Please choose a sitting, how many of you are coming, and enter your name and email.', 'dinekit' ),
 				'needName'     => __( 'Please enter your name.', 'dinekit' ),
 				'needChoice'   => __( 'Please choose a dish for each course.', 'dinekit' ),
 				'submitted'    => __( 'Your choices are in', 'dinekit' ),
@@ -85,6 +111,7 @@ function render( $token, $group = '' ) {
 	ob_start();
 	?>
 	<div class="dinekit-booking dinekit-event" data-dinekit-event="<?php echo esc_attr( $config ); ?>">
+		<?php echo \DineKit\Render\render_languages(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts. ?>
 		<h3 class="dinekit-booking__heading"><?php echo esc_html( $event->post_title ); ?></h3>
 		<?php if ( '' !== $when ) : ?>
 			<p class="dinekit-event__when"><?php echo esc_html( $when ); ?></p>
@@ -103,7 +130,77 @@ function render( $token, $group = '' ) {
 
 		<?php if ( $closed ) : ?>
 			<p class="dinekit-booking__note"><?php esc_html_e( 'Orders for this event are now closed.', 'dinekit' ); ?></p>
+		<?php elseif ( $tables && ! $booking ) : ?>
+			<?php
+			// Step 1: the table.
+			require_once DINEKIT_DIR . 'includes/bookings/settings.php';
+			require_once DINEKIT_DIR . 'includes/hours.php';
+			$max_party = max( 1, (int) \DineKit\Bookings\Settings\get()['max_party'] );
+			$left_all  = \DineKit\Events\Tables\spaces_left( $event->ID );
+			if ( null !== $left_all ) {
+				$max_party = max( 1, min( $max_party, $left_all ) );
+			}
+			$sits = \DineKit\Events\Tables\sittings( $event->ID );
+			?>
+			<form class="dinekit-booking__form dinekit-event__table-form" novalidate data-dk="event-table-form">
+				<p class="dinekit-booking__note"><?php esc_html_e( 'First reserve your table. Then each guest chooses their food.', 'dinekit' ); ?></p>
+				<div class="dinekit-booking__grid">
+					<label class="dinekit-booking__field">
+						<span><?php esc_html_e( 'Sitting', 'dinekit' ); ?></span>
+						<select name="time" required>
+							<?php foreach ( $sits as $sit ) : ?>
+								<option value="<?php echo esc_attr( $sit ); ?>"><?php echo esc_html( \DineKit\Hours\format_time( $sit ) ); ?></option>
+							<?php endforeach; ?>
+						</select>
+					</label>
+					<label class="dinekit-booking__field">
+						<span><?php esc_html_e( 'Guests', 'dinekit' ); ?></span>
+						<select name="party" required>
+							<?php for ( $n = 1; $n <= $max_party; $n++ ) : ?>
+								<option value="<?php echo esc_attr( (string) $n ); ?>"<?php selected( 2, $n ); ?>><?php echo esc_html( (string) $n ); ?></option>
+							<?php endfor; ?>
+						</select>
+					</label>
+				</div>
+				<div class="dinekit-booking__grid">
+					<label class="dinekit-booking__field">
+						<span><?php esc_html_e( 'Name', 'dinekit' ); ?></span>
+						<input type="text" name="name" autocomplete="name" required>
+					</label>
+					<label class="dinekit-booking__field">
+						<span><?php esc_html_e( 'Email', 'dinekit' ); ?></span>
+						<input type="email" name="email" autocomplete="email" required>
+					</label>
+					<label class="dinekit-booking__field">
+						<span><?php esc_html_e( 'Phone', 'dinekit' ); ?></span>
+						<input type="tel" name="phone" autocomplete="tel">
+					</label>
+				</div>
+				<div class="dinekit-booking__hp" aria-hidden="true">
+					<label><?php esc_html_e( 'Leave empty', 'dinekit' ); ?><input type="text" name="hp" tabindex="-1" autocomplete="off"></label>
+				</div>
+				<button type="submit" class="dinekit-booking__submit"><?php esc_html_e( 'Reserve my table', 'dinekit' ); ?></button>
+				<p class="dinekit-booking__result" role="alert"></p>
+			</form>
+		<?php elseif ( $tables && 0 === $seats_left ) : ?>
+			<p class="dinekit-booking__note" data-dk="event-all-chosen"><?php esc_html_e( 'Everyone at your table has chosen. See you there!', 'dinekit' ); ?></p>
 		<?php else : ?>
+			<?php if ( $tables ) : ?>
+				<?php require_once DINEKIT_DIR . 'includes/hours.php'; ?>
+				<p class="dinekit-booking__note" data-dk="event-table-note">
+					<?php
+					echo esc_html(
+						sprintf(
+							/* translators: 1: party size, 2: time, 3: guests still to choose. */
+							__( 'Your table for %1$d at %2$s is booked. Guests still to choose their food: %3$d. Each guest fills this in once. You can share this page’s address with your party.', 'dinekit' ),
+							(int) get_post_meta( $booking, 'dinekit_party', true ),
+							\DineKit\Hours\format_time( (string) get_post_meta( $booking, 'dinekit_time', true ) ),
+							$seats_left
+						)
+					);
+					?>
+				</p>
+			<?php endif; ?>
 			<form class="dinekit-booking__form dinekit-event__form" novalidate>
 				<div class="dinekit-booking__grid">
 					<label class="dinekit-booking__field">
@@ -166,7 +263,7 @@ function render( $token, $group = '' ) {
 							<?php foreach ( $allergens as $term ) : ?>
 								<label class="dinekit-event__chip">
 									<input type="checkbox" name="allergens[]" value="<?php echo esc_attr( (string) $term->term_id ); ?>">
-									<span><?php echo esc_html( $term->name ); ?></span>
+									<span><?php echo esc_html( \DineKit\PostTypes\term_label( $term ) ); ?></span>
 								</label>
 							<?php endforeach; ?>
 						</div>
@@ -179,7 +276,7 @@ function render( $token, $group = '' ) {
 							<?php foreach ( $dietary as $term ) : ?>
 								<label class="dinekit-event__chip">
 									<input type="checkbox" name="dietary[]" value="<?php echo esc_attr( (string) $term->term_id ); ?>">
-									<span><?php echo esc_html( $term->name ); ?></span>
+									<span><?php echo esc_html( \DineKit\PostTypes\term_label( $term ) ); ?></span>
 								</label>
 							<?php endforeach; ?>
 						</div>

@@ -78,7 +78,7 @@ function register_routes() {
 		array(
 			'methods'             => \WP_REST_Server::READABLE,
 			'callback'            => __NAMESPACE__ . '\\get_reports',
-			'permission_callback' => __NAMESPACE__ . '\\can_edit',
+			'permission_callback' => __NAMESPACE__ . '\\can_reports',
 		)
 	);
 
@@ -373,6 +373,15 @@ function register_routes() {
 		array(
 			'methods'             => \WP_REST_Server::CREATABLE,
 			'callback'            => __NAMESPACE__ . '\\preview_email',
+			'permission_callback' => __NAMESPACE__ . '\\can_manage_settings',
+		)
+	);
+	register_rest_route(
+		'dinekit/v1',
+		'/emails/test',
+		array(
+			'methods'             => \WP_REST_Server::CREATABLE,
+			'callback'            => __NAMESPACE__ . '\\test_email',
 			'permission_callback' => __NAMESPACE__ . '\\can_manage_settings',
 		)
 	);
@@ -684,6 +693,19 @@ function preview_email( $request ) {
 }
 
 /**
+ * POST /emails/test — send one template, with sample details, to an address
+ * the restaurant types in. Reports whether the website handed it over.
+ *
+ * @param \WP_REST_Request $request Request.
+ * @return \WP_REST_Response
+ */
+function test_email( $request ) {
+	require_once DINEKIT_DIR . 'includes/emails.php';
+	$key = sanitize_key( (string) $request->get_param( 'key' ) );
+	return rest_ensure_response( \DineKit\Emails\send_test( (string) $request->get_param( 'to' ), $key ) );
+}
+
+/**
  * POST /integrations — save integration keys.
  *
  * @param \WP_REST_Request $request Request.
@@ -920,6 +942,16 @@ function can_edit() {
 }
 
 /**
+ * Reports and takings: the money figures a restaurant may keep to managers.
+ *
+ * @return bool
+ */
+function can_reports() {
+	require_once DINEKIT_DIR . 'includes/access.php';
+	return \DineKit\Access\can( 'reports' );
+}
+
+/**
  * Editing the menu structure itself (create items, reorder) is an editor-level
  * task — kept to full admins/editors, not general staff logins.
  *
@@ -1040,20 +1072,27 @@ function term_response( $term ) {
 			'id'    => $img_id,
 			'thumb' => (string) wp_get_attachment_image_url( $img_id, 'thumbnail' ),
 			'url'   => (string) wp_get_attachment_image_url( $img_id, 'large' ),
+			// The photo's description (Alternative text): shown as its caption when asked.
+			'alt'   => (string) get_post_meta( $img_id, '_wp_attachment_image_alt', true ),
 		);
 	}
 	return array(
-		'id'    => (int) $term->term_id,
-		'name'  => $term->name,
-		'slug'  => $term->slug,
-		'count' => (int) $term->count,
+		'id'      => (int) $term->term_id,
+		// Seeded allergen/dietary terms go through gettext (Wording screen).
+		'name'    => PostTypes\term_label( $term ),
+		'slug'    => $term->slug,
+		'count'   => (int) $term->count,
 		// A legally-required core allergen (seeded) — can't be renamed/deleted.
-		'core'  => (bool) get_term_meta( $term->term_id, 'dinekit_core_allergen', true ),
+		'core'    => (bool) get_term_meta( $term->term_id, 'dinekit_core_allergen', true ),
 		// Sections only: the menu this section belongs to (0 = shared/legacy).
-		'menu'  => (int) get_term_meta( $term->term_id, 'dinekit_section_menu', true ),
+		'menu'    => (int) get_term_meta( $term->term_id, 'dinekit_section_menu', true ),
 		// Sections only: optional banner image + video shown under the heading.
-		'image' => $image,
-		'video' => (string) get_term_meta( $term->term_id, 'dinekit_section_video', true ),
+		'image'   => $image,
+		'video'   => (string) get_term_meta( $term->term_id, 'dinekit_section_video', true ),
+		// Sections only: its own colour ('' = the menu's accent), and whether
+		// the photo's description is shown under it as a caption.
+		'color'   => (string) get_term_meta( $term->term_id, 'dinekit_section_color', true ),
+		'caption' => (bool) get_term_meta( $term->term_id, 'dinekit_section_caption', true ),
 	);
 }
 
@@ -1129,6 +1168,7 @@ function item_response( $post ) {
 		'modifierSource'  => array_values( $modifier_source ),
 		'badge'           => (string) get_post_meta( $post->ID, 'dinekit_badge', true ),
 		'station'         => 'bar' === get_post_meta( $post->ID, 'dinekit_station', true ) ? 'bar' : 'kitchen',
+		'taxRate'         => (string) get_post_meta( $post->ID, 'dinekit_tax_rate', true ),
 		'available'       => 'out' !== (string) get_post_meta( $post->ID, 'dinekit_stock', true ),
 		'sections'        => $term_ids( 'dinekit_section' ),
 		'menus'           => $term_ids( 'dinekit_menu' ),
@@ -1258,6 +1298,7 @@ function get_state() {
 			'currency'              => isset( \DineKit\Settings\get()['currency'] ) ? \DineKit\Settings\get()['currency'] : '£',
 			'currencyPosition'      => isset( \DineKit\Settings\get()['currencyPosition'] ) ? \DineKit\Settings\get()['currencyPosition'] : 'before',
 			'servicePct'            => (float) \DineKit\Ordering\get_settings()['service_pct'],
+			'cashRounding'          => (float) \DineKit\Ordering\cash_rounding_step(),
 		)
 	);
 }
@@ -1556,6 +1597,15 @@ function apply_item_fields( $post_id, $request ) {
 	}
 	if ( null !== $request->get_param( 'station' ) ) {
 		update_post_meta( $post_id, 'dinekit_station', 'bar' === $request->get_param( 'station' ) ? 'bar' : 'kitchen' );
+	}
+	if ( null !== $request->get_param( 'taxRate' ) ) {
+		// '' = use the section's / menu's / default rate.
+		$tax_rate = (string) $request->get_param( 'taxRate' );
+		if ( preg_match( '/^tr_[a-z0-9]{4,20}$/', $tax_rate ) ) {
+			update_post_meta( $post_id, 'dinekit_tax_rate', $tax_rate );
+		} else {
+			delete_post_meta( $post_id, 'dinekit_tax_rate' );
+		}
 	}
 	if ( null !== $request->get_param( 'available' ) ) {
 		// Availability is stored as the 86 flag: '' = available, 'out' = 86'd.
@@ -1967,6 +2017,24 @@ function update_term( $request ) {
 				update_term_meta( $term_id, 'dinekit_section_video', $video );
 			} else {
 				delete_term_meta( $term_id, 'dinekit_section_video' );
+			}
+		}
+		// Its own colour ('' clears) and the caption switch.
+		$color = $request->get_param( 'color' );
+		if ( null !== $color ) {
+			$color = sanitize_hex_color( trim( (string) $color ) );
+			if ( $color ) {
+				update_term_meta( $term_id, 'dinekit_section_color', $color );
+			} else {
+				delete_term_meta( $term_id, 'dinekit_section_color' );
+			}
+		}
+		$caption = $request->get_param( 'caption' );
+		if ( null !== $caption ) {
+			if ( rest_sanitize_boolean( $caption ) ) {
+				update_term_meta( $term_id, 'dinekit_section_caption', 1 );
+			} else {
+				delete_term_meta( $term_id, 'dinekit_section_caption' );
 			}
 		}
 	}

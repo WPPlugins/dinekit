@@ -296,8 +296,42 @@
 	white-space: normal;
 }
 
+/* On a phone the price row must be allowed to shrink to the screen: with
+   "flex: 0 0 auto" it kept its full one-line width even after wrapping under
+   the dish name, and pushed the whole page sideways. Each label still stays
+   with its price (.dinekit-price is nowrap). */
+@media (max-width: 560px) {
+	.dinekit-menu .dinekit-item__prices,
+	[class*="dinekit-menu--cols-"] .dinekit-item__prices {
+		flex: 0 1 auto;
+		max-width: 100%;
+		min-width: 0;
+		white-space: normal;
+	}
+}
+
 [class*="dinekit-menu--cols-"] .dinekit-allergens {
 	margin-left: 0;
+}
+
+/* A section with its own colour (Menu Builder): the heading and its rule wear
+   it, so sections stand apart. Every template reads the same variable. */
+.dinekit-menu .dinekit-section--tinted .dinekit-section__title {
+	color: var(--dinekit-section-accent);
+	border-bottom-color: var(--dinekit-section-accent);
+}
+.dinekit-menu .dinekit-section--tinted .dinekit-section__title::before,
+.dinekit-menu .dinekit-section--tinted .dinekit-section__title::after {
+	border-color: var(--dinekit-section-accent);
+}
+
+/* Caption under a section photo (the photo's description). */
+.dinekit-section__caption {
+	margin: -0.35rem 0 0;
+	font-size: 0.82em;
+	font-style: italic;
+	color: var(--dinekit-muted);
+	text-align: center;
 }
 
 /* ---- Section media (optional banner image / video per section) ---- */
@@ -1489,7 +1523,12 @@ video.dinekit-section__video {
 /* ---- Opening hours ---- */
 .dinekit-hours {
 	--dinekit-accent: #b91c1c;
-	max-width: 420px;
+	/* Full width up to its limit: inside a centred or flex container a box with
+	   only a max-width shrinks to its text, which made it impossible to centre
+	   at a sensible size. The limit can be set with [dinekit_hours width="…"]. */
+	box-sizing: border-box;
+	width: 100%;
+	max-width: var(--dinekit-hours-width, 420px);
 	/* Inherit the surrounding theme's text colour — this widget gets dropped
 	   onto light AND dark sections, so fixed inks made the times invisible on
 	   dark backgrounds. Hierarchy comes from weight/opacity, hairlines from
@@ -1499,6 +1538,20 @@ video.dinekit-section__video {
 	/* This widget's font-sizes are in em too; pin the base so it's independent of
 	   the theme's body size (the menu text-size control doesn't apply here). */
 	font-size: 1rem;
+}
+
+.dinekit-hours--center {
+	margin-left: auto;
+	margin-right: auto;
+}
+.dinekit-hours--right {
+	margin-left: auto;
+	margin-right: 0;
+}
+.dinekit-hours--center .dinekit-hours__title,
+.dinekit-hours--center .dinekit-hours__status {
+	text-align: center;
+	justify-content: center;
 }
 
 .dinekit-hours__title {
@@ -1586,4 +1639,34 @@ video.dinekit-section__video {
 	border-radius: 4px;
 	padding: 1px 6px;
 	margin-left: 6px;
+}
+
+/* Language links (Languages): shown only when the restaurant offers more than one. */
+.dinekit-menu .dinekit-lang {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 6px;
+	margin: 0 0 16px;
+}
+.dinekit-menu .dinekit-lang__link {
+	display: inline-block;
+	padding: 5px 12px;
+	border: 1px solid var(--dinekit-line, #e5e7eb);
+	border-radius: 999px;
+	font-size: 13px;
+	line-height: 1.3;
+	color: inherit;
+	text-decoration: none;
+	background: transparent;
+}
+.dinekit-menu .dinekit-lang__link:hover,
+.dinekit-menu .dinekit-lang__link:focus-visible {
+	border-color: var(--dinekit-accent, #b91c1c);
+}
+.dinekit-menu .dinekit-lang__link.is-current {
+	background: var(--dinekit-accent, #b91c1c);
+	border-color: var(--dinekit-accent, #b91c1c);
+	color: #fff;
+	font-weight: 600;
 }

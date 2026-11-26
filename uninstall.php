@@ -21,10 +21,18 @@ delete_option( 'dinekit_activated_at' );
 // plugin must never leave a scheduled event behind.
 wp_clear_scheduled_hook( 'dinekit_review_cron' );
 wp_clear_scheduled_hook( 'dinekit_sms_cron' );
+wp_clear_scheduled_hook( 'dinekit_booking_reminders' );
 wp_clear_scheduled_hook( 'dinekit_support_cron' );
 wp_clear_scheduled_hook( 'dinekit_welcome_email' );
 delete_option( 'dinekit_welcome_email' );
 wp_clear_scheduled_hook( 'dinekit_daily_sweep' );
+wp_unschedule_hook( 'dinekit_ledger_repair' );
+wp_unschedule_hook( 'dinekit_webhook_sweep' );
+wp_unschedule_hook( 'dinekit_webhook_retry' );
+wp_unschedule_hook( 'dinekit_receipt_retry' );
+// What's new: per-person "last seen" and the version the site updated from.
+delete_option( 'dinekit_updated_from' );
+delete_metadata( 'user', 0, 'dinekit_seen_version', '', true );
 delete_option( 'dinekit_support_unread_count' );
 delete_option( 'dinekit_support_seen_at' );
 
@@ -43,6 +51,31 @@ delete_option( 'dinekit_option_groups' );
 delete_option( 'dinekit_onboarded' );
 delete_option( 'dinekit_booking_settings' );
 delete_option( 'dinekit_integrations' );
+delete_option( 'dinekit_tax' );
+delete_option( 'dinekit_webhooks' );
+delete_option( 'dinekit_webhooks_log' );
+delete_option( 'dinekit_receipt_counter' );
+wp_unschedule_hook( 'dinekit_webhook_retry' );
+delete_option( 'dinekit_wording' );
+delete_option( 'dinekit_wording_ai' );
+delete_option( 'dinekit_wording_ai_made' );
+// Languages: the list, and each language's translations (menu text and DineKit's own).
+$dinekit_languages = get_option( 'dinekit_languages', array() );
+if ( is_array( $dinekit_languages ) && isset( $dinekit_languages['languages'] ) && is_array( $dinekit_languages['languages'] ) ) {
+	foreach ( $dinekit_languages['languages'] as $dinekit_language ) {
+		$dinekit_code = is_array( $dinekit_language ) && isset( $dinekit_language['code'] ) ? preg_replace( '/[^a-z0-9-]/', '', (string) $dinekit_language['code'] ) : '';
+		if ( '' !== $dinekit_code ) {
+			delete_option( 'dinekit_tr_' . $dinekit_code );
+			delete_option( 'dinekit_ui_' . $dinekit_code );
+			delete_option( 'dinekit_ui_ai_' . $dinekit_code );
+		}
+	}
+}
+delete_option( 'dinekit_languages' );
+delete_metadata( 'user', 0, 'dinekit_ui_lang', '', true );
+delete_option( 'dinekit_terminal' );
+delete_option( 'dinekit_archived_repaired' );
+delete_option( 'dinekit_kitchen_repaired' );
 delete_option( 'dinekit_events_page' );
 delete_option( 'dinekit_order_settings' );
 delete_option( 'dinekit_order_counter' );
@@ -73,7 +106,7 @@ foreach ( array( 'administrator', 'editor' ) as $dinekit_role_name ) {
 }
 
 // Delete all DineKit posts (menu items + bookings/floor + events/guests + orders).
-foreach ( array( 'dinekit_menu_item', 'dinekit_table', 'dinekit_booking', 'dinekit_table_combo', 'dinekit_event', 'dinekit_guest', 'dinekit_order', 'dinekit_staff', 'dinekit_shift', 'dinekit_leave', 'dinekit_activity' ) as $dinekit_pt ) {
+foreach ( array( 'dinekit_menu_item', 'dinekit_table', 'dinekit_booking', 'dinekit_table_combo', 'dinekit_event', 'dinekit_guest', 'dinekit_order', 'dinekit_staff', 'dinekit_shift', 'dinekit_leave', 'dinekit_activity', 'dinekit_payment', 'dinekit_outbox' ) as $dinekit_pt ) {
 	$dinekit_posts = get_posts(
 		array(
 			'post_type'     => $dinekit_pt,

@@ -253,6 +253,10 @@ function enqueue() {
 			'plugin'  => plugin_basename( DINEKIT_FILE ),
 			'restUrl' => esc_url_raw( rest_url( 'dinekit/v1/leaving' ) ),
 			'nonce'   => wp_create_nonce( 'wp_rest' ),
+			'i18n'    => array(
+				'sending'   => __( 'Sending…', 'dinekit' ),
+				'sendError' => __( 'We couldn’t send that just now — deactivating anyway.', 'dinekit' ),
+			),
 		)
 	);
 }

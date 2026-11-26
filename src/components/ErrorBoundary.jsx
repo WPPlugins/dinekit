@@ -1,4 +1,5 @@
 import React from 'react';
+import { __, tx } from '../lib/i18n';
 
 /**
  * Last line of defence: a render crash anywhere in the app used to leave a
@@ -27,18 +28,18 @@ export default class ErrorBoundary extends React.Component {
 		return (
 			<div style={ { maxWidth: 560, margin: '80px auto', padding: '32px', fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif', textAlign: 'center', background: '#fff', border: '1px solid #e6e8ee', borderRadius: 16 } }>
 				<div style={ { fontSize: 40, marginBottom: 8 } }>😵</div>
-				<h2 style={ { margin: '0 0 8px', fontSize: 20, color: '#0f172a' } }>Something went wrong</h2>
+				<h2 style={ { margin: '0 0 8px', fontSize: 20, color: '#0f172a' } }>{ __( 'Something went wrong' ) }</h2>
 				<p style={ { margin: '0 0 20px', fontSize: 14, color: '#64748b', lineHeight: 1.5 } }>
-					That’s a bug on our side, not yours — nothing was lost. Reload to carry on where you were.
+					{ __( 'That’s a bug on our side, not yours — nothing was lost. Reload to carry on where you were.' ) }
 				</p>
 				<button
 					onClick={ () => window.location.reload() }
 					style={ { fontSize: 14, fontWeight: 600, color: '#fff', background: '#0f172a', border: 0, borderRadius: 10, padding: '10px 22px', cursor: 'pointer' } }
 				>
-					Reload the page
+					{ __( 'Reload the page' ) }
 				</button>
 				<p style={ { margin: '20px 0 0', fontSize: 12, color: '#94a3b8' } }>
-					Keeps happening? Tell us via DineKit → Support and paste this: <code style={ { fontSize: 11 } }>{ String( this.state.error && this.state.error.message ) }</code>
+					{ tx( __( 'Keeps happening? Tell us via DineKit → Support and paste this: %s' ), <code style={ { fontSize: 11 } }>{ String( this.state.error && this.state.error.message ) }</code> ) }
 				</p>
 			</div>
 		);

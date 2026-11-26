@@ -273,6 +273,86 @@ function find_page( $type = 'menu' ) {
 }
 
 /**
+ * Shape one page the way find_page() reports it.
+ *
+ * @param \WP_Post $page Page.
+ * @return array{url:string,title:string,id:int,status:string,edit:string}
+ */
+function page_info( $page ) {
+	return array(
+		'url'    => (string) get_permalink( $page ),
+		'title'  => get_the_title( $page ),
+		'id'     => (int) $page->ID,
+		'status' => (string) $page->post_status,
+		'edit'   => (string) get_edit_post_link( $page->ID, 'raw' ),
+	);
+}
+
+/**
+ * Does this page show the given DineKit surface (block or shortcode)?
+ *
+ * @param \WP_Post $page Page.
+ * @param string   $type One of menu|order|booking.
+ * @return bool
+ */
+function page_shows( $page, $type ) {
+	$cfg = page_type( $type );
+	return $cfg && ( has_block( $cfg['block'], $page ) || false !== strpos( $page->post_content, $cfg['shortcode'] ) );
+}
+
+/**
+ * Every published or draft page that shows a surface, oldest first — what the
+ * "which page" pickers in Ordering settings offer.
+ *
+ * @param string $type One of menu|order|booking.
+ * @return array<int,array{url:string,title:string,id:int,status:string,edit:string}>
+ */
+function find_pages( $type ) {
+	$out   = array();
+	$pages = get_posts(
+		array(
+			'post_type'      => 'page',
+			'post_status'    => array( 'publish', 'draft' ),
+			'posts_per_page' => 100,
+			'no_found_rows'  => true,
+			'orderby'        => 'ID',
+			'order'          => 'ASC',
+		)
+	);
+	foreach ( $pages as $page ) {
+		if ( page_shows( $page, $type ) ) {
+			$out[] = page_info( $page );
+		}
+	}
+	return $out;
+}
+
+/**
+ * The order page for a channel: the one chosen in Ordering settings, else the
+ * automatic pick. 'online' is what the dashboard shares with customers and the
+ * menu's "Order online" link uses; 'table' is what table QR codes open. Each
+ * falls back on its own, so choosing an online page never moves table codes.
+ *
+ * @param string $channel online|table.
+ * @return array{url:string,title:string,id:int,status:string,edit:string}|null
+ */
+function order_page( $channel = 'online' ) {
+	require_once DINEKIT_DIR . 'includes/ordering/ordering.php';
+	$s   = \DineKit\Ordering\get_settings();
+	$key = 'table' === $channel ? 'table_page' : 'online_page';
+	$id  = isset( $s[ $key ] ) ? absint( $s[ $key ] ) : 0;
+	if ( $id ) {
+		$page = get_post( $id );
+		// A chosen page that was trashed or no longer has the order form falls
+		// back to the automatic pick rather than sending customers to a dead link.
+		if ( $page && 'page' === $page->post_type && in_array( $page->post_status, array( 'publish', 'draft' ), true ) && page_shows( $page, 'order' ) ) {
+			return page_info( $page );
+		}
+	}
+	return find_page( 'order' );
+}
+
+/**
  * Ensure a page for a given DineKit surface exists; return it.
  *
  * @param string $type   One of menu|order|booking.

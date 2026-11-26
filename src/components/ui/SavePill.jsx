@@ -4,14 +4,15 @@ import CloudDoneIcon from '@mui/icons-material/CloudDone';
 import CloudSyncIcon from '@mui/icons-material/CloudSync';
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
 import { tokens } from '../../theme';
+import { __ } from '../../lib/i18n';
 
 // One definition of save feedback for the whole app, so the topbar and any
 // pop-up that saves as you type can never drift apart.
 export const SAVE_STATES = {
-	idle: { icon: <CloudDoneIcon sx={ { fontSize: 15 } } />, text: 'Auto-saved', fg: tokens.ink2, bg: tokens.soft },
-	saving: { icon: <CloudSyncIcon sx={ { fontSize: 15 } } />, text: 'Saving…', fg: tokens.accent, bg: tokens.accentSoft },
-	saved: { icon: <CloudDoneIcon sx={ { fontSize: 15 } } />, text: 'Saved', fg: tokens.green, bg: tokens.greenSoft },
-	error: { icon: <ErrorOutlineIcon sx={ { fontSize: 15 } } />, text: 'Save failed', fg: tokens.red, bg: tokens.redSoft },
+	idle: { icon: <CloudDoneIcon sx={ { fontSize: 15 } } />, text: __( 'Auto-saved' ), fg: tokens.ink2, bg: tokens.soft },
+	saving: { icon: <CloudSyncIcon sx={ { fontSize: 15 } } />, text: __( 'Saving…' ), fg: tokens.accent, bg: tokens.accentSoft },
+	saved: { icon: <CloudDoneIcon sx={ { fontSize: 15 } } />, text: __( 'Saved' ), fg: tokens.green, bg: tokens.greenSoft },
+	error: { icon: <ErrorOutlineIcon sx={ { fontSize: 15 } } />, text: __( 'Save failed' ), fg: tokens.red, bg: tokens.redSoft },
 };
 
 // `safeToClose` spells the reassurance out in a pop-up: there is no Save button
@@ -20,7 +21,7 @@ export default function SavePill( { status, safeToClose, sx } ) {
 	const base = SAVE_STATES[ status ] || SAVE_STATES.idle;
 	const state =
 		safeToClose && ( status === 'idle' || status === 'saved' )
-			? { ...SAVE_STATES.saved, text: 'Saved — safe to close' }
+			? { ...SAVE_STATES.saved, text: __( 'Saved — safe to close' ) }
 			: base;
 	return (
 		<Stack

@@ -10,6 +10,8 @@
 // that literally could not exist on a tablet. Everything here exists to keep
 // the model in design space and let each view scale that space to fit itself.
 
+import { __ } from './i18n';
+
 // The design space. Tables may be placed anywhere inside this; it is deliberately
 // larger than any screen so a real venue layout fits. Nothing existing can fall
 // outside it — the old clamp could never produce x > 1120 or y > 720.
@@ -53,10 +55,10 @@ const STEP = 100;
 // a bare number is scaled by theme.shape.borderRadius (×8) and clamps every
 // shape into a circle. '50%' = round; px strings keep square/rect/bar squared.
 export const SHAPES = {
-	round: { w: 62, h: 62, radius: '50%', label: 'Round' },
-	square: { w: 62, h: 62, radius: '10px', label: 'Square' },
-	rect: { w: 104, h: 62, radius: '10px', label: 'Rectangle' },
-	bar: { w: 150, h: 42, radius: '10px', label: 'Bar / bench' },
+	round: { w: 62, h: 62, radius: '50%', label: __( 'Round' ) },
+	square: { w: 62, h: 62, radius: '10px', label: __( 'Square' ) },
+	rect: { w: 104, h: 62, radius: '10px', label: __( 'Rectangle' ) },
+	bar: { w: 150, h: 42, radius: '10px', label: __( 'Bar / bench' ) },
 };
 
 export const dims = ( shape ) => SHAPES[ shape ] || SHAPES.round;

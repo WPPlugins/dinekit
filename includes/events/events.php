@@ -25,6 +25,8 @@ function init() {
 	add_action( 'init', __NAMESPACE__ . '\\register' );
 	add_action( 'init', __NAMESPACE__ . '\\register_frontend' );
 	add_shortcode( 'dinekit_event', __NAMESPACE__ . '\\event_shortcode' );
+	require_once DINEKIT_DIR . 'includes/events/tables.php';
+	Tables\init();
 	require_once DINEKIT_DIR . 'includes/events/rest.php';
 	Rest\init();
 }

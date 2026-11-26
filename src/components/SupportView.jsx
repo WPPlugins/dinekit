@@ -29,41 +29,42 @@ import { api } from '../api/client';
 import Page from './ui/Page';
 import PageHeader from './ui/PageHeader';
 import Card from './ui/Card';
+import { __, sprintf, tx } from '../lib/i18n';
 
 // Bundled self-help: the issues we actually get asked about, answerable in
 // under a minute. Shipped inside the plugin — shown without any network call.
 const COMMON_FIXES = [
 	{
-		q: 'My QR code / menu page shows a 404',
-		a: 'Go to WordPress Settings → Permalinks and press "Save Changes" (you don\'t need to change anything). This rebuilds the links. Then scan the QR again.',
+		q: __( 'My QR code / menu page shows a 404' ),
+		a: __( 'Go to WordPress Settings → Permalinks and press "Save Changes" (you don\'t need to change anything). This rebuilds the links. Then scan the QR again.' ),
 	},
 	{
-		q: 'Order or booking emails aren\'t arriving',
-		a: 'Most hosts limit plain WordPress email. Install an SMTP plugin (e.g. WP Mail SMTP or FluentSMTP) and connect it to your email provider — DineKit sends through whatever WordPress uses.',
+		q: __( 'Order or booking emails aren\'t arriving' ),
+		a: __( 'Most hosts limit plain WordPress email. Install an SMTP plugin (e.g. WP Mail SMTP or FluentSMTP) and connect it to your email provider — DineKit sends through whatever WordPress uses.' ),
 	},
 	{
-		q: 'Card payments fail or stay in "test" money',
-		a: 'Check DineKit → Integrations: the Test/Live switch decides which Stripe keys are used. Test mode only accepts test cards like 4242 4242 4242 4242. Flip to Live (with live keys) for real payments.',
+		q: __( 'Card payments fail or stay in "test" money' ),
+		a: __( 'Check DineKit → Integrations: the Test/Live switch decides which Stripe keys are used. Test mode only accepts test cards like 4242 4242 4242 4242. Flip to Live (with live keys) for real payments.' ),
 	},
 	{
-		q: 'I changed the menu but the public page hasn\'t updated',
-		a: 'Your host or a caching plugin is probably serving an old copy. Clear the site cache (or your caching plugin\'s cache) and reload with Ctrl+Shift+R.',
+		q: __( 'I changed the menu but the public page hasn\'t updated' ),
+		a: __( 'Your host or a caching plugin is probably serving an old copy. Clear the site cache (or your caching plugin\'s cache) and reload with Ctrl+Shift+R.' ),
 	},
 	{
-		q: 'A dish is sold out — how do I stop orders for it?',
-		a: 'In the Menu Builder open the dish and use the "86 / unavailable" toggle. It stays visible on the menu (marked unavailable) but can\'t be ordered.',
+		q: __( 'A dish is sold out — how do I stop orders for it?' ),
+		a: __( 'In the Menu Builder open the dish and use the "86 / unavailable" toggle. It stays visible on the menu (marked unavailable) but can\'t be ordered.' ),
 	},
 	{
-		q: 'Bookings show no availability',
-		a: 'Availability comes from your Opening Hours — if a day has no hours set, it\'s treated as closed. Check DineKit → Opening Hours, then Booking Settings for party size and table setup.',
+		q: __( 'Bookings show no availability' ),
+		a: __( 'Availability comes from your Opening Hours — if a day has no hours set, it\'s treated as closed. Check DineKit → Opening Hours, then Booking Settings for party size and table setup.' ),
 	},
 	{
-		q: 'The booking/order/menu page is missing entirely',
-		a: 'The dashboard "Getting started" guide can create these pages for you with one click. Check they\'re published (not draft) under WordPress Pages.',
+		q: __( 'The booking/order/menu page is missing entirely' ),
+		a: __( 'The dashboard "Getting started" guide can create these pages for you with one click. Check they\'re published (not draft) under WordPress Pages.' ),
 	},
 	{
-		q: 'I moved to a new domain or reinstalled — what breaks?',
-		a: 'Re-check Stripe webhooks in Integrations (reconnect once), re-print QR codes (they contain your old address), and note your Support ID below so we can link your old support history.',
+		q: __( 'I moved to a new domain or reinstalled — what breaks?' ),
+		a: __( 'Re-check Stripe webhooks in Integrations (reconnect once), re-print QR codes (they contain your old address), and note your Support ID below so we can link your old support history.' ),
 	},
 ];
 
@@ -71,18 +72,18 @@ const COMMON_FIXES = [
 function plainStatus( status ) {
 	const s = String( status || 'open' ).toLowerCase();
 	if ( [ 'pending', 'answered' ].includes( s ) ) {
-		return { label: 'We replied', color: tokens.accent, bg: tokens.accentSoft, unread: true };
+		return { label: __( 'We replied' ), color: tokens.accent, bg: tokens.accentSoft, unread: true };
 	}
 	if ( [ 'resolved', 'closed' ].includes( s ) ) {
-		return { label: 'Solved', color: tokens.muted, bg: tokens.soft, unread: false };
+		return { label: __( 'Solved' ), color: tokens.muted, bg: tokens.soft, unread: false };
 	}
-	return { label: 'Waiting on us', color: '#b45309', bg: '#fef3c7', unread: false };
+	return { label: __( 'Waiting on us' ), color: '#b45309', bg: '#fef3c7', unread: false };
 }
 
 const TYPES = [
-	{ key: 'support', label: 'How do I…?' },
-	{ key: 'bug', label: 'Something\'s broken' },
-	{ key: 'feature', label: 'Suggest an idea' },
+	{ key: 'support', label: __( 'How do I…?' ) },
+	{ key: 'bug', label: __( 'Something\'s broken' ) },
+	{ key: 'feature', label: __( 'Suggest an idea' ) },
 ];
 
 // How many of the most recent messages to render before "Show earlier messages".
@@ -149,7 +150,7 @@ export default function SupportView( { openTicketId } ) {
 				}
 			}
 		} catch ( err ) {
-			setError( 'Could not upload image: ' + err.message );
+			setError( sprintf( __( 'Could not upload image: %s' ), err.message ) );
 		} finally {
 			setUploading( false );
 		}
@@ -306,7 +307,7 @@ export default function SupportView( { openTicketId } ) {
 				disabled={ uploading }
 				sx={ { color: tokens.muted } }
 			>
-				{ uploading ? 'Uploading…' : 'Attach screenshot' }
+				{ uploading ? __( 'Uploading…' ) : __( 'Attach screenshot' ) }
 			</Button>
 			<input
 				ref={ fileRef }
@@ -333,11 +334,11 @@ export default function SupportView( { openTicketId } ) {
 	return (
 		<Page>
 			<PageHeader
-				title="Support"
-				subtitle="A direct line to the DineKit team — no account needed. Replies land here and in your inbox."
+				title={ __( 'Support' ) }
+				subtitle={ __( 'A direct line to the DineKit team — no account needed. Replies land here and in your inbox.' ) }
 				actions={ view === 'list' && (
 					<Button variant="contained" startIcon={ <AddCircleOutlineIcon /> } onClick={ () => { setSent( null ); setView( 'create' ); } }>
-						New request
+						{ __( 'New request' ) }
 					</Button>
 				) }
 			/>
@@ -346,7 +347,7 @@ export default function SupportView( { openTicketId } ) {
 
 			{ sent && view === 'list' && (
 				<Alert severity="success" icon={ <CheckCircleIcon /> } sx={ { mb: 3 } }>
-					Request sent — we usually reply within 1 business day. We&apos;ll email you at <strong>{ sent.email }</strong>, and the reply appears here too.
+					{ tx( __( 'Request sent — we usually reply within 1 business day. We\'ll email you at %1$s, and the reply appears here too.' ), <strong>{ sent.email }</strong> ) }
 				</Alert>
 			) }
 
@@ -359,13 +360,14 @@ export default function SupportView( { openTicketId } ) {
 					>
 						<TipsAndUpdatesIcon sx={ { color: tokens.accent, fontSize: 20 } } />
 						<Typography sx={ { fontWeight: 650, fontSize: 14.5, flex: 1 } }>
-							Common fixes — the 60-second answers
+							{ __( 'Common fixes — the 60-second answers' ) }
 						</Typography>
 						<ExpandMoreIcon sx={ { color: tokens.muted, transform: fixesOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' } } />
 					</Box>
 					<Collapse in={ fixesOpen }>
 						<Divider />
 						{ COMMON_FIXES.map( ( fix, i ) => (
+							// wording-ignore-next-line
 							<Box key={ fix.q } sx={ { borderTop: i > 0 ? `1px solid ${ tokens.border }` : 'none' } }>
 								<Box
 									onClick={ () => setOpenFix( openFix === i ? -1 : i ) }
@@ -392,11 +394,11 @@ export default function SupportView( { openTicketId } ) {
 				tickets.length === 0 ? (
 					<Card sx={ { textAlign: 'center', py: 6 } }>
 						<SupportAgentIcon sx={ { fontSize: 44, color: tokens.muted2, mb: 1 } } />
-						<Typography sx={ { fontWeight: 700, fontSize: 16 } }>How can we help?</Typography>
+						<Typography sx={ { fontWeight: 700, fontSize: 16 } }>{ __( 'How can we help?' ) }</Typography>
 						<Typography sx={ { fontSize: 13.5, color: tokens.muted, maxWidth: 400, mx: 'auto', mt: 0.5, mb: 2.5 } }>
-							Ask a question, report a problem or suggest an idea — it goes straight to the team that builds DineKit.
+							{ __( 'Ask a question, report a problem or suggest an idea — it goes straight to the team that builds DineKit.' ) }
 						</Typography>
-						<Button variant="contained" onClick={ () => { setSent( null ); setView( 'create' ); } }>Start a request</Button>
+						<Button variant="contained" onClick={ () => { setSent( null ); setView( 'create' ); } }>{ __( 'Start a request' ) }</Button>
 					</Card>
 				) : (
 					<Card sx={ { p: 0, overflow: 'hidden' } }>
@@ -413,7 +415,7 @@ export default function SupportView( { openTicketId } ) {
 										alignItems: 'center',
 										gap: 2,
 										cursor: 'pointer',
-										borderTop: i > 0 ? `1px solid ${ tokens.border }` : 'none',
+										borderTop: i > 0 ? `1px solid ${ tokens.border }` : 'none', // wording-ignore
 										'&:hover': { bgcolor: tokens.soft },
 									} }
 								>
@@ -422,7 +424,7 @@ export default function SupportView( { openTicketId } ) {
 											{ t.subject }
 										</Typography>
 										<Typography sx={ { fontSize: 12.5, color: tokens.muted2, mt: 0.25 } }>
-											#{ t.id } · updated { new Date( ( t.updated_at || '' ).replace( ' ', 'T' ) ).toLocaleDateString() }
+											{ sprintf( __( '#%1$s · updated %2$s' ), t.id, new Date( ( t.updated_at || '' ).replace( ' ', 'T' ) ).toLocaleDateString() ) }
 										</Typography>
 									</Box>
 									<Chip label={ st.label } size="small" sx={ { bgcolor: st.bg, color: st.color, fontWeight: 650 } } />
@@ -457,14 +459,14 @@ export default function SupportView( { openTicketId } ) {
 
 							<Stack direction={ { xs: 'column', sm: 'row' } } spacing={ 2 }>
 								<TextField
-									label="Your name"
+									label={ __( 'Your name' ) }
 									value={ form.name }
 									onChange={ ( e ) => setForm( { ...form, name: e.target.value } ) }
 									size="small"
 									fullWidth
 								/>
 								<TextField
-									label="Email for replies"
+									label={ __( 'Email for replies' ) }
 									type="email"
 									required
 									value={ form.email }
@@ -475,7 +477,7 @@ export default function SupportView( { openTicketId } ) {
 							</Stack>
 
 							<TextField
-								label="What's it about?"
+								label={ __( 'What\'s it about?' ) }
 								required
 								value={ form.subject }
 								onChange={ ( e ) => setForm( { ...form, subject: e.target.value } ) }
@@ -484,13 +486,13 @@ export default function SupportView( { openTicketId } ) {
 							/>
 							<Box onPaste={ onPaste }>
 								<TextField
-									label="Tell us what's happening"
+									label={ __( 'Tell us what\'s happening' ) }
 									required
 									multiline
 									minRows={ 5 }
 									value={ form.message }
 									onChange={ ( e ) => setForm( { ...form, message: e.target.value } ) }
-									placeholder="The more detail the better — what did you expect, and what happened instead? Paste a screenshot to attach it."
+									placeholder={ __( 'The more detail the better — what did you expect, and what happened instead? Paste a screenshot to attach it.' ) }
 									fullWidth
 								/>
 								<Box sx={ { mt: 1 } }>{ attachControls( createFileRef ) }</Box>
@@ -505,26 +507,25 @@ export default function SupportView( { openTicketId } ) {
 								}
 								label={
 									<Typography sx={ { fontSize: 13, color: tokens.muted } }>
-										Include my site details (WordPress, PHP and DineKit versions) — recommended, it helps us fix things faster
+										{ __( 'Include my site details (WordPress, PHP and DineKit versions) — recommended, it helps us fix things faster' ) }
 									</Typography>
 								}
 							/>
 
 							<Stack direction="row" spacing={ 1.5 } alignItems="center" justifyContent="flex-end" sx={ { pt: 1, borderTop: `1px solid ${ tokens.border }` } }>
 								{ tickets.length > 0 && (
-									<Button variant="text" onClick={ () => setView( 'list' ) }>Back</Button>
+									<Button variant="text" onClick={ () => setView( 'list' ) }>{ __( 'Back' ) }</Button>
 								) }
 								<Button type="submit" variant="contained" disabled={ sending } startIcon={ sending ? <CircularProgress size={ 16 } /> : <SendIcon /> }>
-									{ sending ? 'Sending…' : 'Send to DineKit team' }
+									{ sending ? __( 'Sending…' ) : __( 'Send to DineKit team' ) }
 								</Button>
 							</Stack>
 
 							<Typography sx={ { fontSize: 12, color: tokens.muted2 } }>
-								Sent securely to Web Level Up (the DineKit makers) together with your site address, so replies can link back
-								to this screen. Nothing is ever sent in the background.{ ' ' }
+								{ __( 'Sent securely to Web Level Up (the DineKit makers) together with your site address, so replies can link back to this screen. Nothing is ever sent in the background.' ) }{ ' ' }
 								{ meta && (
 									<Link href={ meta.wpOrgUrl } target="_blank" rel="noreferrer" sx={ { fontSize: 12 } }>
-										Prefer not to? Ask on wordpress.org instead <OpenInNewIcon sx={ { fontSize: 11 } } />
+										{ __( 'Prefer not to? Ask on wordpress.org instead' ) } <OpenInNewIcon sx={ { fontSize: 11 } } />
 									</Link>
 								) }
 							</Typography>
@@ -538,7 +539,7 @@ export default function SupportView( { openTicketId } ) {
 				<Card sx={ { p: 0, overflow: 'hidden' } }>
 					<Box sx={ { px: 2.5, py: 2, display: 'flex', alignItems: 'center', gap: 1.5, borderBottom: `1px solid ${ tokens.border }`, bgcolor: tokens.soft } }>
 						<Button variant="text" size="small" startIcon={ <ArrowBackIcon /> } onClick={ () => { setActiveTicket( null ); setView( 'list' ); } }>
-							All requests
+							{ __( 'All requests' ) }
 						</Button>
 						<Box sx={ { flex: 1, minWidth: 0 } }>
 							<Typography sx={ { fontWeight: 650, fontSize: 14, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }>
@@ -550,7 +551,7 @@ export default function SupportView( { openTicketId } ) {
 								<Chip label={ plainStatus( activeTicket.status ).label } size="small" sx={ { bgcolor: plainStatus( activeTicket.status ).bg, color: plainStatus( activeTicket.status ).color, fontWeight: 650 } } />
 								{ ! isClosed && (
 									<Button size="small" variant="outlined" onClick={ markSolved } disabled={ sending }>
-										Mark as solved
+										{ __( 'Mark as solved' ) }
 									</Button>
 								) }
 							</>
@@ -576,7 +577,7 @@ export default function SupportView( { openTicketId } ) {
 														onClick={ () => setVisibleCount( ( n ) => n + 20 ) }
 														sx={ { color: tokens.muted } }
 													>
-														Show earlier messages ({ hidden })
+														{ sprintf( __( 'Show earlier messages (%d)' ), hidden ) }
 													</Button>
 												</Box>
 											) }
@@ -585,7 +586,7 @@ export default function SupportView( { openTicketId } ) {
 												return (
 													<Box key={ idx } sx={ { display: 'flex', flexDirection: 'column', alignItems: mine ? 'flex-end' : 'flex-start' } }>
 														<Typography sx={ { fontSize: 11.5, fontWeight: 650, color: tokens.muted2, mb: 0.5 } }>
-															{ mine ? 'You' : 'DineKit team' } · { new Date( ( msg.created_at || '' ).replace( ' ', 'T' ) ).toLocaleString() }
+															{ mine ? __( 'You' ) : __( 'DineKit team' ) } · { new Date( ( msg.created_at || '' ).replace( ' ', 'T' ) ).toLocaleString() }
 														</Typography>
 														<Box
 															sx={ {
@@ -612,7 +613,7 @@ export default function SupportView( { openTicketId } ) {
 																			rel="noreferrer"
 																			sx={ { display: 'block' } }
 																		>
-																			<Box component="img" src={ url } alt="attachment" sx={ { width: 96, height: 96, objectFit: 'cover', borderRadius: '8px', border: `1px solid ${ mine ? 'rgba(255,255,255,0.35)' : tokens.border }` } } />
+																			<Box component="img" src={ url } alt={ __( 'attachment' ) } sx={ { width: 96, height: 96, objectFit: 'cover', borderRadius: '8px', border: `1px solid ${ mine ? 'rgba(255,255,255,0.35)' : tokens.border }` } } />
 																		</Box>
 																	) ) }
 																</Stack>
@@ -632,14 +633,14 @@ export default function SupportView( { openTicketId } ) {
 										<TextField
 											multiline
 											minRows={ 2 }
-											placeholder="Type your reply… (paste a screenshot to attach)"
+											placeholder={ __( 'Type your reply… (paste a screenshot to attach)' ) }
 											value={ reply }
 											onChange={ ( e ) => setReply( e.target.value ) }
 											fullWidth
 											size="small"
 										/>
 										<Button type="submit" variant="contained" disabled={ sending || ( ! reply.trim() && ! attachments.length ) } sx={ { flexShrink: 0 } }>
-											{ sending ? <CircularProgress size={ 18 } /> : 'Reply' }
+											{ sending ? <CircularProgress size={ 18 } /> : __( 'Reply' ) }
 										</Button>
 									</Stack>
 									<Box sx={ { mt: 1 } }>{ attachControls( replyFileRef ) }</Box>
@@ -647,7 +648,7 @@ export default function SupportView( { openTicketId } ) {
 							) : (
 								<Box sx={ { p: 2, textAlign: 'center', borderTop: `1px solid ${ tokens.border }`, bgcolor: tokens.soft } }>
 									<Typography sx={ { fontSize: 13, color: tokens.muted } }>
-										This request is solved. Need more help? <Link onClick={ () => { setSent( null ); setView( 'create' ); } } sx={ { cursor: 'pointer', fontSize: 13 } }>Start a new one</Link>.
+										{ tx( __( 'This request is solved. Need more help? %1$s.' ), <Link onClick={ () => { setSent( null ); setView( 'create' ); } } sx={ { cursor: 'pointer', fontSize: 13 } }>{ __( 'Start a new one' ) }</Link> ) }
 									</Typography>
 								</Box>
 							) }
@@ -662,9 +663,9 @@ export default function SupportView( { openTicketId } ) {
 					<Stack direction={ { xs: 'column', sm: 'row' } } spacing={ 2 } alignItems={ { sm: 'center' } }>
 						<Typography sx={ { fontSize: 22, lineHeight: 1 } }>⭐</Typography>
 						<Box sx={ { flex: 1 } }>
-							<Typography sx={ { fontWeight: 650, fontSize: 14.5 } }>Enjoying DineKit?</Typography>
+							<Typography sx={ { fontWeight: 650, fontSize: 14.5 } }>{ __( 'Enjoying DineKit?' ) }</Typography>
 							<Typography sx={ { fontSize: 13, color: tokens.muted } }>
-								Reviews are how other independent restaurants find us — every one genuinely helps.
+								{ __( 'Reviews are how other independent restaurants find us — every one genuinely helps.' ) }
 							</Typography>
 						</Box>
 						<Stack direction="row" spacing={ 1 } sx={ { flexShrink: 0 } }>
@@ -675,7 +676,7 @@ export default function SupportView( { openTicketId } ) {
 								target="_blank"
 								rel="noreferrer"
 							>
-								Read reviews
+								{ __( 'Read reviews' ) }
 							</Button>
 							<Button
 								size="small"
@@ -685,7 +686,7 @@ export default function SupportView( { openTicketId } ) {
 								target="_blank"
 								rel="noreferrer"
 							>
-								Leave a review
+								{ __( 'Leave a review' ) }
 							</Button>
 						</Stack>
 					</Stack>
@@ -694,7 +695,7 @@ export default function SupportView( { openTicketId } ) {
 
 			{ meta && meta.supportId && (
 				<Typography sx={ { fontSize: 11.5, color: tokens.muted2, textAlign: 'center', mt: 3 } }>
-					Support ID: { meta.supportId } — quote this if you ever move your site and want your history relinked.
+					{ sprintf( __( 'Support ID: %s — quote this if you ever move your site and want your history relinked.' ), meta.supportId ) }
 				</Typography>
 			) }
 		</Page>

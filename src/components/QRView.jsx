@@ -16,6 +16,8 @@ import { api } from '../api/client';
 import Page from './ui/Page';
 import PageHeader from './ui/PageHeader';
 import Card from './ui/Card';
+import { __ } from '../lib/i18n';
+import { esc, offerPrint } from '../lib/print';
 
 const UTM = 'utm_source=qr';
 const withUtm = ( url ) => ( ! url ? url : url + ( url.includes( '?' ) ? '&' : '?' ) + UTM );
@@ -55,13 +57,12 @@ export default function QRView() {
 	}, [ selected ] );
 
 	const printCard = ( size ) => {
-		const title = heading || ( pages.find( ( p ) => p.link === selected ) || {} ).title?.rendered || 'Our Menu';
-		const win = window.open( '', '_blank' );
-		if ( ! win ) {
-			return;
-		}
-		win.document.write(
-			'<!doctype html><html><head><title>DineKit QR card</title><style>' +
+		// WP's rendered title arrives entity-encoded (&#038;); decode to plain text, then esc() below.
+		const rendered = ( pages.find( ( p ) => p.link === selected ) || {} ).title?.rendered;
+		const title = heading || ( rendered && new DOMParser().parseFromString( rendered, 'text/html' ).documentElement.textContent ) || __( 'Our Menu' );
+		const docTitle = __( 'DineKit QR card' );
+		const html =
+			'<!doctype html><html><head><title>' + esc( docTitle ) + '</title><style>' +
 				'@page{size:' + ( size === 'a4' ? 'A4' : 'A6' ) + ';margin:0}' +
 				'*{box-sizing:border-box;margin:0;padding:0}' +
 				'body{font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#111}' +
@@ -72,11 +73,18 @@ export default function QRView() {
 				'.qr svg{width:100%;height:auto;display:block}' +
 				'.foot{margin-top:1.2em;font-size:' + ( size === 'a4' ? '16px' : '11px' ) + ';color:#999}' +
 				'</style></head><body><div class="card">' +
-				'<h1>' + title + '</h1><p>Scan to view our menu</p>' +
+				'<h1>' + esc( title ) + '</h1><p>' + esc( __( 'Scan to view our menu' ) ) + '</p>' +
 				'<div class="qr">' + svg + '</div>' +
-				'<div class="foot">Powered by DineKit</div>' +
-				'</div><script>window.onload=function(){window.print()}</scr' + 'ipt></body></html>'
-		);
+				'<div class="foot">' + esc( __( 'Powered by DineKit' ) ) + '</div>' +
+				'</div><script>window.onload=function(){window.print()}</scr' + 'ipt></body></html>';
+		if ( offerPrint( docTitle, html, { type: 'qr' } ) ) {
+			return; // A printing integration took it.
+		}
+		const win = window.open( '', '_blank' );
+		if ( ! win ) {
+			return;
+		}
+		win.document.write( html );
 		win.document.close();
 	};
 
@@ -100,15 +108,14 @@ export default function QRView() {
 	return (
 		<Page>
 			<PageHeader
-				title="QR Code"
-				subtitle="Put a QR code on your tables. Diners point their phone camera at it and your menu opens instantly — no app, no typing."
+				title={ __( 'QR Code' ) }
+				subtitle={ __( 'Put a QR code on your tables. Diners point their phone camera at it and your menu opens instantly — no app, no typing.' ) }
 			/>
 
 			{ error && <Alert severity="error" sx={ { mb: 2 } }>{ error }</Alert> }
 			{ ! pages.length && (
 				<Alert severity="info" sx={ { mb: 2 } }>
-					First, publish your menu on a page (use the “View live menu” button on the Menu Builder
-					screen). Then come back here to print its QR code.
+					{ __( 'First, publish your menu on a page (use the “View live menu” button on the Menu Builder screen). Then come back here to print its QR code.' ) }
 				</Alert>
 			) }
 
@@ -130,10 +137,10 @@ export default function QRView() {
 					} }
 				>
 					<Typography sx={ { fontWeight: 650, fontSize: 16, color: tokens.ink } }>
-						{ heading || ( pages.find( ( p ) => p.link === selected ) || {} ).title?.rendered || 'Our Menu' }
+						{ heading || ( pages.find( ( p ) => p.link === selected ) || {} ).title?.rendered || __( 'Our Menu' ) }
 					</Typography>
 					<Typography sx={ { fontSize: 12, color: tokens.muted, mt: 0.5, mb: 2.5 } }>
-						Scan for our menu
+						{ __( 'Scan for our menu' ) }
 					</Typography>
 					{ svg ? (
 						<Box
@@ -141,22 +148,22 @@ export default function QRView() {
 							dangerouslySetInnerHTML={ { __html: svg } }
 						/>
 					) : (
-						<Typography sx={ { color: tokens.muted2, py: 6 } }>No preview</Typography>
+						<Typography sx={ { color: tokens.muted2, py: 6 } }>{ __( 'No preview' ) }</Typography>
 					) }
 				</Card>
 
 				{ /* Controls */ }
 				<Box sx={ { flex: 1, width: '100%' } }>
-					<Typography sx={ labelSx }>Wording on the card</Typography>
+					<Typography sx={ labelSx }>{ __( 'Wording on the card' ) }</Typography>
 					<TextField
 						fullWidth
-						placeholder="e.g. The Copper Kettle"
+						placeholder={ __( 'e.g. The Copper Kettle' ) }
 						value={ heading }
 						onChange={ ( e ) => setHeading( e.target.value ) }
 						sx={ { mb: 2 } }
 					/>
 
-					<Typography sx={ labelSx }>Opens this page when scanned</Typography>
+					<Typography sx={ labelSx }>{ __( 'Opens this page when scanned' ) }</Typography>
 					<TextField
 						select
 						fullWidth
@@ -180,7 +187,7 @@ export default function QRView() {
 						disabled={ ! svg }
 						sx={ { mb: 1 } }
 					>
-						Print table cards
+						{ __( 'Print table cards' ) }
 					</Button>
 					<Button
 						variant="outlined"
@@ -189,7 +196,7 @@ export default function QRView() {
 						onClick={ () => printCard( 'a4' ) }
 						disabled={ ! svg }
 					>
-						Print a big A4 poster
+						{ __( 'Print a big A4 poster' ) }
 					</Button>
 
 					<Box sx={ { mt: 2 } }>
@@ -198,15 +205,15 @@ export default function QRView() {
 							onClick={ () => setShowAdvanced( ! showAdvanced ) }
 							sx={ { fontSize: 13, color: tokens.muted, px: 0.5 } }
 						>
-							{ showAdvanced ? 'Hide' : 'More options' }
+							{ showAdvanced ? __( 'Hide' ) : __( 'More options' ) }
 						</Button>
 						{ showAdvanced && (
 							<Stack spacing={ 0.5 } sx={ { mt: 1 } }>
 								<Button size="small" startIcon={ <DownloadIcon /> } onClick={ downloadSvg } disabled={ ! svg } sx={ { justifyContent: 'flex-start', color: tokens.muted } }>
-									Download the QR image (SVG)
+									{ __( 'Download the QR image (SVG)' ) }
 								</Button>
 								<Typography sx={ { fontSize: 12, color: tokens.muted2 } }>
-									Scans are counted automatically so you can see how many people use it.
+									{ __( 'Scans are counted automatically so you can see how many people use it.' ) }
 								</Typography>
 							</Stack>
 						) }

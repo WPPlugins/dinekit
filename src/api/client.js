@@ -2,6 +2,7 @@
 // (window.DINEKIT) — restUrl + nonce.
 import { saveBus } from '../lib/saveBus';
 import { offlineQueue } from '../lib/offlineQueue';
+import { __, sprintf } from '../lib/i18n';
 
 const cfg = window.DINEKIT || {};
 
@@ -85,18 +86,22 @@ async function request( method, path, body ) {
 			// It IS saved — on this device — so the save pill stays green and the
 			// offline banner + unsynced marks carry the real state.
 			ok = true;
-			const queued = new Error( 'Saved on this device — waiting to sync.' );
+			const queued = new Error( __( 'Saved on this device — waiting to sync.' ) );
 			queued.queued = true;
 			queued.entry = entry;
 			throw queued;
 		}
 
 		if ( ! res.ok ) {
-			let message = `Request failed (${ res.status })`;
+			let message = sprintf( __( 'Request failed (%d)' ), res.status );
+			let code = '';
 			try {
 				const data = await res.json();
 				if ( data && data.message ) {
 					message = data.message;
+				}
+				if ( data && data.code ) {
+					code = String( data.code );
 				}
 			} catch ( e ) {
 				// keep default
@@ -105,6 +110,7 @@ async function request( method, path, body ) {
 			// tell "rejected" (expired nonce, a security plugin) from "offline".
 			const httpErr = new Error( message );
 			httpErr.status = res.status;
+			httpErr.code = code;
 			throw httpErr;
 		}
 
@@ -156,8 +162,10 @@ export const api = {
 	updateTerm: ( tax, id, name, extra = {} ) => request( 'PATCH', `terms/${ tax }/${ id }`, { name, ...extra } ),
 	deleteTerm: ( tax, id ) => request( 'DELETE', `terms/${ tax }/${ id }` ),
 	saveOrder: ( payload ) => request( 'POST', 'order', payload ),
-	exportMenu: () => request( 'GET', 'menu/export' ),
-	importMenu: ( csv ) => request( 'POST', 'menu/import', { csv } ),
+	// menu = a menu id, or 0 for every dish on the site.
+	exportMenu: ( menu = 0 ) => request( 'GET', menu ? `menu/export?menu=${ menu }` : 'menu/export' ),
+	// dryRun = true changes nothing and reports what the import would do.
+	importMenu: ( csv, menu = 0, dryRun = false ) => request( 'POST', 'menu/import', { csv, menu, dryRun } ),
 	getHours: () => request( 'GET', 'hours' ),
 	saveHours: ( hours ) => request( 'POST', 'hours', hours ),
 	getQr: ( url ) => request( 'GET', 'qr?url=' + encodeURIComponent( url ) ),
@@ -174,12 +182,22 @@ export const api = {
 	saveMenuDesign: ( id, design ) => request( 'PATCH', `menus/${ id }/design`, { design } ),
 	resetMenuDesign: ( id ) => request( 'PATCH', `menus/${ id }/design`, { reset: true } ),
 	saveSettings: ( settings ) => request( 'POST', 'settings', settings ),
+	getTax: () => request( 'GET', 'tax' ),
+	saveTax: ( data ) => request( 'POST', 'tax', data ),
+	getTaxRates: () => request( 'GET', 'tax/rates' ),
 	getAccess: () => request( 'GET', 'access' ),
 	saveAccess: ( matrix ) => request( 'POST', 'access', { matrix } ),
 	getActivity: ( action ) => request( 'GET', 'activity' + ( action ? '?action=' + encodeURIComponent( action ) : '' ) ),
 	getIntegrations: () => request( 'GET', 'integrations' ),
 	saveIntegrations: ( data ) => request( 'POST', 'integrations', data ),
 	// SMS (bring-your-own Twilio).
+	logReceipt: ( id, how ) => request( 'POST', `orders/${ id }/receipt`, { how } ),
+	getWebhooks: () => request( 'GET', 'webhooks' ),
+	saveWebhooks: ( data ) => request( 'POST', 'webhooks', data ),
+	testWebhook: () => request( 'POST', 'webhooks/test' ),
+	getWhatsNew: ( all = false ) => request( 'GET', all ? 'whats-new?all=1' : 'whats-new' ),
+	seenWhatsNew: () => request( 'POST', 'whats-new' ),
+	resendWebhooks: ( payment = 0 ) => request( 'POST', 'webhooks/resend', payment ? { payment } : {} ),
 	getSms: () => request( 'GET', 'sms' ),
 	saveSms: ( data ) => request( 'POST', 'sms', data ),
 	testSms: ( to ) => request( 'POST', 'sms/test', { to } ),
@@ -190,6 +208,23 @@ export const api = {
 	getEmails: () => request( 'GET', 'emails' ),
 	saveEmails: ( data ) => request( 'POST', 'emails', data ),
 	previewEmail: ( key ) => request( 'POST', 'emails/preview', { key } ),
+	testEmail: ( to, key ) => request( 'POST', 'emails/test', { to, key } ),
+	getWording: () => request( 'GET', 'wording' ),
+	saveWording: ( overrides ) => request( 'POST', 'wording', { overrides } ),
+	saveWordingAi: ( data ) => request( 'POST', 'wording/ai', data ),
+	translateWording: ( texts, mode ) => request( 'POST', 'wording/translate', { texts, mode } ),
+
+	// Languages — the menu and DineKit's own text in more than one language.
+	getLanguages: () => request( 'GET', 'languages' ),
+	saveLanguages: ( data ) => request( 'POST', 'languages', data ),
+	getLanguageMenu: ( lang ) => request( 'GET', `languages/content?lang=${ encodeURIComponent( lang ) }` ),
+	saveLanguageMenu: ( lang, changes ) => request( 'POST', 'languages/content', { lang, changes } ),
+	getLanguageText: ( lang ) => request( 'GET', `languages/wording?lang=${ encodeURIComponent( lang ) }` ),
+	saveLanguageText: ( lang, overrides ) => request( 'POST', 'languages/wording', { lang, overrides } ),
+	translateLanguage: ( lang, what, items, mode ) => request( 'POST', 'languages/translate', { lang, what, items, mode } ),
+	exportLanguages: ( langs, what ) => request( 'GET', `languages/export?langs=${ encodeURIComponent( langs.join( ',' ) ) }&what=${ what }` ),
+	importLanguages: ( csv ) => request( 'POST', 'languages/import', { csv } ),
+	setMyLanguage: ( lang ) => request( 'POST', 'languages/me', { lang } ),
 	saveMenuSchedule: ( id, schedule ) => request( 'POST', `menus/${ id }/schedule`, schedule ),
 	duplicateMenu: ( id ) => request( 'POST', `menus/${ id }/duplicate` ),
 	getMenuUsed: ( id ) => request( 'GET', `menus/${ id }/used` ),
@@ -344,7 +379,7 @@ export const api = {
 			body: fd,
 		} );
 		if ( ! res.ok ) {
-			throw new Error( 'Upload failed' );
+			throw new Error( __( 'Upload failed' ) );
 		}
 		return res.json();
 	},

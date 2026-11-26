@@ -63,6 +63,14 @@ final class Plugin {
 		// Translations load automatically on wp.org-hosted plugins (WP 4.6+);
 		// no load_plugin_textdomain() call needed.
 
+		// Wording overrides first, so every later __() call already sees them.
+		if ( $this->load( 'wording.php' ) ) {
+			Wording\init();
+		}
+		// Extra languages for guests and staff, on top of the main wording.
+		if ( $this->load( 'languages.php' ) ) {
+			Languages\init();
+		}
 		// Access control (role → permission matrix). Loaded early so module
 		// permission callbacks can consult it.
 		if ( $this->load( 'access.php' ) ) {
@@ -108,11 +116,29 @@ final class Plugin {
 		if ( $this->load( 'cash.php' ) ) {
 			Cash\init();
 		}
+		if ( $this->load( 'ledger.php' ) ) {
+			Ledger\init();
+		}
+		if ( $this->load( 'tax.php' ) ) {
+			Tax\init();
+		}
+		if ( $this->load( 'webhooks.php' ) ) {
+			Webhooks\init();
+		}
+		if ( $this->load( 'receipts.php' ) ) {
+			Receipts\init();
+		}
+		if ( $this->load( 'whats-new.php' ) ) {
+			WhatsNew\init();
+		}
 		if ( $this->load( 'terminal.php' ) ) {
 			Terminal\init();
 		}
 		if ( $this->load( 'loyalty.php' ) ) {
 			Loyalty\init();
+		}
+		if ( $this->load( 'track.php' ) ) {
+			Track\init();
 		}
 		if ( $this->load( 'table-order.php' ) ) {
 			TableOrder\init();
@@ -146,6 +172,10 @@ final class Plugin {
 		}
 		if ( $this->load( 'sms.php' ) ) {
 			SMS\init();
+		}
+		// Native Elementor / Divi 5 elements. Each hook fires only inside its builder.
+		if ( $this->load( 'builders/builders.php' ) ) {
+			Builders\init();
 		}
 		if ( is_admin() ) {
 			if ( $this->load( 'admin/admin.php' ) ) {
@@ -265,6 +295,9 @@ final class Plugin {
 		try {
 			PostTypes\seed_allergens();
 			PostTypes\seed_dietary();
+			// So people see what changed since this version (What's new on Home).
+			require_once DINEKIT_DIR . 'includes/whats-new.php';
+			WhatsNew\note_update( (string) $stored );
 			update_option( 'dinekit_version', DINEKIT_VERSION );
 		} catch ( \Throwable $e ) {
 			if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {
