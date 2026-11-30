@@ -25,6 +25,7 @@ import Page from './ui/Page';
 import PageHeader from './ui/PageHeader';
 import Card from './ui/Card';
 import { __, _n, sprintf, tx } from '../lib/i18n';
+import { useFindOpen } from '../lib/findSetting';
 
 const LAYOUTS = [
 	{ value: 'list', label: __( 'Classic list' ) },
@@ -121,6 +122,7 @@ export default function DesignView() {
 	const [ loading, setLoading ] = useState( true );
 	const [ design, setDesign ] = useState( null );
 	const [ selected, setSelected ] = useState( null ); // ROLES key or null
+	useFindOpen( 'design-badge', () => setSelected( 'badge' ) );
 	const [ hovered, setHovered ] = useState( null );
 	// What is being styled: 0 = the venue's house style (every menu that hasn't
 	// been styled follows it), or a menu id = just that menu.
@@ -181,6 +183,33 @@ export default function DesignView() {
 		};
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [ scope ] );
+
+	// Own colour per badge ("New", "Spicy"): venue-wide, the same on every menu
+	// and on the order page. Saved straight away; the preview reloads.
+	const [ badgeColors, setBadgeColors ] = useState( {} );
+	const [ badgesInUse, setBadgesInUse ] = useState( [] );
+	const [ badgeRev, setBadgeRev ] = useState( 0 );
+	const bsave = useRef( null );
+	useEffect( () => {
+		api.getSettings().then( ( s ) => {
+			setBadgeColors( s.badge_colors && ! Array.isArray( s.badge_colors ) ? s.badge_colors : {} );
+			setBadgesInUse( Array.isArray( s.badgesInUse ) ? s.badgesInUse : [] );
+		} ).catch( () => {} );
+	}, [] );
+	const setBadgeColor = ( label, hex ) => {
+		const key = String( label ).trim().toLowerCase();
+		const next = { ...badgeColors };
+		if ( hex ) {
+			next[ key ] = hex;
+		} else {
+			delete next[ key ];
+		}
+		setBadgeColors( next );
+		clearTimeout( bsave.current );
+		bsave.current = setTimeout( () => {
+			api.saveSettings( { badge_colors: next } ).then( () => setBadgeRev( ( r ) => r + 1 ) ).catch( () => {} );
+		}, 400 );
+	};
 
 	const patchDesign = ( p ) => {
 		const next = { ...design, ...p };
@@ -260,8 +289,9 @@ export default function DesignView() {
 			filter: filter ? '1' : '0',
 			filter_style: filterStyle,
 			allergen_display: allergensAs,
+			rev: String( badgeRev ),
 		} ),
-		[ scope, layout, columns, images, allergens, dietary, matrix, filter, filterStyle, allergensAs, template ]
+		[ scope, layout, columns, images, allergens, dietary, matrix, filter, filterStyle, allergensAs, template, badgeRev ]
 	);
 
 	useEffect( () => {
@@ -520,6 +550,43 @@ export default function DesignView() {
 							</ToggleButtonGroup>
 							<Typography sx={ { fontSize: 11.5, color: tokens.muted2, mt: 0.5 } }>
 								{ __( 'Colour by badge gives each badge its own tone, so Seasonal and Must try stop looking alike. Suggested by a real BBQ house.' ) }
+							</Typography>
+						</Box>
+						<Box data-dk="badge-colours">
+							<Typography sx={ { ...labelSx, mb: 0.5 } }>{ __( 'Pick a colour for a badge' ) }</Typography>
+							{ badgesInUse.length === 0 ? (
+								<Typography sx={ { fontSize: 11.5, color: tokens.muted2 } }>
+									{ __( 'None of your dishes has a badge yet. Add one (for example New or Spicy) in Menu Builder, then pick its colour here.' ) }
+								</Typography>
+							) : (
+								<Stack spacing={ 0.5 }>
+									{ badgesInUse.map( ( label ) => {
+										const own = badgeColors[ String( label ).trim().toLowerCase() ] || '';
+										return (
+											<Stack key={ label } direction="row" spacing={ 0.75 } alignItems="center" data-dk-badge={ label }>
+												<Box
+													component="input"
+													type="color"
+													aria-label={ sprintf( __( 'Colour for %s' ), label ) }
+													value={ own || ( design && design.accent ) || palette.accent || '#b45309' }
+													onChange={ ( e ) => setBadgeColor( label, e.target.value ) }
+													sx={ { width: 34, height: 26, p: 0, border: `1px solid ${ tokens.border2 }`, borderRadius: 1, bgcolor: 'transparent', cursor: 'pointer' } }
+												/>
+												<Typography sx={ { fontSize: 12.5, fontWeight: 600, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' } }>{ label }</Typography>
+												{ own ? (
+													<Button size="small" onClick={ () => setBadgeColor( label, '' ) } sx={ { color: tokens.muted, minWidth: 0, fontSize: 11.5 } }>
+														{ __( 'Use the style colour' ) }
+													</Button>
+												) : (
+													<Typography sx={ { fontSize: 11, color: tokens.muted2 } }>{ __( 'Style colour' ) }</Typography>
+												) }
+											</Stack>
+										);
+									} ) }
+								</Stack>
+							) }
+							<Typography sx={ { fontSize: 11.5, color: tokens.muted2, mt: 0.5 } }>
+								{ __( 'A badge colour is used on every menu and on the order page. Badges without one follow the setting above.' ) }
 							</Typography>
 						</Box>
 					</Stack>

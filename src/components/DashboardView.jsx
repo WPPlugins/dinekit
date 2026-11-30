@@ -23,6 +23,7 @@ import Card from './ui/Card';
 import WhatsNew from './WhatsNew';
 import { TilesSkeleton, ListSkeleton } from './ui/Skeletons';
 import { __, _n, sprintf } from '../lib/i18n';
+import { fmtTime } from '../lib/clock';
 
 // Getting-started steps. `view` navigates; `create` auto-creates (or finds) the
 // customer-facing page for that shortcode and opens it. `types` limits a step to
@@ -219,7 +220,7 @@ export default function DashboardView( { navigate } ) {
 										return (
 											<Stack key={ i } direction="row" alignItems="center" spacing={ 1.5 } onClick={ () => navigate( 'bookings' ) } sx={ { py: 1, borderBottom: `1px solid ${ tokens.soft }`, cursor: 'pointer', '&:hover': { bgcolor: tokens.soft } } }>
 												<Box sx={ { width: 3, height: 30, borderRadius: 999, bgcolor: sm.fg, flexShrink: 0 } } />
-												<Typography sx={ { fontWeight: 650, width: 46, fontVariantNumeric: 'tabular-nums', fontSize: 14 } }>{ b.time }</Typography>
+												<Typography sx={ { fontWeight: 650, minWidth: 46, fontVariantNumeric: 'tabular-nums', fontSize: 14, whiteSpace: 'nowrap' } }>{ fmtTime( b.time ) }</Typography>
 												<Box sx={ { flex: 1, minWidth: 0 } }>
 													<Typography sx={ { fontWeight: 600, fontSize: 14 } } noWrap>{ b.name || __( 'Guest' ) }</Typography>
 													<Typography sx={ { fontSize: 12, color: tokens.muted } } noWrap>{ sprintf( _n( '%s guest', '%s guests', b.party ), b.party ) }{ b.table ? ` · ${ b.table }` : '' }</Typography>

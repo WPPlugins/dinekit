@@ -124,6 +124,10 @@ function enqueue( $hook ) {
 				'currency'         => (string) $venue['currency'],
 				'currencyPosition' => (string) $venue['currencyPosition'],
 				'country'          => (string) $venue['country'],
+				// Staff screens follow Settings > General > Time Format, like the booking form.
+				'time12'           => (bool) preg_match( '/(?<!\\\\)[gGhaA]/', (string) get_option( 'time_format', 'H:i' ) ),
+				'amLabel'          => wp_date( 'A', 32400, new \DateTimeZone( 'UTC' ) ),
+				'pmLabel'          => wp_date( 'A', 75600, new \DateTimeZone( 'UTC' ) ),
 				// The restaurant's own words for any admin text (Wording screen).
 				// In the language chosen for staff screens, or by this person (Languages).
 				'wording'          => (object) ( function_exists( '\DineKit\Languages\staff_wording' ) ? \DineKit\Languages\staff_wording() : ( function_exists( '\DineKit\Wording\overrides' ) ? \DineKit\Wording\overrides() : array() ) ),

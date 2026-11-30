@@ -45,6 +45,7 @@ import { ListSkeleton } from './ui/Skeletons';
 import PageTour from './PageTour';
 import ConfirmDialog from './ui/ConfirmDialog';
 import { __, _n, sprintf, tx } from '../lib/i18n';
+import { fmtTime } from '../lib/clock';
 
 // Canvas geometry, the design space and the fit maths all live in lib/floor.js
 // so the editor and the read-only floor (FloorCanvas) share one contract. This
@@ -1213,7 +1214,7 @@ function ReassignList( { upcoming, reassign, onSet, onAuto, onKeep } ) {
 					<Stack key={ b.id } direction="row" spacing={ 1 } alignItems="flex-end">
 						<Box sx={ { flex: 1, minWidth: 0 } }>
 							<Typography sx={ { fontSize: 12.5, fontWeight: 650, color: tokens.ink } }>
-								{ b.tableName } · { b.date } { b.time }
+								{ b.tableName } · { b.date } { fmtTime( b.time ) }
 							</Typography>
 							<Typography sx={ { fontSize: 11.5, color: tokens.muted } }>
 								{ sprintf( __( 'party of %s' ), b.party ) }{ b.name ? ` · ${ b.name }` : '' }

@@ -133,7 +133,7 @@
 	font-weight: 700;
 	text-transform: uppercase;
 	letter-spacing: 0.03em;
-	color: #fff;
+	color: var(--dinekit-badge-ink, #fff);
 	/* --dinekit-badge is set per badge by "colour by badge" (Design Studio);
 	   otherwise every badge wears the accent as before. */
 	background: var(--dinekit-badge, var(--dinekit-accent));

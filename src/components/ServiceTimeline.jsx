@@ -3,6 +3,7 @@ import { Box, Stack, Typography, Tooltip } from '../ui';
 import { tokens } from '../theme';
 import { statusColor, statusMeta } from '../lib/bookings';
 import { __, _n, sprintf } from '../lib/i18n';
+import { fmtTime } from '../lib/clock';
 
 // Full-width service view: tables down the left, the day's clock across the top,
 // each booking a block on its table's row positioned by time + turn length.
@@ -178,7 +179,7 @@ export default function ServiceTimeline( { bookings, tables, areas, combos, even
 		const width = Math.max( 4, Math.min( 100 - left, ( ( b.duration || turnMin ) / span ) * 100 ) );
 		const soft = 'provisional' === b.status || 'waitlist' === b.status;
 		const isOrigin = drag && drag.id === b.id;
-		let tip = sprintf( __( '%1$s · %2$s · %3$sp · %4$s' ), b.time, b.name || __( 'Guest' ), b.party, 'waitlist' === b.status ? __( 'Waitlist' ) : statusMeta( b.status ).label );
+		let tip = sprintf( __( '%1$s · %2$s · %3$sp · %4$s' ), fmtTime( b.time ), b.name || __( 'Guest' ), b.party, 'waitlist' === b.status ? __( 'Waitlist' ) : statusMeta( b.status ).label );
 		if ( b.notes ) {
 			tip = sprintf( __( '%1$s — “%2$s”' ), tip, b.notes );
 		}
@@ -225,7 +226,7 @@ export default function ServiceTimeline( { bookings, tables, areas, combos, even
 				>
 					{ !! b.notes && <span aria-hidden="true" style={ { flexShrink: 0, fontSize: 10 } } title={ b.notes }>📝</span> }
 					<span style={ { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }>
-						{ b.time } { b.name || __( 'Guest' ) } · { b.party }
+						{ fmtTime( b.time ) } { b.name || __( 'Guest' ) } · { b.party }
 					</span>
 				</Box>
 			</Tooltip>
@@ -263,7 +264,7 @@ export default function ServiceTimeline( { bookings, tables, areas, combos, even
 				} }
 			>
 				<span style={ { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }>
-					{ drag.valid ? `${ hhmm( drag.min ) } ${ drag.name || __( 'Guest' ) } · ${ drag.party }` : sprintf( __( '✕ %s — table already booked' ), hhmm( drag.min ) ) }
+					{ drag.valid ? `${ fmtTime( hhmm( drag.min ) ) } ${ drag.name || __( 'Guest' ) } · ${ drag.party }` : sprintf( __( '✕ %s — table already booked' ), fmtTime( hhmm( drag.min ) ) ) }
 				</span>
 			</Box>
 		);
@@ -328,7 +329,7 @@ export default function ServiceTimeline( { bookings, tables, areas, combos, even
 					<Box ref={ axisRef } sx={ { position: 'relative', flex: 1, height: 32 } }>
 						{ ticks.map( ( m ) => (
 							<Box key={ m } sx={ { position: 'absolute', left: `${ ( ( m - openMin ) / span ) * 100 }%`, top: 0, bottom: 0, borderLeft: `1px solid ${ tokens.border }`, pl: 0.5 } }>
-								<Typography sx={ { fontSize: 10.5, color: tokens.muted2, fontWeight: 600 } }>{ hhmm( m ) }</Typography>
+								<Typography sx={ { fontSize: 10.5, color: tokens.muted2, fontWeight: 600 } }>{ fmtTime( hhmm( m ), { short: true } ) }</Typography>
 							</Box>
 						) ) }
 					</Box>
@@ -344,7 +345,7 @@ export default function ServiceTimeline( { bookings, tables, areas, combos, even
 							</Box>
 							<Box sx={ { position: 'relative', flex: 1, minWidth: 0 } }>
 								<Box sx={ { position: 'absolute', left: `${ left }%`, top: 4, bottom: 4, display: 'flex', alignItems: 'center', px: 1, bgcolor: tokens.violet, color: '#fff', borderRadius: '6px', fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap', maxWidth: '96%', overflow: 'hidden' } }>
-									{ ev.time ? ev.time + ' · ' : '' }{ ev.name } · { eventCovers ? eventCovers( ev ) : 0 }
+									{ ev.time ? fmtTime( ev.time ) + ' · ' : '' }{ ev.name } · { eventCovers ? eventCovers( ev ) : 0 }
 								</Box>
 							</Box>
 						</Stack>
@@ -419,7 +420,7 @@ export default function ServiceTimeline( { bookings, tables, areas, combos, even
 									lineHeight: 1.6,
 								} }
 							>
-								{ hhmm( nowMin ) }
+								{ fmtTime( hhmm( nowMin ) ) }
 							</Box>
 						</Box>
 					</>

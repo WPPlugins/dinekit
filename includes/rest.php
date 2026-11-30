@@ -541,7 +541,11 @@ function menu_used_on( $request ) {
  */
 function get_settings() {
 	require_once DINEKIT_DIR . 'includes/settings.php';
-	return rest_ensure_response( \DineKit\Settings\get() );
+	$out                 = \DineKit\Settings\get();
+	$out['badge_colors'] = (object) $out['badge_colors'];
+	// The badge labels on dishes, so Design can offer a colour for each.
+	$out['badgesInUse'] = \DineKit\Settings\badges_in_use();
+	return rest_ensure_response( $out );
 }
 
 /**

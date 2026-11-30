@@ -12,6 +12,7 @@ import { tokens } from '../theme';
 import { __, sprintf } from '../lib/i18n';
 import { api } from '../api/client';
 import NotificationCenter from './NotificationCenter';
+import FindSetting from './FindSetting';
 import SavePill from './ui/SavePill';
 
 export default function Topbar( { saveStatus, title, navigate, businessType, onQuick } ) {
@@ -67,13 +68,16 @@ export default function Topbar( { saveStatus, title, navigate, businessType, onQ
 				zIndex: 5,
 			} }
 		>
-			<Typography sx={ { fontSize: 15, fontWeight: 650, letterSpacing: '-0.014em', color: tokens.ink } }>
+			<Typography sx={ { fontSize: 15, fontWeight: 650, letterSpacing: '-0.014em', color: tokens.ink, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', mr: 1 } }>
 				{ title || __( 'Home' ) }
 			</Typography>
 
 			<Stack direction="row" spacing={ 1.5 } alignItems="center" sx={ { minWidth: 0, flexShrink: 1 } }>
 				{ /* Save status pill */ }
 				<SavePill status={ saveStatus } />
+
+				{ /* Find a setting: type a word, go straight to it */ }
+				<FindSetting navigate={ navigate } />
 
 				{ /* Notification center — actionable items, on every screen */ }
 				<NotificationCenter navigate={ navigate } />
@@ -109,9 +113,11 @@ export default function Topbar( { saveStatus, title, navigate, businessType, onQ
 					startIcon={ <AddIcon sx={ { fontSize: 16 } } /> }
 					onClick={ ( e ) => setAnchor( e.currentTarget ) }
 					data-dk="topbar-new"
-					sx={ { minHeight: 32, px: 1.5, fontSize: 13 } }
+					aria-label={ __( 'Create new' ) }
+					sx={ { minHeight: 32, px: { xs: 1, sm: 1.5 }, fontSize: 13, flexShrink: 0 } }
 				>
-					{ __( 'Create new' ) }
+					{ /* On a phone only the + shows, so the bar fits. */ }
+					<Box component="span" sx={ { display: { xs: 'none', sm: 'inline' } } }>{ __( 'Create new' ) }</Box>
 				</Button>
 				<Menu
 					anchorEl={ anchor }

@@ -86,3 +86,60 @@
 	color: #a1a1aa;
 	margin-top: 16px;
 }
+
+/* Tip choice (when the restaurant asks for tips). */
+.dinekit-pay-tip {
+	margin: -8px 0 16px;
+	text-align: center;
+}
+.dinekit-pay-tip-title {
+	font-size: 13px;
+	font-weight: 600;
+	color: #52525b;
+	margin-bottom: 8px;
+}
+.dinekit-pay-tip-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	justify-content: center;
+}
+.dinekit-pay-tip-chip {
+	border: 1px solid #d4d4d8;
+	background: #fff;
+	color: #18181b;
+	border-radius: 999px;
+	padding: 7px 14px;
+	font: inherit;
+	font-size: 14px;
+	cursor: pointer;
+}
+.dinekit-pay-tip-chip.is-on {
+	border-color: #4f46e5;
+	background: #eef2ff;
+	color: #3730a3;
+	font-weight: 600;
+}
+.dinekit-pay-tip-chip:disabled {
+	cursor: default;
+	opacity: 0.7;
+}
+.dinekit-pay-tip-other {
+	display: block;
+	margin: 10px auto 0;
+	width: 140px;
+	padding: 8px 10px;
+	border: 1px solid #d4d4d8;
+	border-radius: 8px;
+	font: inherit;
+	font-size: 15px;
+	text-align: center;
+}
+.dinekit-pay-tip-other[hidden] {
+	display: none;
+}
+.dinekit-pay-tip-note {
+	font-size: 13px;
+	color: #52525b;
+	margin-top: 8px;
+}

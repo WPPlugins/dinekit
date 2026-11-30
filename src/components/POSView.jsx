@@ -33,6 +33,7 @@ import { __, _n, sprintf } from '../lib/i18n';
 import { tenderLabel, tenderWord, readerStatusLabel } from '../lib/orderLabels';
 import { cashStep, setCashStep, roundCash } from '../lib/cashRounding';
 import { priceNumber } from '../lib/numbers';
+import { fmtTime } from '../lib/clock';
 
 // A dine-in tab stays open (and payable) in Take Order for ANY status except the
 // terminal ones — so a status change made on the Orders board or another tablet
@@ -324,11 +325,11 @@ function FloorPicker( { floor, zones, zone, setZone, tabFor, tabsFor, seatedBook
 			const mins = minsUntil( nb.time );
 			if ( mins <= turnMin ) {
 				const late = mins < 0;
-				return { bg: tokens.amberSoft, border: tokens.amber, fg: tokens.amber, dashed: true, sub: late ? sprintf( __( 'Due · %s' ), nb.time ) : sprintf( __( '%1$s · %2$sp' ), nb.time, nb.party ), title: late
-					? sprintf( __( '%1$s · reserved — %2$s, party of %3$s at %4$s (running %5$dm late)' ), t.name, nb.name || __( 'Guest' ), nb.party, nb.time, -mins )
-					: sprintf( __( '%1$s · reserved — %2$s, party of %3$s at %4$s (in %5$dm). Not enough time for a full sitting.' ), t.name, nb.name || __( 'Guest' ), nb.party, nb.time, mins ) };
+				return { bg: tokens.amberSoft, border: tokens.amber, fg: tokens.amber, dashed: true, sub: late ? sprintf( __( 'Due · %s' ), fmtTime( nb.time ) ) : sprintf( __( '%1$s · %2$sp' ), fmtTime( nb.time ), nb.party ), title: late
+					? sprintf( __( '%1$s · reserved — %2$s, party of %3$s at %4$s (running %5$dm late)' ), t.name, nb.name || __( 'Guest' ), nb.party, fmtTime( nb.time ), -mins )
+					: sprintf( __( '%1$s · reserved — %2$s, party of %3$s at %4$s (in %5$dm). Not enough time for a full sitting.' ), t.name, nb.name || __( 'Guest' ), nb.party, fmtTime( nb.time ), mins ) };
 			}
-			return { bg: tokens.surface, border: tokens.border2, fg: tokens.ink, sub: sprintf( __( '%1$s · til %2$s' ), t.seats, nb.time ), title: sprintf( __( '%1$s · %2$s seats · free until %3$s (%4$s · party of %5$s)' ), t.name, t.seats, nb.time, nb.name || __( 'Guest' ), nb.party ) };
+			return { bg: tokens.surface, border: tokens.border2, fg: tokens.ink, sub: sprintf( __( '%1$s · til %2$s' ), t.seats, fmtTime( nb.time ) ), title: sprintf( __( '%1$s · %2$s seats · free until %3$s (%4$s · party of %5$s)' ), t.name, t.seats, fmtTime( nb.time ), nb.name || __( 'Guest' ), nb.party ) };
 		}
 		return { bg: tokens.surface, border: tokens.border2, fg: tokens.ink, sub: `${ t.seats }`, title: sprintf( __( '%1$s · %2$s seats · free' ), t.name, t.seats ) };
 	};
@@ -1064,7 +1065,7 @@ export default function POSView() {
 												</Typography>
 											) : nb ? (
 												<Typography sx={ { fontSize: 12.5, color: soon ? tokens.amber : tokens.muted, fontWeight: soon ? 600 : 400 } }>
-													{ soon ? sprintf( __( 'Reserved %1$s · %2$sp' ), nb.time, nb.party ) : sprintf( __( '%1$s seats · free until %2$s' ), t.seats, nb.time ) }
+													{ soon ? sprintf( __( 'Reserved %1$s · %2$sp' ), fmtTime( nb.time ), nb.party ) : sprintf( __( '%1$s seats · free until %2$s' ), t.seats, fmtTime( nb.time ) ) }
 												</Typography>
 											) : (
 												<Typography sx={ { fontSize: 12.5, color: off ? tokens.amber : tokens.muted } }>{ off ? __( 'Maintenance' ) : sprintf( __( '%s seats · free' ), t.seats ) }</Typography>
@@ -1131,7 +1132,7 @@ export default function POSView() {
 					{ padGuest && padGuest.booking && (
 						<Stack direction="row" spacing={ 0.75 } alignItems="center" flexWrap="wrap" useFlexGap sx={ { mt: 0.5 } }>
 							<Chip
-								label={ sprintf( __( '👤 %1$s · %2$sp · booked %3$s' ), padGuest.booking.name || __( 'Guest' ), padGuest.booking.party, padGuest.booking.time ) }
+								label={ sprintf( __( '👤 %1$s · %2$sp · booked %3$s' ), padGuest.booking.name || __( 'Guest' ), padGuest.booking.party, fmtTime( padGuest.booking.time ) ) }
 								size="small"
 								sx={ { height: 22, fontSize: 11.5, fontWeight: 700, bgcolor: tokens.accentSoft, color: tokens.accentDark } }
 							/>

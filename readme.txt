@@ -4,7 +4,7 @@ Tags: restaurant menu, online ordering, restaurant reservations, qr menu, allerg
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.2.40
+Stable tag: 1.2.41
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -158,6 +158,17 @@ To build the admin app from source: `npm install` then `npm run build` (Vite).
 14. The till knows the guest — open a table and see who's sitting there: VIP flag, allergies, the booking's note and their standing service note, right above the order pad.
 
 == Changelog ==
+
+= 1.2.41 =
+* New: addressed customer requests.
+* New: Find a setting: type what you are looking for at the top of any screen and go straight to it.
+* New: guests can add a tip when paying by card online or on the Pay by QR page (off until you switch it on).
+* New: loyalty members can spend their points at the online checkout, after confirming a code sent to their email.
+* New: a colour for each menu badge, on every menu and on the order page.
+* New: when a table frees up, the next guest on the waitlist can be told, or confirmed, automatically.
+* New: DineKit boxes on the WordPress Dashboard: today, this week's takings, staff today and anything that needs a look.
+* Fix: staff screens show times in your WordPress time format, such as 7:30 PM.
+* Fix: your own wording and translations are stored more safely, so a number-only phrase or an emoji can no longer stop a save.
 
 = 1.2.40 =
 * New: addressed customer requests.

@@ -25,6 +25,7 @@ function defaults() {
 		'online_enabled'     => true,
 		'auto_confirm'       => false, // false = requests (pending); true = instant confirm.
 		'allow_waitlist'     => true,  // Offer a waitlist / penciled-in slot when full.
+		'waitlist_auto'      => 'off', // When a table frees: off | tell (the next guest) | confirm (and tell).
 		'min_party'          => 1,
 		'max_party'          => 8,
 		'min_notice'         => 2,     // Hours of lead time required.
@@ -142,6 +143,9 @@ function save( $data ) {
 	}
 	if ( isset( $data['widget_font'] ) && in_array( (string) $data['widget_font'], array( 'system', 'inherit' ), true ) ) {
 		$current['widget_font'] = (string) $data['widget_font'];
+	}
+	if ( isset( $data['waitlist_auto'] ) && in_array( (string) $data['waitlist_auto'], array( 'off', 'tell', 'confirm' ), true ) ) {
+		$current['waitlist_auto'] = (string) $data['waitlist_auto'];
 	}
 
 	foreach ( array( 'open_time', 'close_time' ) as $key ) {

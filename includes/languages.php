@@ -949,7 +949,8 @@ function ui_map( $code, $fresh = false ) {
  * @return array<string,string>
  */
 function ui_ai_made( $code ) {
-	$made = get_option( UI_AI_PREFIX . $code, array() );
+	require_once DINEKIT_DIR . 'includes/wording.php';
+	$made = \DineKit\Wording\read_map( UI_AI_PREFIX . $code );
 	$map  = ui_map( $code );
 	$live = array();
 	foreach ( is_array( $made ) ? $made : array() as $from => $to ) {
@@ -1662,7 +1663,7 @@ function rest_translate( $request ) {
 		if ( is_wp_error( $result ) ) {
 			return $result;
 		}
-		$all_made = get_option( UI_AI_PREFIX . $code, array() );
+		$all_made = \DineKit\Wording\read_map( UI_AI_PREFIX . $code );
 		$all_made = is_array( $all_made ) ? $all_made : array();
 		foreach ( $todo as $i => $text ) {
 			$out = isset( $result[ $i ] ) ? trim( (string) $result[ $i ] ) : '';

@@ -184,6 +184,10 @@ final class Plugin {
 			if ( $this->load( 'admin/app-page.php' ) ) {
 				Admin\App\init();
 			}
+			// Glance boxes on the main WordPress Dashboard.
+			if ( $this->load( 'admin/wp-dashboard.php' ) ) {
+				Admin\WpDashboard\init();
+			}
 		}
 
 		// Cache-bust our own JS/CSS by file mtime so every deploy is picked up even
@@ -298,6 +302,9 @@ final class Plugin {
 			// So people see what changed since this version (What's new on Home).
 			require_once DINEKIT_DIR . 'includes/whats-new.php';
 			WhatsNew\note_update( (string) $stored );
+			// Phrase maps (Wording, Languages) are stored by phrase id since 1.2.41.
+			require_once DINEKIT_DIR . 'includes/wording.php';
+			Wording\migrate_maps();
 			update_option( 'dinekit_version', DINEKIT_VERSION );
 		} catch ( \Throwable $e ) {
 			if ( defined( 'WP_DEBUG' ) && WP_DEBUG ) {

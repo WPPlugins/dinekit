@@ -101,6 +101,31 @@ function minor_units( $amount, $currency ) {
 }
 
 /**
+ * Whether a payment with this reference is already on an order's bill (or on
+ * the bill it was merged into).
+ *
+ * @param int    $order_id Order id; updated to the bill that holds payments.
+ * @param string $ref      Payment reference (Stripe PaymentIntent id).
+ * @return bool
+ */
+function tender_recorded( &$order_id, $ref ) {
+	$merged = (int) get_post_meta( $order_id, 'dinekit_order_merged_into', true );
+	if ( $merged ) {
+		$order_id = $merged;
+	}
+	if ( '' === $ref ) {
+		return false;
+	}
+	$tenders = json_decode( (string) get_post_meta( $order_id, 'dinekit_order_tenders', true ), true );
+	foreach ( is_array( $tenders ) ? $tenders : array() as $t ) {
+		if ( isset( $t['ref'] ) && $t['ref'] === $ref ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/**
  * The reverse of minor_units(): what the customer sees for a Stripe amount.
  *
  * @param int    $units    Stripe amount.
@@ -360,8 +385,11 @@ function create_order_intent( $request ) {
 		return new \WP_Error( 'dinekit_pay_done', __( 'This order no longer needs paying here.', 'dinekit' ), array( 'status' => 409 ) );
 	}
 	require_once DINEKIT_DIR . 'includes/tax.php';
-	// Food + any delivery fee, plus tax when it is added on top of the prices.
-	$total = round( (float) get_post_meta( $order_id, 'dinekit_order_total', true ) + \DineKit\Tax\added( $order_id ), 2 );
+	// Food + any delivery fee, plus tax when it is added on top of the prices,
+	// plus any tip the guest chose, less loyalty points spent: the order's own
+	// grand total, the same figure staff see.
+	require_once DINEKIT_DIR . 'includes/ordering/ordering.php';
+	$total = \DineKit\Ordering\grand_total( $order_id );
 	if ( $total <= 0 ) {
 		return new \WP_Error( 'dinekit_pay_amount', __( 'This order has no payable total.', 'dinekit' ), array( 'status' => 400 ) );
 	}
@@ -505,6 +533,14 @@ function handle_webhook( $request ) {
 				$obj = $event['data']['object'];
 				$got = isset( $obj['amount_received'] ) ? (int) $obj['amount_received'] : (int) ( $obj['amount'] ?? 0 );
 				require_once DINEKIT_DIR . 'includes/ordering/ordering.php';
+				// A tip the guest added on the Pay by QR page goes on the bill now
+				// that it is paid (once, however often Stripe sends this event).
+				$tip_add = round( (float) ( $meta['dk_tip_add'] ?? 0 ), 2 );
+				if ( $tip_add > 0 && ! tender_recorded( $order_id, sanitize_text_field( (string) ( $obj['id'] ?? '' ) ) ) ) {
+					update_post_meta( $order_id, 'dinekit_order_tip', number_format( (float) get_post_meta( $order_id, 'dinekit_order_tip', true ) + $tip_add, 2, '.', '' ) );
+					/* translators: %s: tip amount. */
+					\DineKit\Ordering\log_event( $order_id, sprintf( __( 'Guest added a tip of %s when paying by QR', 'dinekit' ), number_format( $tip_add, 2 ) ) );
+				}
 				\DineKit\Ordering\add_tender(
 					$order_id,
 					'card',

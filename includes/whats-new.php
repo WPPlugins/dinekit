@@ -76,6 +76,53 @@ function seen_version( $user_id ) {
  */
 function entries() {
 	return array(
+		'1.2.41' => array(
+			array(
+				'kind'  => 'new',
+				'title' => __( 'Find a setting', 'dinekit' ),
+				'text'  => __( 'Use the magnifying glass at the top of any screen and type what you are looking for, such as delivery, tips or badge colour. DineKit opens the right screen and points at the setting.', 'dinekit' ),
+			),
+			array(
+				'kind'  => 'new',
+				'title' => __( 'Tips on online orders and Pay by QR', 'dinekit' ),
+				'text'  => __( 'Guests paying by card at the online checkout, or on the Pay by QR page, can add a tip of 5%, 10% or 12.5%, or their own amount. Off until you switch it on in Orders, Settings, Money. Tips show in Reports with the tips from the till.', 'dinekit' ),
+				'view'  => 'orders',
+			),
+			array(
+				'kind'  => 'new',
+				'title' => __( 'Members can spend points online', 'dinekit' ),
+				'text'  => __( 'Switch on "Spend points on online orders" in Orders, Settings, Loyalty. A guest asks for a code, which is emailed to the address on their membership, and uses their points at the checkout. Points are given back if the order is cancelled.', 'dinekit' ),
+				'view'  => 'orders',
+			),
+			array(
+				'kind'  => 'new',
+				'title' => __( 'A colour for each badge', 'dinekit' ),
+				'text'  => __( 'In Design & Preview, click a badge on the preview and pick a colour for each one, such as red for Spicy and green for New. The colour is used on every menu and on the order page.', 'dinekit' ),
+				'view'  => 'design',
+			),
+			array(
+				'kind'  => 'new',
+				'title' => __( 'The waitlist moves on its own', 'dinekit' ),
+				'text'  => __( 'In Booking settings, choose what happens when a table frees up: tell the next guest on the waitlist, or confirm their booking and tell them. Off until you choose.', 'dinekit' ),
+				'view'  => 'bookings',
+			),
+			array(
+				'kind'  => 'new',
+				'title' => __( 'DineKit on your WordPress Dashboard', 'dinekit' ),
+				'text'  => __( 'The WordPress Dashboard now shows today at a glance (bookings, orders waiting, open tabs and takings), this week’s takings, who is on shift, and anything that needs a look. Each box only shows to staff allowed to see it, and can be hidden from Screen Options.', 'dinekit' ),
+			),
+			array(
+				'kind'  => 'fix',
+				'title' => __( 'Staff screens follow your time format', 'dinekit' ),
+				'text'  => __( 'On a site set to 12-hour time, the booking diary, the service timeline, the floor plan, Take Order and the rota now show times such as 7:30 PM.', 'dinekit' ),
+				'view'  => 'bookings',
+			),
+			array(
+				'kind'  => 'fix',
+				'title' => __( 'Translations save reliably', 'dinekit' ),
+				'text'  => __( 'Your own wording and translations are now stored in a safer way, so a phrase that is only a number, or one with an emoji, can no longer stop the others from saving. Nothing to do: your words are moved over on update.', 'dinekit' ),
+			),
+		),
 		'1.2.40' => array(
 			array(
 				'kind'  => 'important',
@@ -554,10 +601,10 @@ function uses( $feature ) {
  */
 function actions() {
 	$out = array();
-	$map = get_option( 'dinekit_wording' );
+	require_once DINEKIT_DIR . 'includes/wording.php';
+	$map = \DineKit\Wording\read_map( 'dinekit_wording' );
 	$ai  = get_option( 'dinekit_wording_ai' );
-	if ( is_array( $map ) && ! empty( $map ) && is_array( $ai ) && ! empty( $ai['language'] ) ) {
-		require_once DINEKIT_DIR . 'includes/wording.php';
+	if ( ! empty( $map ) && is_array( $ai ) && ! empty( $ai['language'] ) ) {
 		$missing = 0;
 		foreach ( \DineKit\Wording\catalog() as $row ) {
 			if ( ! isset( $map[ $row['text'] ] ) ) {

@@ -70,7 +70,7 @@
 	text-transform: uppercase;
 	letter-spacing: 0.04em;
 	line-height: 1.5;
-	color: #fff;
+	color: var(--dko-badge-ink, #fff);
 	background: var(--dko-badge, var(--dko-accent));
 	border-radius: 999px;
 	padding: 1px 8px;
@@ -1001,4 +1001,90 @@
 .dinekit-order.is-switching .dinekit-order__app {
 	opacity: 0.55;
 	transition: opacity 0.15s;
+}
+
+/* Tip at checkout (when the restaurant asks for tips). */
+.dinekit-order__tip {
+	margin: 4px 0 14px;
+}
+.dinekit-order__tip[hidden] {
+	display: none;
+}
+.dinekit-order__tip-choices {
+	flex-wrap: wrap;
+}
+.dinekit-order__tip-other {
+	display: block;
+	margin-top: 8px;
+	width: 140px;
+	max-width: 100%;
+	padding: 8px 10px;
+	border: 1px solid var(--dko-line, #d4d4d8);
+	border-radius: 8px;
+	font: inherit;
+	box-sizing: border-box;
+}
+.dinekit-order__tip-other[hidden],
+.dinekit-order__tip-line[hidden] {
+	display: none;
+}
+
+/* Spending loyalty points at checkout. */
+.dinekit-order__pts {
+	margin: 4px 0 14px;
+}
+.dinekit-order__pts-open {
+	background: none;
+	border: 0;
+	padding: 0;
+	color: var(--dko-accent);
+	font: inherit;
+	font-weight: 600;
+	text-decoration: underline;
+	cursor: pointer;
+}
+.dinekit-order__pts-body {
+	font-size: 14px;
+	border: 1px solid var(--dko-line, #e4e4e7);
+	border-radius: 10px;
+	padding: 10px 12px;
+}
+.dinekit-order__pts-body[hidden],
+.dinekit-order__pts-open[hidden],
+.dinekit-order__pts-code[hidden],
+.dinekit-order__pts-btn[hidden],
+.dinekit-order__pts-use-label[hidden],
+.dinekit-order__pts-line[hidden] {
+	display: none;
+}
+.dinekit-order__pts-msg {
+	margin: 0 0 8px;
+	font-size: 13px;
+}
+.dinekit-order__pts-code,
+.dinekit-order__pts-use {
+	padding: 8px 10px;
+	border: 1px solid var(--dko-line, #d4d4d8);
+	border-radius: 8px;
+	font: inherit;
+	font-size: 14px;
+	width: 140px;
+	max-width: 100%;
+	box-sizing: border-box;
+	margin: 0 8px 8px 0;
+}
+.dinekit-order__pts-btn {
+	border: 1px solid var(--dko-accent);
+	background: transparent;
+	color: var(--dko-accent);
+	border-radius: 8px;
+	padding: 8px 12px;
+	font: inherit;
+	font-weight: 600;
+	cursor: pointer;
+}
+.dinekit-order__pts-use-label {
+	display: flex;
+	align-items: center;
+	gap: 10px;
 }

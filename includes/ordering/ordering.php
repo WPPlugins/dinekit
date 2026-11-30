@@ -452,6 +452,12 @@ function orderable_menu( $menu_id = 0 ) {
 		if ( '' !== $badge ) {
 			$item['badge']    = $badge;
 			$item['badgeHue'] = abs( crc32( strtolower( $badge ) ) ) % 6;
+			// The restaurant's own colour for this badge (Design), if picked.
+			require_once DINEKIT_DIR . 'includes/settings.php';
+			$badge_css = \DineKit\Settings\badge_style( $badge, 'dko' );
+			if ( '' !== $badge_css ) {
+				$item['badgeStyle'] = $badge_css;
+			}
 		}
 		// The dish's tax rate, so the order page and the till can show the tax
 		// that will be added on top. Only when prices are before tax.
@@ -681,6 +687,7 @@ function get_settings() {
 		'delivery_zones'   => array(), // Zones by postcode, each with its own fee and minimum. Empty = one flat fee.
 		'table_qr_pay'     => false, // Table QR orders: false = add to tab (pay later), true = pay upfront.
 		'vouchers'         => true,  // Staff may record a voucher payment at the till.
+		'online_tips'      => false, // Ask guests for a tip when they pay by card online or by QR.
 		'unpaid_mins'      => 30,    // An online order not paid by card within this many minutes is cancelled.
 		'service_pct'      => 12.5,  // Default dine-in service charge %, editable at the till (saves back here).
 		'cash_rounding'    => 0,     // Round each cash payment to this step (0 = off; 0.05, 0.1, 0.5, 1, 5 or 10).
@@ -692,6 +699,7 @@ function get_settings() {
 		'loyalty_earn'     => 1,     // Points earned for every 1 of currency spent.
 		'loyalty_redeem'   => 20,    // Points that are worth 1 of currency off a bill.
 		'loyalty_online'   => false, // Offer points at the online checkout.
+		'loyalty_spend'    => false, // Members may spend points at the online checkout (code by email).
 		// Venues with more than one menu or order page pick which one each
 		// channel uses. 0 = automatic (all menus / the oldest order page).
 		'pos_menu'         => 0,     // Menu Take Order and New Order show.
@@ -1277,6 +1285,9 @@ function save_settings( $data ) {
 	if ( isset( $data['vouchers'] ) ) {
 		$current['vouchers'] = (bool) $data['vouchers'];
 	}
+	if ( isset( $data['online_tips'] ) ) {
+		$current['online_tips'] = (bool) $data['online_tips'];
+	}
 	if ( isset( $data['unpaid_mins'] ) ) {
 		$current['unpaid_mins'] = in_array( (int) $data['unpaid_mins'], array( 15, 30, 60, 120, 240 ), true ) ? (int) $data['unpaid_mins'] : 30;
 	}
@@ -1349,6 +1360,9 @@ function save_settings( $data ) {
 	}
 	if ( isset( $data['loyalty_online'] ) ) {
 		$current['loyalty_online'] = (bool) $data['loyalty_online'];
+	}
+	if ( isset( $data['loyalty_spend'] ) ) {
+		$current['loyalty_spend'] = (bool) $data['loyalty_spend'];
 	}
 	if ( isset( $data['emails_enabled'] ) ) {
 		$current['emails_enabled'] = (bool) $data['emails_enabled'];

@@ -425,7 +425,8 @@ function render_item( $post, $args, $allergen_map ) {
 				<h4 class="dinekit-item__name">
 					<?php echo esc_html( lt( get_the_title( $post ) ) ); ?>
 					<?php if ( $badge ) : ?>
-						<span class="<?php echo esc_attr( badge_classes( $badge ) ); ?>"><?php echo esc_html( lt( $badge ) ); ?></span>
+						<?php $badge_css = \DineKit\Settings\badge_style( $badge ); ?>
+						<span class="<?php echo esc_attr( badge_classes( $badge ) ); ?>"<?php echo '' !== $badge_css ? ' style="' . esc_attr( $badge_css ) . '"' : ''; ?>><?php echo esc_html( lt( $badge ) ); ?></span>
 					<?php endif; ?>
 				</h4>
 				<?php if ( $out ) : ?>

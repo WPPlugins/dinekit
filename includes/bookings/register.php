@@ -29,6 +29,9 @@ function init() {
 	Rest\init();
 	require_once DINEKIT_DIR . 'includes/bookings/extras.php';
 	Extras\init();
+	// When a table frees, tell or confirm the next guest on the waitlist.
+	require_once DINEKIT_DIR . 'includes/bookings/waitlist.php';
+	Waitlist\init();
 }
 
 /**

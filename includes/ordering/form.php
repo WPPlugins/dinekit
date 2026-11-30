@@ -115,6 +115,10 @@ function render( $menu_id = 0, $heading = '', $layout = '' ) {
 			'payLater'       => $pay_live && ! $table_id && ! empty( $settings['pay_later'] ),
 			// After a card does not go through, offer paying on collection instead.
 			'payLaterSwitch' => $pay_live && ! $table_id && ! empty( $settings['pay_later'] ),
+			// Ask for a tip when the guest pays by card now (Orders, Settings).
+			'tips'           => $pay_live && ! empty( $settings['online_tips'] ) && ( ! $table_id || ! empty( $settings['table_qr_pay'] ) ),
+			// Members may spend their points (proved with an emailed code).
+			'spendPoints'    => ! $table_id && ! empty( $settings['loyalty_spend'] ),
 			// Offer loyalty points at checkout.
 			'loyalty'        => ! $table_id && ! empty( $settings['loyalty_online'] ),
 			'delivery'       => $table_id ? false : ! empty( $settings['delivery_enabled'] ),
@@ -271,6 +275,22 @@ function strings() {
 		'paying'        => __( 'Processing…', 'dinekit' ),
 		'payError'      => __( 'Payment could not be completed. Please try again.', 'dinekit' ),
 		'laterSwitch'   => __( 'Pay when I collect instead', 'dinekit' ),
+		'tipTitle'      => __( 'Add a tip?', 'dinekit' ),
+		'tipNone'       => __( 'No tip', 'dinekit' ),
+		'tipOther'      => __( 'Other', 'dinekit' ),
+		'tipAmount'     => __( 'Tip amount', 'dinekit' ),
+		'tipLine'       => __( 'Tip', 'dinekit' ),
+		'ptsOpen'       => __( 'Use my loyalty points', 'dinekit' ),
+		'ptsHelp'       => __( 'We will email a code to the address on your membership. Enter your email above first.', 'dinekit' ),
+		'ptsSend'       => __( 'Email me a code', 'dinekit' ),
+		'ptsCode'       => __( 'Code from the email', 'dinekit' ),
+		'ptsCheck'      => __( 'Use points', 'dinekit' ),
+		'ptsNeedEmail'  => __( 'Please enter your email first.', 'dinekit' ),
+		/* translators: 1: number of points, 2: their value. */
+		'ptsHave'       => __( 'You have %1$s points, worth %2$s.', 'dinekit' ),
+		'ptsUse'        => __( 'Points to use', 'dinekit' ),
+		'ptsNone'       => __( 'You have no points to use yet.', 'dinekit' ),
+		'ptsLine'       => __( 'Loyalty points', 'dinekit' ),
 		'laterDone'     => __( 'You will pay when you collect. We have emailed you a link in case you would rather pay online before then.', 'dinekit' ),
 		'paid'          => __( 'Payment received — thank you!', 'dinekit' ),
 		'held'          => __( 'Card authorised — we’ll confirm your order shortly, then take payment.', 'dinekit' ),

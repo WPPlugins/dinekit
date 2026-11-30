@@ -1805,6 +1805,17 @@ function place_order( $request ) {
 	if ( $pay_later ) {
 		Ordering\log_event( $post_id, __( 'Guest chose to pay on collection', 'dinekit' ) );
 	}
+	// A tip the guest chose at checkout: only with a card payment now, only when
+	// the restaurant asks for tips, never more than the order itself.
+	$tip = 0.0;
+	if ( $pay && ! empty( $settings['online_tips'] ) ) {
+		$tip = min( max( 0.0, round( (float) $request->get_param( 'tip' ), 2 ) ), round( $grand, 2 ) );
+		if ( $tip > 0 ) {
+			update_post_meta( $post_id, 'dinekit_order_tip', number_format( $tip, 2, '.', '' ) );
+			/* translators: %s: tip amount. */
+			Ordering\log_event( $post_id, sprintf( __( 'Guest added a tip of %s', 'dinekit' ), number_format( $tip, 2 ) ) );
+		}
+	}
 	// Loyalty points, when the restaurant offers them online and the guest asked.
 	$points = 0;
 	if ( ! $tqr && rest_sanitize_boolean( $request->get_param( 'loyalty' ) ) && is_readable( DINEKIT_DIR . 'includes/loyalty.php' ) ) {
@@ -1814,6 +1825,30 @@ function place_order( $request ) {
 			if ( $member ) {
 				update_post_meta( $post_id, 'dinekit_order_member', $member );
 				$points = \DineKit\Loyalty\points_for( $grand );
+			}
+		}
+	}
+	// Points the guest chose to spend (after proving they are theirs with the
+	// emailed code). Their value comes off this order straight away.
+	$spent = 0;
+	$pass  = (string) $request->get_param( 'loyaltyPass' );
+	if ( ! $tqr && '' !== $pass && (int) $request->get_param( 'spendPoints' ) > 0 && is_readable( DINEKIT_DIR . 'includes/loyalty.php' ) ) {
+		require_once DINEKIT_DIR . 'includes/loyalty.php';
+		$owner = \DineKit\Loyalty\spend_online_enabled() ? \DineKit\Loyalty\member_for_pass( $pass ) : 0;
+		if ( $owner ) {
+			$spent = \DineKit\Loyalty\spend_on_order( $post_id, $owner, (int) $request->get_param( 'spendPoints' ) );
+		}
+		if ( $spent > 0 ) {
+			// What is left to pay, without the tip (the tip stays as the guest chose it).
+			$grand  = round( Ordering\grand_total( $post_id ) - $tip, 2 );
+			$points = $points > 0 ? \DineKit\Loyalty\points_for( $grand ) : 0;
+			// Nothing left to pay by card: no card payment at all.
+			if ( $pay && $grand + $tip <= 0 ) {
+				$pay = false;
+				update_post_meta( $post_id, 'dinekit_order_payment', 'paid' );
+				delete_post_meta( $post_id, 'dinekit_order_pay_key' );
+				delete_post_meta( $post_id, 'dinekit_order_release_pending' );
+				$pay_key = '';
 			}
 		}
 	}
@@ -1874,7 +1909,9 @@ function place_order( $request ) {
 			'key'     => $pay_key,
 			'held'    => $held,
 			'number'  => $number,
-			'total'   => number_format( $grand, 2, '.', '' ),
+			'total'   => number_format( $grand + $tip, 2, '.', '' ),
+			// The tip included in total ('0.00' when none).
+			'tip'     => number_format( $tip, 2, '.', '' ),
 			// Tax added on top of the prices, included in total ('0.00' when included).
 			'tax'     => number_format( \DineKit\Tax\added( $post_id ), 2, '.', '' ),
 			// Loyalty points this order will earn (0 when not collecting).
@@ -1931,6 +1968,7 @@ function checkout_order_state( $request ) {
 			'pay'      => 'pending' === $payment && Ordering\awaiting_card_payment( $id ),
 			'total'    => number_format( Ordering\grand_total( $id ), 2, '.', '' ),
 			'tax'      => number_format( \DineKit\Tax\added( $id ), 2, '.', '' ),
+			'tip'      => number_format( (float) get_post_meta( $id, 'dinekit_order_tip', true ), 2, '.', '' ),
 			'payLater' => ! empty( $settings['pay_later'] ) && 'delivery' !== (string) get_post_meta( $id, 'dinekit_order_fulfilment', true ),
 			'held'     => Ordering\awaiting_acceptance( $id ),
 			'track'    => $track,
@@ -1972,6 +2010,11 @@ function checkout_order_pay_later( $request ) {
 	}
 	update_post_meta( $id, 'dinekit_order_payment', 'on_collection' );
 	delete_post_meta( $id, 'dinekit_order_pay_key' );
+	// A tip chosen for the card payment goes with it; the guest can tip in person.
+	if ( (float) get_post_meta( $id, 'dinekit_order_tip', true ) > 0 ) {
+		delete_post_meta( $id, 'dinekit_order_tip' );
+		Ordering\log_event( $id, __( 'Online tip removed, as the guest will pay on collection', 'dinekit' ) );
+	}
 	Ordering\log_event( $id, __( 'Card payment not completed: the guest chose to pay on collection', 'dinekit' ) );
 	Ordering\release_new_order( $id );
 	return checkout_order_state_after( $id );

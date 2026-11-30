@@ -51,7 +51,81 @@ function defaults() {
 		'menu_size_price'  => 1.0,      // Prices.
 		'menu_media_size'  => 'full',   // Section photo height: banner | standard | full.
 		'menu_badge_style' => 'accent', // Badges: accent (one colour) | varied (colour by badge).
+		'badge_colors'     => array(),  // Own colour per badge label (lowercase label => #hex), menu + order page.
 	);
+}
+
+/**
+ * The colour the restaurant picked for one badge, or '' to keep the style's own.
+ *
+ * Venue-wide, keyed by the badge text in lower case, so "New" on every dish
+ * and every menu wears the same colour.
+ *
+ * @param string $badge Badge label as stored on the dish.
+ * @return string #rrggbb or ''.
+ */
+function badge_color( $badge ) {
+	$map = get()['badge_colors'];
+	$key = badge_key( $badge );
+	return ( is_array( $map ) && '' !== $key && isset( $map[ $key ] ) ) ? (string) $map[ $key ] : '';
+}
+
+/**
+ * Inline CSS custom properties for a badge with its own colour, or ''.
+ *
+ * Sets the colour plus a readable text colour (dark text on a light pick).
+ *
+ * @param string $badge  Badge label.
+ * @param string $prefix Custom property prefix: 'dinekit' (menu) or 'dko' (order page).
+ * @return string
+ */
+function badge_style( $badge, $prefix = 'dinekit' ) {
+	$hex = badge_color( $badge );
+	if ( '' === $hex ) {
+		return '';
+	}
+	$r   = hexdec( substr( $hex, 1, 2 ) );
+	$g   = hexdec( substr( $hex, 3, 2 ) );
+	$b   = hexdec( substr( $hex, 5, 2 ) );
+	$ink = ( 0.299 * $r + 0.587 * $g + 0.114 * $b ) > 170 ? '#1f2937' : '#ffffff';
+	return '--' . $prefix . '-badge:' . $hex . ';--' . $prefix . '-badge-ink:' . $ink . ';';
+}
+
+/**
+ * Normalised key for a badge label.
+ *
+ * @param string $badge Badge label.
+ * @return string
+ */
+function badge_key( $badge ) {
+	$badge = trim( wp_strip_all_tags( (string) $badge ) );
+	return function_exists( 'mb_strtolower' ) ? mb_substr( mb_strtolower( $badge ), 0, 60 ) : substr( strtolower( $badge ), 0, 60 );
+}
+
+/**
+ * Badge labels used on dishes (not archived or trashed), for the colour pickers.
+ *
+ * @return string[]
+ */
+function badges_in_use() {
+	$ids    = get_posts(
+		array(
+			'post_type'      => 'dinekit_menu_item',
+			'post_status'    => array( 'publish', 'draft', 'private' ),
+			'posts_per_page' => 2000, // phpcs:ignore WordPress.WP.PostsPerPage.posts_per_page_posts_per_page -- ids only, Design screen.
+			'fields'         => 'ids',
+			'no_found_rows'  => true,
+		)
+	);
+	$labels = array();
+	foreach ( $ids as $id ) {
+		$badge = trim( (string) get_post_meta( (int) $id, 'dinekit_badge', true ) );
+		if ( '' !== $badge && ! isset( $labels[ badge_key( $badge ) ] ) ) {
+			$labels[ badge_key( $badge ) ] = $badge;
+		}
+	}
+	natcasesort( $labels );
+	return array_values( $labels );
 }
 
 /**
@@ -411,6 +485,17 @@ function sanitize( $input ) {
 	}
 	if ( isset( $input['menu_badge_style'] ) && in_array( (string) $input['menu_badge_style'], array( 'accent', 'varied' ), true ) ) {
 		$clean['menu_badge_style'] = (string) $input['menu_badge_style'];
+	}
+	if ( isset( $input['badge_colors'] ) && is_array( $input['badge_colors'] ) ) {
+		$colors = array();
+		foreach ( $input['badge_colors'] as $label => $hex ) {
+			$key = badge_key( (string) $label );
+			$hex = strtolower( trim( (string) $hex ) );
+			if ( '' !== $key && preg_match( '/^#[0-9a-f]{6}$/', $hex ) && count( $colors ) < 60 ) {
+				$colors[ $key ] = $hex;
+			}
+		}
+		$clean['badge_colors'] = $colors;
 	}
 
 	return $clean;

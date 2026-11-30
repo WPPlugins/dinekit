@@ -59,6 +59,7 @@ import Card from './ui/Card';
 import { ListSkeleton } from './ui/Skeletons';
 import PageTour from './PageTour';
 import useHashTab from '../lib/useHashTab';
+import { useFindOpen } from '../lib/findSetting';
 import { __, _n, sprintf, tx } from '../lib/i18n';
 import { tenderLabel, tenderWord, stationLabel, sourceLabel, emailTypeLabel } from '../lib/orderLabels';
 
@@ -301,6 +302,8 @@ export default function OrdersView() {
 	const [ tab, setTab ] = useHashTab( 'orders', [ 'active', 'done', 'all', 'archived' ], 'active' ); // URL-backed so refresh keeps the tab
 	const [ cur, setCur ] = useState( { symbol: '£', position: 'before' } );
 	const [ settingsOpen, setSettingsOpen ] = useState( false );
+	// "Find a setting" opens the settings panel for a setting that lives in it.
+	useFindOpen( 'orders-settings', () => setSettingsOpen( true ) );
 	// Changing settings needs the Settings permission (Access Control).
 	const canSettings = ! window.DINEKIT || ! window.DINEKIT.caps || !! window.DINEKIT.caps.settings;
 	const [ adding, setAdding ] = useState( false );
@@ -1244,7 +1247,7 @@ function SGroup( { title, children } ) {
 }
 function SRow( { title, desc, children, last } ) {
 	return (
-		<Stack direction={ { xs: 'column', sm: 'row' } } alignItems={ { xs: 'flex-start', sm: 'center' } } spacing={ 1.5 } sx={ { py: 1.4, borderBottom: last ? 'none' : `1px solid ${ tokens.soft }` } } // wording-ignore
+		<Stack data-setting={ title } direction={ { xs: 'column', sm: 'row' } } alignItems={ { xs: 'flex-start', sm: 'center' } } spacing={ 1.5 } sx={ { py: 1.4, borderBottom: last ? 'none' : `1px solid ${ tokens.soft }` } } // wording-ignore
 		>
 			<Box sx={ { flex: 1, minWidth: 0, pr: 1 } }>
 				<Typography sx={ { fontSize: 13.5, fontWeight: 650, color: tokens.ink } }>{ title }</Typography>
@@ -1431,6 +1434,9 @@ function OrderSettings() {
 						) ) }
 					</Select>
 				</SRow>
+				<SRow title={ __( 'Ask for a tip when guests pay online' ) } desc={ __( 'Only matters when card payments are on. Guests paying by card at the online checkout, and on the Pay by QR page, can add a tip of 5%, 10% or 12.5%, or their own amount. No tip is chosen for them. Tips show in Reports with the tips from the till.' ) }>
+					<Switch checked={ !! cfg.online_tips } onChange={ ( e ) => patch( { online_tips: e.target.checked } ) } data-dk="order-online-tips" />
+				</SRow>
 				<SRow title={ __( 'Take vouchers at the till' ) } desc={ __( 'Shows a Voucher button when taking payment, which asks staff to confirm the amount first. Off: no Voucher button, and a payment cannot be recorded or changed to a voucher.' ) }>
 					<Switch checked={ false !== cfg.vouchers } onChange={ ( e ) => patch( { vouchers: e.target.checked } ) } data-dk="order-vouchers" />
 				</SRow>
@@ -1451,8 +1457,11 @@ function OrderSettings() {
 				<SRow title={ __( 'Points worth 1 off' ) } desc={ __( 'How many points take 1 of your currency off a bill when a member redeems them. 20 means 100 points are worth 5.00. Changing this changes what points already collected are worth.' ) }>
 					<TextField type="number" size="small" value={ cfg.loyalty_redeem != null ? cfg.loyalty_redeem : 20 } onChange={ ( e ) => patch( { loyalty_redeem: Math.max( 1, parseInt( e.target.value, 10 ) || 1 ) } ) } sx={ { width: 110 } } inputProps={ { min: 1, step: 1, 'data-dk': 'loyalty-redeem' } } />
 				</SRow>
-				<SRow title={ __( 'Points on online orders' ) } desc={ __( 'Adds a tick-box to your online checkout: “Collect loyalty points with this order”. A guest who ticks it becomes a member (matched by their email or phone) and gets their points once the order is paid. Members and their points are found in Take Order, on the bill, under Loyalty.' ) } last>
+				<SRow title={ __( 'Points on online orders' ) } desc={ __( 'Adds a tick-box to your online checkout: “Collect loyalty points with this order”. A guest who ticks it becomes a member (matched by their email or phone) and gets their points once the order is paid. Members and their points are found in Take Order, on the bill, under Loyalty.' ) }>
 					<Switch checked={ !! cfg.loyalty_online } onChange={ ( e ) => patch( { loyalty_online: e.target.checked } ) }data-dk="loyalty-online" />
+				</SRow>
+				<SRow title={ __( 'Spend points on online orders' ) } desc={ __( 'Members can use their points at the online checkout. To keep points safe, the guest asks for a code, which is emailed to the address on their membership, and types it in. The points are taken off when the order is placed and given back if it is cancelled. Not for table orders.' ) } last>
+					<Switch checked={ !! cfg.loyalty_spend } onChange={ ( e ) => patch( { loyalty_spend: e.target.checked } ) } data-dk="loyalty-spend-online" />
 				</SRow>
 			</SGroup>
 

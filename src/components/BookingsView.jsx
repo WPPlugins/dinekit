@@ -55,10 +55,12 @@ import { ListSkeleton } from './ui/Skeletons';
 import BookingSettingsView from './BookingSettingsView';
 import ServiceTimeline from './ServiceTimeline';
 import useHashTab from '../lib/useHashTab';
+import { useFindOpen } from '../lib/findSetting';
 import { useSyncRevision } from '../lib/useSync';
 import PageTour from './PageTour';
 import { DetailSection, DetailRow } from './ui/Detail';
 import { __, _n, sprintf } from '../lib/i18n';
+import { fmtTime } from '../lib/clock';
 
 export default function BookingsView() {
 	const [ date, setDate ] = useState( isoDate() );
@@ -66,6 +68,7 @@ export default function BookingsView() {
 	const [ loading, setLoading ] = useState( true );
 	const [ popupAdd, setPopupAdd ] = useState( false ); // "New booking" popup (both views)
 	const [ settingsOpen, setSettingsOpen ] = useState( false );
+	useFindOpen( 'booking-settings', () => setSettingsOpen( true ) );
 	// Changing settings needs the Settings permission (Access Control).
 	const canSettings = ! window.DINEKIT || ! window.DINEKIT.caps || !! window.DINEKIT.caps.settings;
 	const [ view, setView ] = useHashTab( 'bookings', [ 'list', 'timeline' ], 'list' ); // diary | full-width service view — URL-backed so refresh keeps it
@@ -197,7 +200,7 @@ export default function BookingsView() {
 		let body = '<h1>' + esc( sprintf( __( 'Bookings — %s' ), prettyDate( date ) ) ) + '</h1>';
 		body += '<p class="dinekit-sub">' + esc( sprintf( _n( '%1$d booking · %2$d covers', '%1$d bookings · %2$d covers', active.length ), active.length, covers ) ) + '</p><div class="dinekit-grid">';
 		active.forEach( ( b ) => {
-			body += '<div class="dinekit-ticket"><h3>' + esc( b.time ) + ' — ' + esc( b.name || __( 'Guest' ) ) + '</h3>';
+			body += '<div class="dinekit-ticket"><h3>' + esc( fmtTime( b.time ) ) + ' — ' + esc( b.name || __( 'Guest' ) ) + '</h3>';
 			body += '<p class="dinekit-meta">' + esc( sprintf( _n( '%s guest', '%s guests', b.party ), b.party ) ) + ( b.table ? ' · ' + esc( b.table ) : '' ) +
 				( b.phone ? ' · ' + esc( b.phone ) : '' ) + '</p>';
 			body += '<p class="dinekit-meta">' + esc( statusMeta( b.status ).label ) + '</p>';
@@ -233,7 +236,7 @@ export default function BookingsView() {
 				flags.push( __( '★ VIP' ) );
 			}
 			( r.tags || [] ).forEach( ( t ) => flags.push( t ) );
-			body += '<div class="dinekit-ticket"><h3>' + esc( r.time ) + ' — ' + esc( r.name || __( 'Guest' ) ) +
+			body += '<div class="dinekit-ticket"><h3>' + esc( fmtTime( r.time ) ) + ' — ' + esc( r.name || __( 'Guest' ) ) +
 				' <span style="font-weight:400;color:#64748b">' + esc( sprintf( __( '(%sp)' ), r.party ) ) + '</span></h3>';
 			body += '<p class="dinekit-meta">' + ( r.table ? esc( r.table ) : esc( __( 'Table TBC' ) ) ) +
 				( r.phone ? ' · ' + esc( r.phone ) : '' ) + '</p>';
@@ -264,7 +267,7 @@ export default function BookingsView() {
 			body += '<div class="dinekit-section-title">' + esc( __( 'Events today' ) ) + '</div>';
 			s.events.forEach( ( e ) => {
 				body += '<div class="dinekit-row"><span>' + esc( e.name ) + '</span><strong>' +
-					esc( e.time || '' ) + '</strong></div>';
+					esc( fmtTime( e.time || '' ) ) + '</strong></div>';
 			} );
 		}
 
@@ -588,7 +591,7 @@ export default function BookingsView() {
 								<Box sx={ { flex: 1, minWidth: 0 } }>
 									<Typography sx={ { fontWeight: 700, fontSize: 14, color: tokens.ink } } noWrap>{ ev.name }</Typography>
 									<Typography sx={ { fontSize: 12, color: tokens.muted } }>
-										{ ev.status !== 'published' ? sprintf( __( '%s · draft' ), ev.time || __( 'Time TBC' ) ) : ( ev.time || __( 'Time TBC' ) ) }
+										{ ev.status !== 'published' ? sprintf( __( '%s · draft' ), ev.time ? fmtTime( ev.time ) : __( 'Time TBC' ) ) : ( ev.time ? fmtTime( ev.time ) : __( 'Time TBC' ) ) }
 									</Typography>
 								</Box>
 								<Chip
@@ -766,7 +769,7 @@ function BookingRow( { booking, turnMin, onStatus, onDelete, onRequestReview, on
 			{ /* Status rail */ }
 			<Box sx={ { width: 3, borderRadius: 999, alignSelf: 'stretch', bgcolor: meta.fg, flexShrink: 0 } } />
 			<Typography sx={ { fontWeight: 650, fontSize: 15, width: 52, color: tokens.ink, fontVariantNumeric: 'tabular-nums' } }>
-				{ booking.time }
+				{ fmtTime( booking.time ) }
 			</Typography>
 			<Box onClick={ onOpen } sx={ { flex: 1, minWidth: 0, cursor: 'pointer' } }>
 				<Typography sx={ { fontWeight: 600, fontSize: 14, color: tokens.ink } } noWrap>
@@ -1346,7 +1349,7 @@ export function NewBooking( { initialDate, initialTime, initialTable, onCreated,
 						severity="warning"
 						sx={ { py: 0, '& .MuiAlert-message': { fontSize: 13 } } }
 					>
-						{ sprintf( __( 'No tables free at %1$s for %2$s. You can still pencil it in — the guest confirms later, or you shuffle tables.' ), form.time, form.party ) }
+						{ sprintf( __( 'No tables free at %1$s for %2$s. You can still pencil it in — the guest confirms later, or you shuffle tables.' ), fmtTime( form.time ), form.party ) }
 					</Alert>
 				) }
 
@@ -1365,7 +1368,7 @@ export function NewBooking( { initialDate, initialTime, initialTable, onCreated,
 						{ avail.suggestions.map( ( s ) => (
 							<Chip
 								key={ s }
-								label={ s }
+								label={ fmtTime( s ) }
 								size="small"
 								onClick={ () => set( { time: s } ) }
 								sx={ { fontWeight: 700, bgcolor: tokens.accentSoft, color: tokens.accentDark, cursor: 'pointer' } }
@@ -1482,7 +1485,7 @@ function BookingDetail( { booking, onClose, onCancel, onEdit } ) {
 
 			<DetailSection title={ __( 'Reservation' ) }>
 				<DetailRow label={ __( 'Date' ) } value={ booking.date } />
-				<DetailRow label={ __( 'Time' ) } value={ booking.time } />
+				<DetailRow label={ __( 'Time' ) } value={ fmtTime( booking.time ) } />
 				<DetailRow label={ __( 'Party' ) } value={ sprintf( _n( '%d guest', '%d guests', booking.party ), booking.party ) } />
 				<DetailRow label={ __( 'Table' ) } value={ booking.table || __( 'Unassigned' ) } />
 				{ booking.source && <DetailRow label={ __( 'Source' ) } value={ booking.source } /> }

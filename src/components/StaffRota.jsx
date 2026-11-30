@@ -45,6 +45,7 @@ function addDays( d, n ) {
 	return x;
 }
 import { money } from '../lib/l10n';
+import { fmtTime } from '../lib/clock';
 
 // Day grading — the treatment every big rota/calendar tool uses (Deputy,
 // 7shifts, Google Calendar): today's column is tinted in the ONE brand hue,
@@ -373,7 +374,7 @@ export default function StaffRota( { staff, roles } ) {
 									} }
 								>
 									{ off ? __( 'DAY OFF' ) : (
-										<Box component="span" sx={ sick ? { textDecoration: 'line-through' } : {} }>{ sh.start }–{ sh.end }</Box>
+										<Box component="span" sx={ sick ? { textDecoration: 'line-through' } : {} }>{ fmtTime( sh.start ) }–{ fmtTime( sh.end ) }</Box>
 									) }
 									{ sick && <Box component="span" sx={ { display: 'block', fontSize: 10, fontWeight: 700 } }>{ __( 'SICK' ) }</Box> }
 									{ ! off && ! sick && sh.breakMins > 0 && <Box component="span" sx={ { display: 'block', fontSize: 9.5, fontWeight: 600, opacity: 0.85 } }>{ sprintf( __( '%sm break' ), sh.breakMins ) }</Box> }

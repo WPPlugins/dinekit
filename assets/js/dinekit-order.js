@@ -463,7 +463,11 @@
 					var nameEl = el( 'div', 'dinekit-order__item-name', item.title );
 					if ( item.badge ) {
 						nameEl.appendChild( document.createTextNode( ' ' ) );
-						nameEl.appendChild( el( 'span', 'dinekit-order__badge dinekit-order__badge--h' + ( Number( item.badgeHue ) || 0 ), item.badge ) );
+						var badgeEl = el( 'span', 'dinekit-order__badge dinekit-order__badge--h' + ( Number( item.badgeHue ) || 0 ), item.badge );
+						if ( item.badgeStyle ) {
+							badgeEl.style.cssText = String( item.badgeStyle );
+						}
+						nameEl.appendChild( badgeEl );
 					}
 					info.appendChild( nameEl );
 					if ( item.desc ) {
@@ -930,7 +934,28 @@
 			var feeVal = deliver ? ( cfg.deliveryZones ? 0 : ( cfg.deliveryFee || 0 ) ) : 0;
 			var zoneMin = 0;
 			var taxVal = taxAdded( feeVal );
-			var orderTotal = subtotal() + feeVal + taxVal;
+			// A tip, when the restaurant asks for one and the guest pays by card
+			// now: a % of the food, or their own amount. None is chosen for them.
+			function tipNow() {
+				if ( ! cfg.tips || ( cfg.payLater && ! deliver && state.payLater ) ) {
+					return 0;
+				}
+				var pct = Number( state.tipPct ) || 0;
+				if ( -1 === pct ) {
+					return Math.max( 0, Math.round( ( Number( state.tipOther ) || 0 ) * 100 ) / 100 );
+				}
+				return pct > 0 ? Math.round( subtotal() * pct ) / 100 : 0;
+			}
+			// Loyalty points the guest is spending (after the emailed code checks out).
+			function ptsOff() {
+				var p = state.points;
+				if ( ! cfg.spendPoints || ! p || ! p.pass ) {
+					return 0;
+				}
+				var use = Math.max( 0, Math.min( Number( p.use ) || 0, Number( p.have ) || 0 ) );
+				return Math.min( Math.round( use * Number( p.value ) * 100 ) / 100, subtotal() );
+			}
+			var orderTotal = subtotal() + feeVal + taxVal + tipNow() - ptsOff();
 			if ( cfg.delivery ) {
 				var seg = el( 'div', 'dinekit-order__fulfil' );
 				seg.setAttribute( 'role', 'group' );
@@ -1017,6 +1042,26 @@
 				taxL.appendChild( taxAmt );
 				box.appendChild( taxL );
 			}
+			var ptsL = null;
+			var ptsAmt = null;
+			if ( cfg.spendPoints ) {
+				ptsL = el( 'div', 'dinekit-order__sum-line dinekit-order__pts-line' );
+				ptsL.appendChild( el( 'span', null, t.ptsLine || 'Loyalty points' ) );
+				ptsAmt = el( 'span', null, '−' + money( ptsOff() ) );
+				ptsL.appendChild( ptsAmt );
+				ptsL.hidden = ptsOff() <= 0;
+				box.appendChild( ptsL );
+			}
+			var tipL = null;
+			var tipAmt = null;
+			if ( cfg.tips ) {
+				tipL = el( 'div', 'dinekit-order__sum-line dinekit-order__tip-line' );
+				tipL.appendChild( el( 'span', null, t.tipLine || 'Tip' ) );
+				tipAmt = el( 'span', null, money( tipNow() ) );
+				tipL.appendChild( tipAmt );
+				tipL.hidden = tipNow() <= 0;
+				box.appendChild( tipL );
+			}
 			var sub = el( 'div', 'dinekit-order__subtotal' );
 			sub.appendChild( el( 'span', null, t.total || 'Total' ) );
 			var totalAmt = el( 'strong', null, money( orderTotal ) );
@@ -1029,7 +1074,15 @@
 			function refreshTotals() {
 				var st = subtotal();
 				taxVal = taxAdded( feeVal );
-				orderTotal = st + feeVal + taxVal;
+				orderTotal = st + feeVal + taxVal + tipNow() - ptsOff();
+				if ( ptsL ) {
+					ptsAmt.textContent = '−' + money( ptsOff() );
+					ptsL.hidden = ptsOff() <= 0;
+				}
+				if ( tipL ) {
+					tipAmt.textContent = money( tipNow() );
+					tipL.hidden = tipNow() <= 0;
+				}
 				if ( subAmt ) {
 					subAmt.textContent = money( st );
 				}
@@ -1309,7 +1362,7 @@
 					bt.setAttribute( 'data-pay-later', opt[ 0 ] ? '1' : '0' );
 					payBtns.push( [ bt, opt[ 0 ] ] );
 					// No re-render: that would wipe what the guest has typed.
-					bt.addEventListener( 'click', function () { state.payLater = opt[ 0 ]; paintPay(); } );
+					bt.addEventListener( 'click', function () { state.payLater = opt[ 0 ]; paintPay(); paintTip(); refreshTotals(); } );
 					paySeg.appendChild( bt );
 				} );
 				var paintPay = function () {
@@ -1322,6 +1375,183 @@
 				paintPay();
 				payBox.appendChild( paySeg );
 				form.appendChild( payBox );
+			}
+			// Tip choice (card payments only; hidden while "pay when I collect" is chosen).
+			var tipBox = null;
+			function paintTip() {
+				if ( tipBox ) {
+					tipBox.hidden = !! ( cfg.payLater && ! deliver && state.payLater );
+				}
+			}
+			if ( cfg.tips ) {
+				tipBox = el( 'div', 'dinekit-order__tip' );
+				tipBox.appendChild( el( 'div', 'dinekit-order__paychoice-title', t.tipTitle || 'Add a tip?' ) );
+				var tipSeg = el( 'div', 'dinekit-order__fulfil dinekit-order__tip-choices' );
+				tipSeg.setAttribute( 'role', 'group' );
+				tipSeg.setAttribute( 'aria-label', t.tipTitle || 'Add a tip?' );
+				var tipOther = document.createElement( 'input' );
+				tipOther.type = 'number';
+				tipOther.min = '0';
+				tipOther.step = '0.01';
+				tipOther.inputMode = 'decimal';
+				tipOther.className = 'dinekit-order__tip-other';
+				tipOther.setAttribute( 'aria-label', t.tipAmount || 'Tip amount' );
+				tipOther.value = state.tipOther ? String( state.tipOther ) : '';
+				tipOther.hidden = -1 !== ( Number( state.tipPct ) || 0 );
+				var tipBtns = [];
+				var paintTipBtns = function () {
+					tipBtns.forEach( function ( tb ) {
+						var on = ( Number( state.tipPct ) || 0 ) === tb[ 1 ];
+						tb[ 0 ].className = 'dinekit-order__fulfil-btn' + ( on ? ' is-active' : '' );
+						tb[ 0 ].setAttribute( 'aria-pressed', on ? 'true' : 'false' );
+					} );
+				};
+				[ [ 0, t.tipNone || 'No tip' ], [ 5, '5%' ], [ 10, '10%' ], [ 12.5, '12.5%' ], [ -1, t.tipOther || 'Other' ] ].forEach( function ( opt ) {
+					var tb = el( 'button', 'dinekit-order__fulfil-btn', opt[ 1 ] );
+					tb.type = 'button';
+					tb.setAttribute( 'data-tip', String( opt[ 0 ] ) );
+					tb.addEventListener( 'click', function () {
+						state.tipPct = opt[ 0 ];
+						tipOther.hidden = -1 !== opt[ 0 ];
+						if ( -1 === opt[ 0 ] ) {
+							tipOther.focus();
+						}
+						paintTipBtns();
+						refreshTotals();
+					} );
+					tipBtns.push( [ tb, opt[ 0 ] ] );
+					tipSeg.appendChild( tb );
+				} );
+				tipOther.addEventListener( 'input', function () {
+					state.tipOther = tipOther.value;
+					refreshTotals();
+				} );
+				paintTipBtns();
+				tipBox.appendChild( tipSeg );
+				tipBox.appendChild( tipOther );
+				form.appendChild( tipBox );
+				paintTip();
+			}
+			// Spend points: the guest asks for a code (emailed to the address on
+			// the membership), types it in, then chooses how many points to use.
+			if ( cfg.spendPoints ) {
+				var ptsBox = el( 'div', 'dinekit-order__pts' );
+				var ptsOpen = el( 'button', 'dinekit-order__pts-open', t.ptsOpen || 'Use my loyalty points' );
+				ptsOpen.type = 'button';
+				var ptsBody = el( 'div', 'dinekit-order__pts-body' );
+				ptsBody.hidden = true;
+				var ptsMsg = el( 'p', 'dinekit-order__pts-msg', t.ptsHelp || '' );
+				ptsMsg.setAttribute( 'role', 'status' );
+				var ptsSend = el( 'button', 'dinekit-order__pts-btn', t.ptsSend || 'Email me a code' );
+				ptsSend.type = 'button';
+				var ptsCode = document.createElement( 'input' );
+				ptsCode.type = 'text';
+				ptsCode.inputMode = 'numeric';
+				ptsCode.autocomplete = 'one-time-code';
+				ptsCode.maxLength = 6;
+				ptsCode.className = 'dinekit-order__pts-code';
+				ptsCode.placeholder = t.ptsCode || 'Code from the email';
+				ptsCode.setAttribute( 'aria-label', t.ptsCode || 'Code from the email' );
+				ptsCode.hidden = true;
+				var ptsCheck = el( 'button', 'dinekit-order__pts-btn', t.ptsCheck || 'Use points' );
+				ptsCheck.type = 'button';
+				ptsCheck.hidden = true;
+				var ptsUse = document.createElement( 'input' );
+				ptsUse.type = 'number';
+				ptsUse.min = '0';
+				ptsUse.step = '1';
+				ptsUse.className = 'dinekit-order__pts-use';
+				ptsUse.setAttribute( 'aria-label', t.ptsUse || 'Points to use' );
+				var ptsUseL = el( 'label', 'dinekit-order__pts-use-label' );
+				ptsUseL.appendChild( el( 'span', null, t.ptsUse || 'Points to use' ) );
+				ptsUseL.appendChild( ptsUse );
+				ptsUseL.hidden = true;
+				var showVerified = function () {
+					var p = state.points;
+					ptsSend.hidden = true;
+					ptsCode.hidden = true;
+					ptsCheck.hidden = true;
+					if ( ! p.have ) {
+						ptsMsg.textContent = t.ptsNone || 'You have no points to use yet.';
+						return;
+					}
+					ptsMsg.textContent = fmt( t.ptsHave || 'You have %1$s points, worth %2$s.', String( p.have ), money( p.have * p.value ) );
+					ptsUse.max = String( p.have );
+					ptsUse.value = String( p.use );
+					ptsUseL.hidden = false;
+				};
+				ptsOpen.addEventListener( 'click', function () {
+					ptsOpen.hidden = true;
+					ptsBody.hidden = false;
+				} );
+				ptsSend.addEventListener( 'click', function () {
+					var em = form.email ? form.email.value.trim() : '';
+					if ( ! em ) {
+						ptsMsg.textContent = t.ptsNeedEmail || 'Please enter your email first.';
+						return;
+					}
+					ptsSend.disabled = true;
+					fetch( cfg.restUrl + 'loyalty/code', {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify( { email: em } ),
+					} )
+						.then( function ( r ) { return r.json(); } )
+						.then( function ( d ) {
+							ptsSend.disabled = false;
+							ptsMsg.textContent = ( d && d.message ) || t.genericError;
+							if ( d && d.ok ) {
+								ptsCode.hidden = false;
+								ptsCheck.hidden = false;
+								ptsCode.focus();
+							}
+						} )
+						.catch( function () { ptsSend.disabled = false; ptsMsg.textContent = t.networkError; } );
+				} );
+				ptsCheck.addEventListener( 'click', function () {
+					var em = form.email ? form.email.value.trim() : '';
+					ptsCheck.disabled = true;
+					fetch( cfg.restUrl + 'loyalty/check', {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify( { email: em, code: ptsCode.value } ),
+					} )
+						.then( function ( r ) { return r.json().then( function ( d ) { return { ok: r.ok, d: d }; } ); } )
+						.then( function ( res ) {
+							ptsCheck.disabled = false;
+							if ( ! res.ok || ! res.d || ! res.d.pass ) {
+								ptsMsg.textContent = ( res.d && res.d.message ) || t.genericError;
+								return;
+							}
+							var value = Number( res.d.pointValue ) || 0;
+							var have = Number( res.d.points ) || 0;
+							// Start with as many as the food can take (points never pay a fee or tip).
+							var cap = value > 0 ? Math.floor( subtotal() / value + 1e-6 ) : 0;
+							state.points = { pass: res.d.pass, have: have, value: value, use: Math.min( have, cap ) };
+							showVerified();
+							refreshTotals();
+						} )
+						.catch( function () { ptsCheck.disabled = false; ptsMsg.textContent = t.networkError; } );
+				} );
+				ptsUse.addEventListener( 'input', function () {
+					if ( state.points ) {
+						state.points.use = Math.max( 0, Math.min( state.points.have, Math.floor( Number( ptsUse.value ) || 0 ) ) );
+						refreshTotals();
+					}
+				} );
+				ptsBody.appendChild( ptsMsg );
+				ptsBody.appendChild( ptsSend );
+				ptsBody.appendChild( ptsCode );
+				ptsBody.appendChild( ptsCheck );
+				ptsBody.appendChild( ptsUseL );
+				ptsBox.appendChild( ptsOpen );
+				ptsBox.appendChild( ptsBody );
+				form.appendChild( ptsBox );
+				if ( state.points && state.points.pass ) {
+					ptsOpen.hidden = true;
+					ptsBody.hidden = false;
+					showVerified();
+				}
 			}
 			// Loyalty points, when the restaurant offers them online.
 			var loyaltyBox = null;
@@ -1426,6 +1656,9 @@
 						address: address,
 						postcode: postcode,
 						payLater: !! ( cfg.payLater && ! deliver && state.payLater ),
+						tip: tipNow(),
+						loyaltyPass: ( cfg.spendPoints && state.points && state.points.pass ) || '',
+						spendPoints: ( cfg.spendPoints && state.points && state.points.pass ) ? ( Number( state.points.use ) || 0 ) : 0,
 						loyalty: !! ( loyaltyBox && loyaltyBox.checked ),
 						hp: form.hp.value,
 						tableToken: cfg.tableMode ? cfg.tableToken : '',
@@ -1481,12 +1714,19 @@
 			} );
 			var grand = parseFloat( state.done && state.done.total );
 			var doneTax = parseFloat( state.done && state.done.tax ) || 0;
+			var doneTip = parseFloat( state.done && state.done.tip ) || 0;
 			// (A checkout picked up after a refresh has no basket: just the total.)
-			if ( state.lines.length && ! isNaN( grand ) && Math.abs( grand - doneTax - subtotal() ) >= 0.005 ) {
+			if ( state.lines.length && ! isNaN( grand ) && Math.abs( grand - doneTax - doneTip - subtotal() ) >= 0.005 ) {
 				var extra = el( 'div', 'dinekit-order__cart-line' );
 				extra.appendChild( el( 'div', 'dinekit-order__cart-name', state.fulfilment === 'delivery' ? ( t.deliveryFee || 'Delivery' ) : ( t.charges || 'Charges' ) ) );
-				extra.appendChild( el( 'div', 'dinekit-order__cart-price', money( grand - doneTax - subtotal() ) ) );
+				extra.appendChild( el( 'div', 'dinekit-order__cart-price', money( grand - doneTax - doneTip - subtotal() ) ) );
 				sum.appendChild( extra );
+			}
+			if ( doneTip > 0 ) {
+				var tipRow = el( 'div', 'dinekit-order__cart-line' );
+				tipRow.appendChild( el( 'div', 'dinekit-order__cart-name', t.tipLine || 'Tip' ) );
+				tipRow.appendChild( el( 'div', 'dinekit-order__cart-price', money( doneTip ) ) );
+				sum.appendChild( tipRow );
 			}
 			if ( doneTax > 0 ) {
 				var taxRow = el( 'div', 'dinekit-order__cart-line' );

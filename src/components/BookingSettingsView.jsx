@@ -71,6 +71,7 @@ export default function BookingSettingsView( { onBack } ) {
 	}
 
 	const num = ( label, key, min, max, help, width = 150 ) => (
+		<Box data-setting={ label } sx={ { display: 'inline-flex' } }>
 		<TextField
 			label={ label }
 			type="number"
@@ -81,10 +82,11 @@ export default function BookingSettingsView( { onBack } ) {
 			helperText={ help }
 			sx={ { width } }
 		/>
+		</Box>
 	);
 
 	const onOff = ( label, key, tip ) => (
-		<Stack direction="row" alignItems="center" spacing={ 1 }>
+		<Stack data-setting={ label } direction="row" alignItems="center" spacing={ 1 }>
 			<Switch checked={ !! cfg[ key ] } onChange={ ( e ) => patch( { [ key ]: e.target.checked } ) } />
 			{ tip ? (
 				<Tooltip title={ tip }>
@@ -129,6 +131,21 @@ export default function BookingSettingsView( { onBack } ) {
 						{ onOff( __( 'Auto-confirm' ), 'auto_confirm', __( 'On: booked instantly. Off: comes in as a request you confirm.' ) ) }
 						{ onOff( __( 'Waitlist when full' ), 'allow_waitlist', __( 'When a slot is full, diners can join the waitlist (penciled in) instead of being turned away.' ) ) }
 					</Stack>
+					<Box sx={ { mt: 2 } } data-dk="waitlist-auto">
+						<Typography sx={ { fontSize: 14, fontWeight: 600, mb: 0.75 } }>{ __( 'When a table frees up' ) }</Typography>
+						<ToggleButtonGroup exclusive size="small" value={ cfg.waitlist_auto || 'off' } onChange={ ( e, v ) => v && patch( { waitlist_auto: v } ) }>
+							<ToggleButton value="off" sx={ { px: 1.5, textTransform: 'none' } }>{ __( 'Do nothing' ) }</ToggleButton>
+							<ToggleButton value="tell" sx={ { px: 1.5, textTransform: 'none' } }>{ __( 'Tell the next guest' ) }</ToggleButton>
+							<ToggleButton value="confirm" sx={ { px: 1.5, textTransform: 'none' } }>{ __( 'Confirm and tell them' ) }</ToggleButton>
+						</ToggleButtonGroup>
+						<Typography sx={ { fontSize: 12.5, color: tokens.muted, mt: 0.75, maxWidth: 640 } }>
+							{ 'confirm' === cfg.waitlist_auto
+								? __( 'When a booking is cancelled, marked no-show or finishes, the first guest on that day’s waitlist who now fits gets the table: their booking is confirmed and they get the usual confirmation email (and text, if texts are on).' )
+								: ( 'tell' === cfg.waitlist_auto
+									? __( 'When a booking is cancelled, marked no-show or finishes, the first guest on that day’s waitlist who now fits is emailed (and texted, if the table-ready text is on) to get in touch. You confirm their booking as usual.' )
+									: __( 'Guests on the waitlist stay penciled in until you confirm them.' ) ) }
+						</Typography>
+					</Box>
 				</Card>
 
 				{ /* ---- Rules ---- */ }

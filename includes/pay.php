@@ -174,13 +174,21 @@ function rest_intent( $request ) {
 	if ( is_wp_error( \DineKit\Ordering\can_settle( $id, $amt ) ) ) {
 		return new \WP_Error( 'dinekit_unsent_items', __( 'Part of your order is still being sent to the kitchen. Please try again in a moment, or ask a member of staff.', 'dinekit' ), array( 'status' => 409 ) );
 	}
+	// A tip the guest adds here (when the restaurant asks for tips). It goes on
+	// the bill only once the payment succeeds (Stripe webhook).
+	$tip = 0.0;
+	if ( ! empty( \DineKit\Ordering\get_settings()['online_tips'] ) ) {
+		$tip = min( max( 0.0, round( (float) $request->get_param( 'tip' ), 2 ) ), round( $amt, 2 ) );
+	}
 	$params = \DineKit\Payments\intent_params(
-		$amt,
+		$amt + $tip,
 		array(
 			'automatic_payment_methods[enabled]' => 'true',
 			'metadata[order_id]'                 => (string) $id,
 			'metadata[pos_pay]'                  => '1',
 			'metadata[site]'                     => home_url(),
+			'metadata[dk_tip]'                   => $tip > 0 ? number_format( $tip, 2, '.', '' ) : '',
+			'metadata[dk_tip_add]'               => $tip > 0 ? number_format( $tip, 2, '.', '' ) : '',
 		),
 		'table',
 		$id
@@ -229,7 +237,17 @@ function maybe_render_page() {
 			'table'       => $st ? $st['table'] : '',
 			'currency'    => $st ? $st['currency'] : '£',
 			'currencyPos' => $st ? $st['currencyPos'] : 'before',
+			// Offer a tip (Orders, Settings: "Ask for a tip when guests pay online").
+			'tips'        => $id && ! empty( \DineKit\Ordering\get_settings()['online_tips'] ),
 			'i18n'        => array(
+				'tipTitle'     => __( 'Add a tip?', 'dinekit' ),
+				'tipNone'      => __( 'No tip', 'dinekit' ),
+				'tipOther'     => __( 'Other', 'dinekit' ),
+				'tipAmount'    => __( 'Tip amount', 'dinekit' ),
+				/* translators: %s: tip amount. */
+				'tipIncluded'  => __( 'Includes a tip of %s', 'dinekit' ),
+				/* translators: %s: amount to pay. */
+				'tipContinue'  => __( 'Continue to payment · %s', 'dinekit' ),
 				'invalid'      => __( 'This payment link is not valid.', 'dinekit' ),
 				/* translators: %s: the order number. */
 				'orderNumber'  => __( 'Order #%s', 'dinekit' ),
@@ -274,6 +292,7 @@ function maybe_render_page() {
 			<div id="dk-pay-sub" class="dinekit-pay-sub"></div>
 		</div>
 		<div id="dk-pay-amount" class="dinekit-pay-amount"></div>
+		<div id="dk-pay-tip" class="dinekit-pay-tip" hidden></div>
 		<div id="dk-pay-element"></div>
 		<p id="dk-pay-error" class="dinekit-pay-error" role="alert"></p>
 		<button id="dk-pay-btn" class="dinekit-pay-btn" type="button" disabled></button>

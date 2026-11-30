@@ -93,13 +93,69 @@ function read_map( $option ) {
 	$raw = get_option( $option, array() );
 	$map = array();
 	foreach ( is_array( $raw ) ? $raw : array() as $from => $to ) {
-		// A phrase that is only digits ("86") comes back from PHP as a number.
+		if ( is_array( $to ) ) {
+			// Since 1.2.41: id => { s: original, t: words to show }.
+			if ( isset( $to['s'], $to['t'] ) && '' !== (string) $to['t'] ) {
+				$map[ decode_emoji( (string) $to['s'] ) ] = decode_emoji( (string) $to['t'] );
+			}
+			continue;
+		}
+		// Older sites: original => words. A phrase that is only digits ("86")
+		// comes back from PHP as a number.
 		$from = (string) $from;
 		if ( is_string( $to ) && '' !== $to ) {
 			$map[ decode_emoji( $from ) ] = decode_emoji( $to );
 		}
 	}
 	return $map;
+}
+
+/**
+ * The key a phrase is stored under: its id, never the text itself. Text keys
+ * broke two ways (Max, ticket #50): a phrase that is only digits ("86") was
+ * renumbered by PHP, and on an older database an emoji in a key made the whole
+ * map fail to save. The id is the same "u_" reference the Languages export uses.
+ *
+ * @param string $text Original text.
+ * @return string
+ */
+function map_key( $text ) {
+	return 'u_' . substr( md5( trim( (string) $text ) ), 0, 16 );
+}
+
+/**
+ * Re-save every stored phrase map in the id format. Runs once on update;
+ * safe to run again.
+ *
+ * @return void
+ */
+function migrate_maps() {
+	$options = array( OPTION, AI_MADE_OPTION );
+	$langs   = get_option( 'dinekit_languages', array() );
+	if ( is_array( $langs ) && ! empty( $langs['languages'] ) && is_array( $langs['languages'] ) ) {
+		foreach ( $langs['languages'] as $code => $lang ) {
+			$code      = is_array( $lang ) && isset( $lang['code'] ) ? (string) $lang['code'] : (string) $code;
+			$options[] = 'dinekit_ui_' . $code;
+			$options[] = 'dinekit_ui_ai_' . $code;
+		}
+	}
+	foreach ( array_unique( $options ) as $option ) {
+		$raw = get_option( $option, null );
+		if ( ! is_array( $raw ) || empty( $raw ) ) {
+			continue;
+		}
+		$legacy = false;
+		foreach ( $raw as $value ) {
+			if ( ! is_array( $value ) ) {
+				$legacy = true;
+				break;
+			}
+		}
+		if ( $legacy ) {
+			$autoload = OPTION === $option;
+			store_map( $option, read_map( $option ), $autoload );
+		}
+	}
 }
 
 /**
@@ -117,11 +173,15 @@ function store_map( $option, $map, $autoload = false ) {
 	foreach ( (array) $map as $from => $to ) {
 		$from = (string) $from;
 		$to   = (string) $to;
+		$key  = map_key( $from );
 		if ( ! db_keeps_emoji() ) {
 			$from = wp_encode_emoji( $from );
 			$to   = wp_encode_emoji( $to );
 		}
-		$store[ $from ] = $to;
+		$store[ $key ] = array(
+			's' => $from,
+			't' => $to,
+		);
 	}
 	update_option( $option, $store, $autoload );
 	// update_option() also answers false when nothing changed, so look at what
@@ -132,8 +192,8 @@ function store_map( $option, $map, $autoload = false ) {
 	$back = is_array( $back ) ? $back : array();
 	if ( count( $back ) === count( $store ) ) {
 		$same = true;
-		foreach ( $store as $from => $to ) {
-			if ( ! isset( $back[ $from ] ) || (string) $back[ $from ] !== $to ) {
+		foreach ( $store as $key => $row ) {
+			if ( ! isset( $back[ $key ]['s'], $back[ $key ]['t'] ) || (string) $back[ $key ]['s'] !== $row['s'] || (string) $back[ $key ]['t'] !== $row['t'] ) {
 				$same = false;
 				break;
 			}
@@ -142,7 +202,7 @@ function store_map( $option, $map, $autoload = false ) {
 			return true;
 		}
 	}
-	$four_byte = (bool) preg_match( '/[\x{10000}-\x{10FFFF}]/u', implode( '', array_keys( $store ) ) . implode( '', $store ) );
+	$four_byte = (bool) preg_match( '/[\x{10000}-\x{10FFFF}]/u', implode( '', wp_list_pluck( $store, 's' ) ) . implode( '', wp_list_pluck( $store, 't' ) ) );
 	if ( $four_byte && ! db_keeps_emoji() ) {
 		return new \WP_Error( 'dinekit_wording_charset', __( 'Your words could not be saved. Your website’s database uses an older text format (utf8) that cannot store some characters in them. Please ask your web host to convert the database to utf8mb4, then try again. Nothing was changed.', 'dinekit' ), array( 'status' => 500 ) );
 	}
@@ -509,7 +569,7 @@ function save_ai_settings( $ai ) {
  * @return array<string,string>
  */
 function ai_made_live() {
-	$made = get_option( AI_MADE_OPTION, array() );
+	$made = read_map( AI_MADE_OPTION );
 	$map  = overrides();
 	$live = array();
 	foreach ( is_array( $made ) ? $made : array() as $from => $to ) {
@@ -607,7 +667,7 @@ function rest_translate( $request ) {
 		return $result;
 	}
 
-	$all_made = get_option( AI_MADE_OPTION, array() );
+	$all_made = read_map( AI_MADE_OPTION );
 	$all_made = is_array( $all_made ) ? $all_made : array();
 	$rejected = array();
 	$count    = 0;
