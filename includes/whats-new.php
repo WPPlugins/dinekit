@@ -76,6 +76,48 @@ function seen_version( $user_id ) {
  */
 function entries() {
 	return array(
+		'1.2.40' => array(
+			array(
+				'kind'  => 'important',
+				'title' => __( 'Unpaid card orders wait off your screens', 'dinekit' ),
+				'text'  => __( 'An online order waiting for its card payment no longer shows on Orders or the Kitchen Display, and sends no emails or alerts, until it is paid. If a card is declined, a collection guest can choose to pay when they collect instead, and a guest who refreshes the page goes back to the payment. Orders nobody pays for are cancelled after the time you choose in Orders, Settings.', 'dinekit' ),
+				'view'  => 'orders',
+			),
+			array(
+				'kind'  => 'new',
+				'title' => __( 'Guests paying separately at a table', 'dinekit' ),
+				'text'  => __( 'In Bill & pay, dishes paid By item stay marked as paid. Each guest’s tip goes on their own payment, worked out from their share or their dishes, including on the card reader. A guest who wants their own bill: select their dishes and choose Move to a new bill.', 'dinekit' ),
+				'view'  => 'pos',
+			),
+			array(
+				'kind'  => 'new',
+				'title' => __( 'Vouchers can be switched off', 'dinekit' ),
+				'text'  => __( 'If you do not take vouchers, switch them off in Orders, Settings, Money, and the Voucher button goes away. When vouchers are on, staff confirm the amount before it is recorded. Pay by QR is greyed out until card payments are set up.', 'dinekit' ),
+				'view'  => 'orders',
+			),
+			array(
+				'kind'  => 'new',
+				'title' => __( 'Pay online link for pay on collection', 'dinekit' ),
+				'text'  => __( 'A guest who chose to pay on collection gets a Pay online link in their email, in case they would rather pay before they come. It stops working once the order is paid, cancelled or completed.', 'dinekit' ),
+			),
+			array(
+				'kind'  => 'fix',
+				'title' => __( 'Reports follow a payment method change', 'dinekit' ),
+				'text'  => __( 'When a payment’s method is changed, for example from Cash to Card, Money taken now counts it under the new method, so the split matches your drawer and card terminal. Reports also say how many payments were changed. You can add a reason when you change one.', 'dinekit' ),
+				'view'  => 'reports',
+			),
+			array(
+				'kind'  => 'fix',
+				'title' => __( 'Fully comped counter orders reach the kitchen', 'dinekit' ),
+				'text'  => __( 'A quick takeaway order made fully complimentary, such as a staff meal, is now sent to the kitchen like a paid one.', 'dinekit' ),
+			),
+			array(
+				'kind'  => 'fix',
+				'title' => __( 'Prices in Menu Builder show your currency', 'dinekit' ),
+				'text'  => __( 'Every dish in Menu Builder now shows its price with your currency, as on the menu.', 'dinekit' ),
+				'view'  => 'builder',
+			),
+		),
 		'1.2.39' => array(
 			array(
 				'kind'  => 'important',

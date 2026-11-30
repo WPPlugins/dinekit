@@ -322,7 +322,7 @@ export const api = {
 	getTerminal: () => request( 'GET', 'terminal' ),
 	terminalReaders: () => request( 'GET', 'terminal/readers' ),
 	pairReader: ( readerId, readerName ) => request( 'POST', 'terminal/reader', { readerId, readerName } ),
-	terminalCharge: ( orderId, amount ) => request( 'POST', 'terminal/charge', { orderId, amount } ),
+	terminalCharge: ( orderId, amount, tip = 0, lines = [] ) => request( 'POST', 'terminal/charge', { orderId, amount, tip, lines } ),
 	// POS loyalty.
 	searchMembers: ( q ) => request( 'GET', 'members?q=' + encodeURIComponent( q ) ),
 	createMember: ( data ) => request( 'POST', 'members', data ),

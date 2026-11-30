@@ -1028,6 +1028,9 @@ const SPLIT_PHRASES = array(
  */
 const RECEIPT_PHRASES = array(
 	'Receipt no. %s',
+	'Payment receipt',
+	'Share of the bill',
+	'Paid',
 	'COPY',
 	'Service',
 	'Tip',

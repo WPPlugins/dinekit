@@ -94,6 +94,7 @@ function enqueue( $hook ) {
 	$stripe_mode = 'test';
 	if ( is_readable( DINEKIT_DIR . 'includes/integrations.php' ) ) {
 		require_once DINEKIT_DIR . 'includes/integrations.php';
+		require_once DINEKIT_DIR . 'includes/ordering/ordering.php';
 		$stripe_mode = 'live' === \DineKit\Integrations\raw()['stripe']['mode'] ? 'live' : 'test';
 	}
 
@@ -119,6 +120,7 @@ function enqueue( $hook ) {
 				'canManage'        => current_user_can( 'manage_categories' ),
 				'stripeMode'       => $stripe_mode,
 				'caps'             => \DineKit\Access\caps_for_spa(),
+				'vouchers'         => ! empty( \DineKit\Ordering\get_settings()['vouchers'] ),
 				'currency'         => (string) $venue['currency'],
 				'currencyPosition' => (string) $venue['currencyPosition'],
 				'country'          => (string) $venue['country'],

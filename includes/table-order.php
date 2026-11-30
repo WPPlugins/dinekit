@@ -93,8 +93,10 @@ function open_tab( $table_id ) {
 			'posts_per_page' => 20,
 			'no_found_rows'  => true,
 			'fields'         => 'ids',
+			// The table's main bill: the earliest open one that was not split off
+			// (a split bill may be being paid at this very moment).
 			'orderby'        => 'date',
-			'order'          => 'DESC',
+			'order'          => 'ASC',
 			'meta_key'       => 'dinekit_order_table_id', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
 			'meta_value'     => (int) $table_id, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
 		)
@@ -104,6 +106,9 @@ function open_tab( $table_id ) {
 			continue;
 		}
 		if ( '1' === (string) get_post_meta( $oid, 'dinekit_order_archived', true ) ) {
+			continue;
+		}
+		if ( (int) get_post_meta( $oid, 'dinekit_order_split_from', true ) ) {
 			continue;
 		}
 		$st = (string) get_post_meta( $oid, 'dinekit_order_status', true );

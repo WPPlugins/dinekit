@@ -41,6 +41,9 @@ function init() {
 	// Payment records that could not be written when the money was taken.
 	add_action( 'dinekit_ledger_repair', __NAMESPACE__ . '\\repair_ledger' );
 	add_action( 'dinekit_daily_sweep', __NAMESPACE__ . '\\repair_ledger' );
+	// Online orders nobody paid for are cancelled after the restaurant's time.
+	add_action( 'dinekit_expire_unpaid', __NAMESPACE__ . '\\expire_unpaid' );
+	add_action( 'dinekit_daily_sweep', __NAMESPACE__ . '\\expire_unpaid_sweep' );
 	// Tell integrations when an order is created or its status changes.
 	add_action( 'added_post_meta', __NAMESPACE__ . '\\watch_status_added', 10, 4 );
 	add_action( 'update_postmeta', __NAMESPACE__ . '\\watch_status_before', 10, 4 );
@@ -677,6 +680,8 @@ function get_settings() {
 		'delivery_area'    => '',    // Free-text note about the delivery area/zones.
 		'delivery_zones'   => array(), // Zones by postcode, each with its own fee and minimum. Empty = one flat fee.
 		'table_qr_pay'     => false, // Table QR orders: false = add to tab (pay later), true = pay upfront.
+		'vouchers'         => true,  // Staff may record a voucher payment at the till.
+		'unpaid_mins'      => 30,    // An online order not paid by card within this many minutes is cancelled.
 		'service_pct'      => 12.5,  // Default dine-in service charge %, editable at the till (saves back here).
 		'cash_rounding'    => 0,     // Round each cash payment to this step (0 = off; 0.05, 0.1, 0.5, 1, 5 or 10).
 		'pay_later'        => false, // With card payments on: also let collection guests pay when they collect.
@@ -1268,6 +1273,12 @@ function save_settings( $data ) {
 	}
 	if ( isset( $data['table_enabled'] ) ) {
 		$current['table_enabled'] = (bool) $data['table_enabled'];
+	}
+	if ( isset( $data['vouchers'] ) ) {
+		$current['vouchers'] = (bool) $data['vouchers'];
+	}
+	if ( isset( $data['unpaid_mins'] ) ) {
+		$current['unpaid_mins'] = in_array( (int) $data['unpaid_mins'], array( 15, 30, 60, 120, 240 ), true ) ? (int) $data['unpaid_mins'] : 30;
 	}
 	if ( isset( $data['auto_accept'] ) ) {
 		$current['auto_accept'] = (bool) $data['auto_accept'];
@@ -2454,7 +2465,7 @@ function grand_total( $order_id ) {
  *                                 money actually received.
  * @return true|\WP_Error
  */
-function add_tender( $order_id, $type, $amount, $via = '', $ref = '', $taken_at = '', $already_taken = null, $rounding = 0.0 ) {
+function add_tender( $order_id, $type, $amount, $via = '', $ref = '', $taken_at = '', $already_taken = null, $rounding = 0.0, $extra = array() ) {
 	$amount   = round( (float) $amount, 2 );
 	$rounding = round( (float) $rounding, 2 );
 	// A small balance can round down to no cash at all: that still settles it.
@@ -2467,7 +2478,7 @@ function add_tender( $order_id, $type, $amount, $via = '', $ref = '', $taken_at 
 	// pay link) belongs to the bill that now holds its food.
 	$merged_into = (int) get_post_meta( $order_id, 'dinekit_order_merged_into', true );
 	if ( $merged_into ) {
-		return namespace\add_tender( $merged_into, $type, $amount, $via, $ref, $taken_at, $already_taken, $rounding );
+		return namespace\add_tender( $merged_into, $type, $amount, $via, $ref, $taken_at, $already_taken, $rounding, $extra );
 	}
 	$tenders = json_decode( (string) get_post_meta( $order_id, 'dinekit_order_tenders', true ), true );
 	$tenders = is_array( $tenders ) ? $tenders : array();
@@ -2494,6 +2505,16 @@ function add_tender( $order_id, $type, $amount, $via = '', $ref = '', $taken_at 
 	}
 	if ( 0.0 !== $rounding ) {
 		$tender['rounding'] = $rounding;
+	}
+	// Paying separately: the dishes this payment covered (by line uid, so a
+	// removed dish never shifts them) and the tip given with it.
+	$paid_lines = namespace\clean_line_uids( $extra['lines'] ?? array() );
+	if ( $paid_lines ) {
+		$tender['lines'] = $paid_lines;
+	}
+	$tip_with = round( (float) ( $extra['tip'] ?? 0 ), 2 );
+	if ( $tip_with > 0 ) {
+		$tender['tip'] = $tip_with;
 	}
 	// The permanent ledger record; its ID rides on the tender so a later removal
 	// or method change can point back at it.
@@ -2912,8 +2933,9 @@ function retype_tender( $order_id, $idx, $type, $amount, $new_type, $reason = ''
 		return namespace\ledger_change_failed();
 	}
 	\DineKit\Ledger\fire( $cid );
+	$why = trim( sanitize_text_field( (string) $reason ) );
 	/* translators: 1: old tender type, 2: new tender type, 3: amount. */
-	log_event( $order_id, sprintf( __( 'Payment method changed by manager: %1$s → %2$s (%3$s)', 'dinekit' ), tender_word( $t['type'] ), tender_word( $new_type ), number_format( (float) $t['amount'], 2 ) ) );
+	log_event( $order_id, sprintf( __( 'Payment method changed by manager: %1$s → %2$s (%3$s)', 'dinekit' ), tender_word( $t['type'] ), tender_word( $new_type ), number_format( (float) $t['amount'], 2 ) ) . ( '' !== $why ? ' — ' . $why : '' ) );
 	return true;
 }
 
@@ -3276,6 +3298,15 @@ function adjust_bill( $order_id, $action, $request ) {
 			: __( 'Discount removed', 'dinekit' );
 	}
 	log_event( $order_id, '' !== $why && 'remove_adjustment' !== $action ? $event . ' — ' . $why : $event );
+	// A counter order with nothing left to pay (all complimentary, or a full
+	// discount) takes no payment, so the payment step never sends it. Comped
+	// food still has to be cooked: send whatever is left, as paying would.
+	if ( 'remove_adjustment' !== $action
+		&& 'takeaway' === (string) get_post_meta( $order_id, 'dinekit_order_channel', true )
+		&& in_array( (string) get_post_meta( $order_id, 'dinekit_order_status', true ), array( 'open', 'sent' ), true )
+		&& round( namespace\grand_total( $order_id ), 2 ) <= 0 ) {
+		namespace\fire_unfired( $order_id );
+	}
 	return true;
 }
 
@@ -3714,6 +3745,11 @@ function flag_table_for_bussing( $order_id ) {
 	if ( 'dine_in' !== $channel || ! $table || 'dinekit_table' !== get_post_type( $table ) ) {
 		return;
 	}
+	// Another bill is still open on this table (guests paying separately): the
+	// table is cleared when the last one is settled.
+	if ( namespace\other_open_bills( $order_id ) ) {
+		return;
+	}
 	update_post_meta( $table, 'dinekit_cleaning', current_time( 'mysql' ) );
 }
 
@@ -3824,6 +3860,9 @@ function link_booking_for_tab( $order_id ) {
  * @return void
  */
 function complete_linked_booking( $order_id ) {
+	if ( namespace\other_open_bills( $order_id ) ) {
+		return; // The party is still at the table, paying the rest.
+	}
 	$bid = (int) get_post_meta( $order_id, 'dinekit_order_booking', true );
 	if ( ( ! $bid || 'dinekit_booking' !== get_post_type( $bid ) ) ) {
 		// Tabs opened before the diary link existed: fall back to the seated
@@ -3887,5 +3926,335 @@ function reopen_tab( $order_id ) {
 	$table = (int) get_post_meta( $order_id, 'dinekit_order_table_id', true );
 	if ( $table && 'dinekit_table' === get_post_type( $table ) ) {
 		delete_post_meta( $table, 'dinekit_cleaning' );
+	}
+}
+/**
+ * Line uids from a request, cleaned (letters, digits, - and _ only).
+ *
+ * @param mixed $uids Raw list.
+ * @return string[]
+ */
+function clean_line_uids( $uids ) {
+	$out = array();
+	foreach ( (array) $uids as $u ) {
+		$u = preg_replace( '/[^A-Za-z0-9_-]/', '', (string) $u );
+		if ( '' !== $u && ! in_array( $u, $out, true ) ) {
+			$out[] = $u;
+		}
+	}
+	return array_slice( $out, 0, 200 );
+}
+
+/**
+ * Line uids already paid for by item on a bill (from its payments).
+ *
+ * @param int $order_id Order.
+ * @return string[]
+ */
+function paid_line_uids( $order_id ) {
+	$out     = array();
+	$tenders = json_decode( (string) get_post_meta( $order_id, 'dinekit_order_tenders', true ), true );
+	foreach ( (array) $tenders as $t ) {
+		foreach ( (array) ( $t['lines'] ?? array() ) as $u ) {
+			$out[] = (string) $u;
+		}
+	}
+	return array_values( array_unique( $out ) );
+}
+
+/**
+ * Other bills still open on the same table as this one.
+ *
+ * @param int $order_id Order.
+ * @return int[]
+ */
+function other_open_bills( $order_id ) {
+	$table = (int) get_post_meta( $order_id, 'dinekit_order_table_id', true );
+	if ( ! $table || 'dine_in' !== (string) get_post_meta( $order_id, 'dinekit_order_channel', true ) ) {
+		return array();
+	}
+	$ids  = get_posts(
+		array(
+			'post_type'      => 'dinekit_order',
+			'post_status'    => 'publish',
+			'posts_per_page' => 20,
+			'no_found_rows'  => true,
+			'fields'         => 'ids',
+			'exclude'        => array( (int) $order_id ), // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude -- one id.
+			'meta_key'       => 'dinekit_order_table_id', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+			'meta_value'     => $table, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+		)
+	);
+	$open = array();
+	foreach ( $ids as $id ) {
+		if ( 'dine_in' === (string) get_post_meta( $id, 'dinekit_order_channel', true )
+			&& '1' !== (string) get_post_meta( $id, 'dinekit_order_archived', true )
+			&& in_array( (string) get_post_meta( $id, 'dinekit_order_status', true ), array( 'open', 'sent', 'preparing', 'served', 'bill' ), true ) ) {
+			$open[] = (int) $id;
+		}
+	}
+	return $open;
+}
+
+/**
+ * Split some dishes off a dine-in bill: onto a new bill on the same table, or
+ * onto another open bill there. Each bill is then paid on its own, with its
+ * own tip, payments and receipt.
+ *
+ * @param int      $id   Bill the dishes leave.
+ * @param string[] $uids Line uids to move.
+ * @param int      $into Another open bill on the same table (0 = a new bill).
+ * @return int|\WP_Error The bill that took the dishes.
+ */
+function split_tab( $id, $uids, $into = 0 ) {
+	$table = (int) get_post_meta( $id, 'dinekit_order_table_id', true );
+	if ( $table ) {
+		namespace\lock_table( $table );
+	}
+	$result = namespace\split_tab_locked( (int) $id, namespace\clean_line_uids( $uids ), (int) $into );
+	if ( $table ) {
+		namespace\unlock_table( $table );
+	}
+	return $result;
+}
+
+/**
+ * The body of split_tab(), run while the table is locked.
+ *
+ * @param int      $id   Bill the dishes leave.
+ * @param string[] $uids Line uids to move.
+ * @param int      $into Target bill (0 = new).
+ * @return int|\WP_Error
+ */
+function split_tab_locked( $id, $uids, $into ) {
+	wp_cache_delete( $id, 'post_meta' );
+	$open  = array( 'open', 'sent', 'preparing', 'served', 'bill' );
+	$table = (int) get_post_meta( $id, 'dinekit_order_table_id', true );
+	if ( 'dine_in' !== (string) get_post_meta( $id, 'dinekit_order_channel', true ) || ! $table
+		|| ! in_array( (string) get_post_meta( $id, 'dinekit_order_status', true ), $open, true ) ) {
+		return new \WP_Error( 'dinekit_split_stale', __( 'Only an open table bill can be split. Refresh and try again.', 'dinekit' ), array( 'status' => 409 ) );
+	}
+	// Like merging: split first, then take payment.
+	$tenders = json_decode( (string) get_post_meta( $id, 'dinekit_order_tenders', true ), true );
+	$payment = (string) get_post_meta( $id, 'dinekit_order_payment', true );
+	if ( ( is_array( $tenders ) && count( $tenders ) > 0 )
+		|| namespace\adjustments( $id )
+		|| (float) get_post_meta( $id, 'dinekit_order_discount', true ) > 0
+		|| (float) get_post_meta( $id, 'dinekit_order_tip', true ) > 0
+		|| (float) get_post_meta( $id, 'dinekit_order_service', true ) > 0
+		|| '' !== (string) get_post_meta( $id, 'dinekit_order_pi', true )
+		|| in_array( $payment, array( 'paid', 'authorized', 'pending', 'part_refunded', 'refunded' ), true ) ) {
+		return new \WP_Error( 'dinekit_split_paid', __( 'This bill already has a payment, discount, tip or service charge. Split it before taking payment or adding charges.', 'dinekit' ), array( 'status' => 409 ) );
+	}
+	if ( $into ) {
+		wp_cache_delete( $into, 'post_meta' );
+		if ( $into === $id || 'dinekit_order' !== get_post_type( $into )
+			|| (int) get_post_meta( $into, 'dinekit_order_table_id', true ) !== $table
+			|| 'dine_in' !== (string) get_post_meta( $into, 'dinekit_order_channel', true )
+			|| ! in_array( (string) get_post_meta( $into, 'dinekit_order_status', true ), $open, true ) ) {
+			return new \WP_Error( 'dinekit_split_target', __( 'That bill is no longer open on this table. Refresh and try again.', 'dinekit' ), array( 'status' => 409 ) );
+		}
+	}
+	$raw   = (string) get_post_meta( $id, 'dinekit_order_items', true );
+	$lines = json_decode( $raw, true );
+	$lines = is_array( $lines ) ? $lines : array();
+	$move  = array();
+	$keep  = array();
+	foreach ( $lines as $li ) {
+		if ( isset( $li['uid'] ) && in_array( (string) $li['uid'], $uids, true ) && empty( $li['refunded'] ) ) {
+			$move[] = $li;
+		} else {
+			$keep[] = $li;
+		}
+	}
+	if ( ! $move || count( $move ) !== count( $uids ) ) {
+		return new \WP_Error( 'dinekit_split_lines', __( 'Some of those dishes are no longer on this bill. Refresh and try again.', 'dinekit' ), array( 'status' => 409 ) );
+	}
+	$live = array_filter(
+		$keep,
+		function ( $li ) {
+			return empty( $li['refunded'] );
+		}
+	);
+	if ( ! $live ) {
+		return new \WP_Error( 'dinekit_split_all', __( 'Leave at least one dish on this bill. To move the whole bill, use Move or Merge.', 'dinekit' ), array( 'status' => 400 ) );
+	}
+	if ( ! $into ) {
+		$number = namespace\next_number();
+		$into   = wp_insert_post(
+			array(
+				'post_type'   => 'dinekit_order',
+				'post_status' => 'publish',
+				/* translators: %d: order number. */
+				'post_title'  => sprintf( __( 'Order #%d', 'dinekit' ), $number ),
+			),
+			true
+		);
+		if ( is_wp_error( $into ) ) {
+			return new \WP_Error( 'dinekit_split_save', __( 'Could not start the new bill. Please try again.', 'dinekit' ), array( 'status' => 500 ) );
+		}
+		update_post_meta( $into, 'dinekit_order_number', $number );
+		update_post_meta( $into, 'dinekit_order_channel', 'dine_in' );
+		update_post_meta( $into, 'dinekit_order_table_id', $table );
+		update_post_meta( $into, 'dinekit_order_source', 'pos' );
+		update_post_meta( $into, 'dinekit_order_name', (string) get_post_meta( $id, 'dinekit_order_name', true ) );
+		update_post_meta( $into, 'dinekit_order_payment', 'unpaid' );
+		update_post_meta( $into, 'dinekit_order_items', '[]' );
+		update_post_meta( $into, 'dinekit_order_split_from', $id );
+		$bid = (int) get_post_meta( $id, 'dinekit_order_booking', true );
+		if ( $bid ) {
+			update_post_meta( $into, 'dinekit_order_booking', $bid );
+		}
+		foreach ( array( 'tax_mode', 'lang' ) as $k ) {
+			$v = get_post_meta( $id, 'dinekit_order_' . $k, true );
+			if ( '' !== $v ) {
+				update_post_meta( $into, 'dinekit_order_' . $k, $v );
+			}
+		}
+	}
+	// Compare-and-swap on the source: a QR round landing now must not be lost.
+	$keep_total = 0.0;
+	foreach ( $keep as $li ) {
+		$keep_total += (float) $li['lineTotal'];
+	}
+	if ( ! update_post_meta( $id, 'dinekit_order_items', wp_slash( wp_json_encode( $keep ) ), $raw ) ) {
+		return new \WP_Error( 'dinekit_split_busy', __( 'That bill is busy right now. Please try again in a moment.', 'dinekit' ), array( 'status' => 409 ) );
+	}
+	update_post_meta( $id, 'dinekit_order_total', number_format( $keep_total, 2, '.', '' ) );
+	$target = json_decode( (string) get_post_meta( $into, 'dinekit_order_items', true ), true );
+	$merged = array_merge( is_array( $target ) ? $target : array(), $move );
+	$total  = 0.0;
+	foreach ( $merged as $li ) {
+		$total += (float) $li['lineTotal'];
+	}
+	update_post_meta( $into, 'dinekit_order_items', wp_slash( wp_json_encode( $merged ) ) );
+	update_post_meta( $into, 'dinekit_order_total', number_format( $total, 2, '.', '' ) );
+	namespace\sync_adjustments( $into );
+	// Each bill's status follows its own dishes (still cooking = sent).
+	foreach ( array( $id, $into ) as $bill ) {
+		$items   = json_decode( (string) get_post_meta( $bill, 'dinekit_order_items', true ), true );
+		$cooking = false;
+		$fired   = false;
+		foreach ( (array) $items as $li ) {
+			if ( ! empty( $li['fired'] ) && empty( $li['refunded'] ) ) {
+				$fired   = true;
+				$cooking = $cooking || 'done' !== ( $li['kstage'] ?? 'new' );
+			}
+		}
+		$st = (string) get_post_meta( $bill, 'dinekit_order_status', true );
+		if ( $cooking ) {
+			update_post_meta( $bill, 'dinekit_order_status', 'sent' );
+		} elseif ( '' === $st || ( ! $fired && 'sent' === $st ) ) {
+			update_post_meta( $bill, 'dinekit_order_status', 'open' );
+		} elseif ( $fired && 'sent' === $st ) {
+			update_post_meta( $bill, 'dinekit_order_status', 'served' );
+		}
+	}
+	$from = (int) get_post_meta( $id, 'dinekit_order_number', true );
+	$to   = (int) get_post_meta( $into, 'dinekit_order_number', true );
+	$n    = count( $move );
+	/* translators: 1: number of dishes, 2: order number. */
+	namespace\log_event( $id, sprintf( _n( '%1$d dish moved to bill #%2$d', '%1$d dishes moved to bill #%2$d', $n, 'dinekit' ), $n, $to ) );
+	/* translators: 1: number of dishes, 2: order number. */
+	namespace\log_event( $into, sprintf( _n( '%1$d dish moved here from bill #%2$d', '%1$d dishes moved here from bill #%2$d', $n, 'dinekit' ), $n, $from ) );
+	return (int) $into;
+}
+
+
+/**
+ * Is this online order still waiting for its card payment? Such an order is
+ * kept off the orders screens and sends no alerts until it is paid, or the
+ * guest chooses to pay when they collect.
+ *
+ * @param int $id Order.
+ * @return bool
+ */
+function awaiting_card_payment( $id ) {
+	return '1' === (string) get_post_meta( $id, 'dinekit_order_release_pending', true );
+}
+
+/**
+ * Let an order that was waiting for payment in: the emails, the kitchen
+ * ticket and, with auto-accept, the kitchen. Runs once per order.
+ *
+ * @param int $id Order.
+ * @return bool True when this call released it.
+ */
+function release_new_order( $id ) {
+	if ( ! delete_post_meta( $id, 'dinekit_order_release_pending' ) ) {
+		return false; // Already released, or never held back.
+	}
+	$auto = 'preparing' === (string) get_post_meta( $id, 'dinekit_order_status', true ) && ! namespace\awaiting_acceptance( $id );
+	if ( is_readable( DINEKIT_DIR . 'includes/track.php' ) && $auto ) {
+		require_once DINEKIT_DIR . 'includes/track.php';
+		\DineKit\Track\set_ready( $id, \DineKit\Track\default_ready_ts( $id ) );
+	}
+	require_once DINEKIT_DIR . 'includes/ordering/emails.php';
+	\DineKit\Ordering\Emails\new_order( $id );
+	$claimed = $auto && namespace\claim_acceptance( $id );
+	if ( $claimed ) {
+		/** This action is documented in includes/ordering/ordering.php */
+		do_action( 'dinekit_before_accept_order', $id, 'auto' );
+	}
+	if ( $auto ) {
+		\DineKit\Ordering\Emails\printer_ticket( $id );
+	}
+	if ( $claimed ) {
+		namespace\fire_accepted( $id, 'auto' );
+	}
+	return true;
+}
+
+/**
+ * Cancel an online order whose card payment never came, after the
+ * restaurant's time. A payment that went through in the meantime wins.
+ *
+ * @param int $id Order.
+ * @return void
+ */
+function expire_unpaid( $id ) {
+	$id = (int) $id;
+	if ( ! $id || ! namespace\awaiting_card_payment( $id ) || 'pending' !== (string) get_post_meta( $id, 'dinekit_order_payment', true ) ) {
+		return;
+	}
+	$pi = (string) get_post_meta( $id, 'dinekit_order_pi', true );
+	if ( '' !== $pi ) {
+		require_once DINEKIT_DIR . 'includes/payments.php';
+		$cancel = \DineKit\Payments\stripe_post( 'payment_intents/' . rawurlencode( $pi ) . '/cancel', array() );
+		if ( is_wp_error( $cancel ) ) {
+			// Stripe says it cannot be cancelled: it may have just been paid.
+			$now = \DineKit\Payments\stripe_get( 'payment_intents/' . rawurlencode( $pi ) );
+			if ( ! is_wp_error( $now ) && in_array( (string) ( $now['status'] ?? '' ), array( 'succeeded', 'requires_capture', 'processing' ), true ) ) {
+				return;
+			}
+		}
+	}
+	delete_post_meta( $id, 'dinekit_order_release_pending' );
+	delete_post_meta( $id, 'dinekit_order_pay_key' );
+	update_post_meta( $id, 'dinekit_order_payment', 'expired' );
+	update_post_meta( $id, 'dinekit_order_status', 'cancelled' );
+	namespace\log_event( $id, __( 'Not paid in time, so the order was cancelled', 'dinekit' ) );
+}
+
+/**
+ * Daily safety net for expire_unpaid() (WordPress cron can miss a single event).
+ *
+ * @return void
+ */
+function expire_unpaid_sweep() {
+	$ids = get_posts(
+		array(
+			'post_type'      => 'dinekit_order',
+			'post_status'    => 'publish',
+			'posts_per_page' => 100,
+			'no_found_rows'  => true,
+			'fields'         => 'ids',
+			'date_query'     => array( array( 'before' => '2 hours ago' ) ),
+			'meta_key'       => 'dinekit_order_release_pending', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+			'meta_value'     => '1', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+		)
+	);
+	foreach ( $ids as $id ) {
+		namespace\expire_unpaid( $id );
 	}
 }

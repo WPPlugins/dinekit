@@ -349,6 +349,16 @@ function create_order_intent( $request ) {
 	if ( ! $order_id || 'dinekit_order' !== get_post_type( $order_id ) ) {
 		return new \WP_Error( 'dinekit_pay_order', __( 'Order not found.', 'dinekit' ), array( 'status' => 404 ) );
 	}
+	// An order placed since 1.2.40 is paid with its own key, so nobody else can
+	// start a payment on it.
+	$own_key = (string) get_post_meta( $order_id, 'dinekit_order_pay_key', true );
+	if ( '' !== $own_key && ! hash_equals( $own_key, (string) $request->get_param( 'key' ) ) ) {
+		return new \WP_Error( 'dinekit_pay_order', __( 'This checkout has ended. Please start a new order.', 'dinekit' ), array( 'status' => 404 ) );
+	}
+	$state = (string) get_post_meta( $order_id, 'dinekit_order_payment', true );
+	if ( in_array( $state, array( 'paid', 'authorized', 'on_collection', 'expired', 'refunded', 'part_refunded' ), true ) || 'cancelled' === (string) get_post_meta( $order_id, 'dinekit_order_status', true ) ) {
+		return new \WP_Error( 'dinekit_pay_done', __( 'This order no longer needs paying here.', 'dinekit' ), array( 'status' => 409 ) );
+	}
 	require_once DINEKIT_DIR . 'includes/tax.php';
 	// Food + any delivery fee, plus tax when it is added on top of the prices.
 	$total = round( (float) get_post_meta( $order_id, 'dinekit_order_total', true ) + \DineKit\Tax\added( $order_id ), 2 );
@@ -376,7 +386,25 @@ function create_order_intent( $request ) {
 		return $params;
 	}
 
-	$intent = stripe_post( 'payment_intents', $params );
+	// A retry (declined card, refresh) uses the same payment, never a second
+	// one, so the guest cannot be charged twice for one order.
+	$intent = null;
+	$old_pi = (string) get_post_meta( $order_id, 'dinekit_order_pi', true );
+	if ( '' !== $old_pi ) {
+		$old = stripe_get( 'payment_intents/' . rawurlencode( $old_pi ) );
+		if ( ! is_wp_error( $old ) ) {
+			$st = (string) ( $old['status'] ?? '' );
+			if ( in_array( $st, array( 'succeeded', 'requires_capture', 'processing' ), true ) ) {
+				return new \WP_Error( 'dinekit_pay_done', __( 'This order is already paid.', 'dinekit' ), array( 'status' => 409 ) );
+			}
+			if ( in_array( $st, array( 'requires_payment_method', 'requires_confirmation', 'requires_action' ), true ) && (int) ( $old['amount'] ?? 0 ) === (int) $params['amount'] ) {
+				$intent = $old;
+			}
+		}
+	}
+	if ( null === $intent ) {
+		$intent = stripe_post( 'payment_intents', $params );
+	}
 	if ( is_wp_error( $intent ) ) {
 		return $intent;
 	}
@@ -477,7 +505,20 @@ function handle_webhook( $request ) {
 				$obj = $event['data']['object'];
 				$got = isset( $obj['amount_received'] ) ? (int) $obj['amount_received'] : (int) ( $obj['amount'] ?? 0 );
 				require_once DINEKIT_DIR . 'includes/ordering/ordering.php';
-				\DineKit\Ordering\add_tender( $order_id, 'card', display_amount( $got, (string) ( $obj['currency'] ?? '' ) ), 'qr', sanitize_text_field( (string) ( $obj['id'] ?? '' ) ) );
+				\DineKit\Ordering\add_tender(
+					$order_id,
+					'card',
+					display_amount( $got, (string) ( $obj['currency'] ?? '' ) ),
+					'qr',
+					sanitize_text_field( (string) ( $obj['id'] ?? '' ) ),
+					'',
+					null,
+					0.0,
+					array(
+						'lines' => '' !== (string) ( $meta['dk_lines'] ?? '' ) ? explode( ',', (string) $meta['dk_lines'] ) : array(),
+						'tip'   => (float) ( $meta['dk_tip'] ?? 0 ),
+					)
+				);
 			} else {
 				update_post_meta( $order_id, 'dinekit_order_payment', 'paid' );
 				// Upfront card payment (online, table QR). A held card is recorded
@@ -513,6 +554,14 @@ function handle_webhook( $request ) {
 				update_post_meta( $booking_id, 'dinekit_status', 'confirmed' );
 			}
 		}
+	}
+
+	// The card went through (held or charged): the order now shows on the
+	// screens, and its emails and kitchen ticket go out. Once per order.
+	if ( in_array( $type, array( 'payment_intent.amount_capturable_updated', 'payment_intent.succeeded' ), true ) && $order_id && 'dinekit_order' === get_post_type( $order_id ) && empty( $meta['pos_pay'] ) ) {
+		require_once DINEKIT_DIR . 'includes/ordering/ordering.php';
+		delete_post_meta( $order_id, 'dinekit_order_pay_key' );
+		\DineKit\Ordering\release_new_order( $order_id );
 	}
 
 	if ( '' !== $id ) {

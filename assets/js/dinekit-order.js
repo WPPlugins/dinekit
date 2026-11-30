@@ -64,6 +64,24 @@
 			return;
 		}
 		var state = { lines: [], view: 'menu', done: null };
+		// An order waiting for its card payment is remembered in this browser,
+		// so a refresh (or the bank's 3-D Secure page) brings the guest back to
+		// the payment instead of losing it. Only the order id and its key.
+		var resumeKey = 'dinekit_pay_' + ( cfg.menuId || 0 ) + '_' + window.location.pathname;
+		function saveResume( d ) {
+			try { window.localStorage.setItem( resumeKey, JSON.stringify( { id: d.id, key: d.key, at: Date.now() } ) ); } catch ( e ) {}
+		}
+		function readResume() {
+			try {
+				var r = JSON.parse( window.localStorage.getItem( resumeKey ) || 'null' );
+				return r && r.id && r.key && Date.now() - ( r.at || 0 ) < 6 * 3600 * 1000 ? r : null;
+			} catch ( e ) {
+				return null;
+			}
+		}
+		function clearResume() {
+			try { window.localStorage.removeItem( resumeKey ); } catch ( e ) {}
+		}
 
 		// Visually-hidden polite live region so screen readers hear cart changes.
 		var live = el( 'div', 'dinekit-order__sr' );
@@ -1422,6 +1440,9 @@
 						submit.disabled = false;
 						if ( res.ok && res.d && res.d.ok ) {
 							state.done = res.d;
+							if ( res.d.pay && res.d.id && res.d.key ) {
+								saveResume( res.d );
+							}
 							// Stripe connected + payable → collect card on-site; else done.
 							state.view = ( res.d.pay && res.d.id && cfg.publishableKey && window.Stripe ) ? 'pay' : 'done';
 							render();
@@ -1460,7 +1481,8 @@
 			} );
 			var grand = parseFloat( state.done && state.done.total );
 			var doneTax = parseFloat( state.done && state.done.tax ) || 0;
-			if ( ! isNaN( grand ) && Math.abs( grand - doneTax - subtotal() ) >= 0.005 ) {
+			// (A checkout picked up after a refresh has no basket: just the total.)
+			if ( state.lines.length && ! isNaN( grand ) && Math.abs( grand - doneTax - subtotal() ) >= 0.005 ) {
 				var extra = el( 'div', 'dinekit-order__cart-line' );
 				extra.appendChild( el( 'div', 'dinekit-order__cart-name', state.fulfilment === 'delivery' ? ( t.deliveryFee || 'Delivery' ) : ( t.charges || 'Charges' ) ) );
 				extra.appendChild( el( 'div', 'dinekit-order__cart-price', money( grand - doneTax - subtotal() ) ) );
@@ -1502,11 +1524,53 @@
 			box.appendChild( btn );
 			app.appendChild( box );
 
+			// The card did not go through: a collection guest may pay when they
+			// collect instead (when the restaurant offers it). Same order, no
+			// second one; the card payment is closed first.
+			var laterShown = false;
+			function offerPayLater() {
+				if ( laterShown || ! cfg.payLaterSwitch || state.fulfilment === 'delivery' || ! state.done || ! state.done.key ) {
+					return;
+				}
+				laterShown = true;
+				var later = el( 'button', 'dinekit-order__pay-later', t.laterSwitch || 'Pay when I collect instead' );
+				later.type = 'button';
+				later.addEventListener( 'click', function () {
+					later.disabled = true;
+					fetch( cfg.restUrl + 'checkout-order/' + encodeURIComponent( state.done.id ) + '/pay-later', {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': cfg.nonce },
+						body: JSON.stringify( { key: state.done.key } ),
+					} )
+						.then( function ( r ) { return r.json().then( function ( d ) { return { ok: r.ok, d: d }; } ); } )
+						.then( function ( r2 ) {
+							if ( r2.ok && r2.d && r2.d.ok ) {
+								clearResume();
+								state.done.held = !! r2.d.held;
+								state.done.track = r2.d.track || state.done.track;
+								state.payLaterChosen = true;
+								state.view = 'done';
+								render();
+							} else {
+								later.disabled = false;
+								err.textContent = ( r2.d && r2.d.message ) || t.genericError || '';
+								err.classList.add( 'is-no' );
+							}
+						} )
+						.catch( function () {
+							later.disabled = false;
+							err.textContent = t.networkError || '';
+							err.classList.add( 'is-no' );
+						} );
+				} );
+				box.appendChild( later );
+			}
+
 			var stripe = window.Stripe( cfg.publishableKey );
 			fetch( cfg.restUrl + 'payments/intent', {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': cfg.nonce },
-				body: JSON.stringify( { order: state.done.id } ),
+				body: JSON.stringify( { order: state.done.id, key: state.done.key || '' } ),
 			} )
 				.then( function ( r ) { return r.json().then( function ( d ) { return { ok: r.ok, d: d }; } ); } )
 				.then( function ( res ) {
@@ -1514,6 +1578,7 @@
 						removeSkel();
 						err.textContent = ( res.d && res.d.message ) || t.payError || '';
 						err.classList.add( 'is-no' );
+						offerPayLater();
 						return;
 					}
 					if ( res.d.amount ) {
@@ -1562,7 +1627,9 @@
 								btn.textContent = t.payNow || 'Pay now';
 								err.textContent = result.error.message || t.payError || '';
 								err.classList.add( 'is-no' );
+								offerPayLater();
 							} else {
+								clearResume();
 								state.paid = true;
 								state.held = !! res.d.hold;
 								state.view = 'done';
@@ -1619,6 +1686,9 @@
 			box.appendChild( el( 'div', 'dinekit-order__done-title', title ) );
 			box.appendChild( el( 'div', 'dinekit-order__done-num', fmt( t.orderNumberIs || 'Your order number is #%s', state.done && state.done.number ) ) );
 			box.appendChild( el( 'p', null, ( state.held || heldUnpaid ) ? ( t.receivedMsg || '' ) : ( t.collectMsg || '' ) ) );
+			if ( state.payLaterChosen ) {
+				box.appendChild( el( 'p', 'dinekit-order__done-paylater', t.laterDone || 'You will pay when you collect. We have emailed you a link in case you would rather pay online before then.' ) );
+			}
 			// Loyalty points this order will earn (when the guest ticked the box).
 			if ( state.done && state.done.points > 0 ) {
 				box.appendChild( el( 'p', 'dinekit-order__done-points', fmt( t.pointsNote || 'Loyalty points you will collect once this order is paid: %s', state.done.points ) ) );
@@ -1650,6 +1720,38 @@
 			switchLang( wantLang, render );
 		} else {
 			render();
+		}
+		resumePayment();
+
+		// Back after a refresh or the bank's check: pick the payment up again,
+		// or show that it went through.
+		function resumePayment() {
+			var r = readResume();
+			if ( ! r || ! cfg.restUrl || cfg.tableMode ) {
+				return;
+			}
+			fetch( cfg.restUrl + 'checkout-order/' + encodeURIComponent( r.id ) + '?key=' + encodeURIComponent( r.key ), { credentials: 'same-origin' } )
+				.then( function ( x ) { return x.ok ? x.json() : null; } )
+				.then( function ( d ) {
+					if ( ! d ) {
+						clearResume();
+						return;
+					}
+					var back = /[?&]redirect_status=succeeded/.test( window.location.search );
+					state.done = { ok: true, id: d.id, key: r.key, number: d.number, total: d.total, tax: d.tax, track: d.track, held: d.held, pay: d.pay };
+					if ( d.pay && ! back ) {
+						state.view = 'pay';
+					} else if ( d.pay || 'paid' === d.payment || 'authorized' === d.payment ) {
+						clearResume();
+						state.paid = true;
+						state.view = 'done';
+					} else {
+						clearResume();
+						return;
+					}
+					render();
+				} )
+				.catch( function () {} );
 		}
 	}
 

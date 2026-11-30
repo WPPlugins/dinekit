@@ -108,6 +108,11 @@ function rest_get() {
 					'key'   => 'dinekit_order_status',
 					'value' => 'new',
 				),
+				// Not online orders still waiting for their card payment.
+				array(
+					'key'     => 'dinekit_order_release_pending',
+					'compare' => 'NOT EXISTS',
+				),
 			)
 		);
 		if ( $orders > 0 ) {

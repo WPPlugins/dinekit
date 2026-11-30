@@ -6,14 +6,20 @@ import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import { tokens, hashTint } from '../theme';
 import { __, sprintf } from '../lib/i18n';
+import { currencySymbol } from '../lib/l10n';
 
 // Presentational item row (also used as the drag overlay). Interaction wiring
 // lives in SortableItem.
 // Same rule as the public menu (render.php price_html): one decimal place reads
 // as a typo, so "12.5" shows as "12.50"; whole amounts stay as typed.
 const showAmount = ( a ) => {
-	const s = String( a ?? '' ).trim();
-	return /^[0-9]+[.,][0-9]$/.test( s ) ? s + '0' : s;
+	let s = String( a ?? '' ).trim();
+	s = /^[0-9]+[.,][0-9]$/.test( s ) ? s + '0' : s;
+	// Bare digits get the venue's currency, as on the menu; "$12" or "MP" stay as typed.
+	if ( ! /^[0-9]/.test( s ) ) {
+		return s;
+	}
+	return 'after' === ( window.DINEKIT || {} ).currencyPosition ? s + currencySymbol() : currencySymbol() + s;
 };
 
 export default function ItemRow( { item, dragHandleProps, onEdit, onDuplicate, onDelete, overlay } ) {

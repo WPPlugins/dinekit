@@ -1188,6 +1188,8 @@ function item_response( $post ) {
  * @return \WP_REST_Response
  */
 function get_state() {
+	require_once DINEKIT_DIR . 'includes/integrations.php';
+	require_once DINEKIT_DIR . 'includes/ordering/ordering.php';
 	$menus = array();
 	foreach ( PostTypes\ordered_terms( 'dinekit_menu' ) as $term ) {
 		$menus[] = menu_response( $term );
@@ -1299,6 +1301,10 @@ function get_state() {
 			'currencyPosition'      => isset( \DineKit\Settings\get()['currencyPosition'] ) ? \DineKit\Settings\get()['currencyPosition'] : 'before',
 			'servicePct'            => (float) \DineKit\Ordering\get_settings()['service_pct'],
 			'cashRounding'          => (float) \DineKit\Ordering\cash_rounding_step(),
+			// Which tenders the till offers: vouchers can be switched off, and
+			// Pay by QR needs card payments to be set up.
+			'vouchers'              => ! empty( \DineKit\Ordering\get_settings()['vouchers'] ),
+			'payReady'              => \DineKit\Integrations\stripe_ready(),
 		)
 	);
 }

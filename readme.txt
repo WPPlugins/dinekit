@@ -4,7 +4,7 @@ Tags: restaurant menu, online ordering, restaurant reservations, qr menu, allerg
 Requires at least: 6.0
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.2.39
+Stable tag: 1.2.40
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -158,6 +158,19 @@ To build the admin app from source: `npm install` then `npm run build` (Vite).
 14. The till knows the guest — open a table and see who's sitting there: VIP flag, allergies, the booking's note and their standing service note, right above the order pad.
 
 == Changelog ==
+
+= 1.2.40 =
+* New: addressed customer requests.
+* New: online orders waiting for a card payment stay off the orders screens, with no emails or alerts, until they are paid.
+* New: after a declined card, collection guests can choose to pay on collection; a refresh brings the guest back to the payment, and a retry never charges twice.
+* New: unpaid card orders are cancelled after a time you choose.
+* New: a Pay online link in pay-on-collection emails.
+* New: guests paying separately at a table: paid dishes stay marked, each tip goes on its own payment, a receipt for one payment, and dishes can be moved to their own bill.
+* New: vouchers can be switched off, and need a confirmation when they are on.
+* Fix: Pay by QR is only offered when card payments are set up.
+* Fix: Menu Builder shows prices with your currency.
+* Fix: Reports count a payment under its new method after a method change, and say how many were changed; an optional reason can be given.
+* Fix: a fully complimentary counter order is sent to the kitchen.
 
 = 1.2.39 =
 * New: addressed customer requests.
@@ -338,61 +351,6 @@ To build the admin app from source: `npm install` then `npm run build` (Vite).
 * Fixed: settling a bill now flags the table as needing bussing on the floor plan. It previously never did, so a table you'd just taken payment for didn't show as needing clearing. Any payment type — cash, card, reader, voucher or comp — now marks it, and tapping the table clears it as designed.
 * Fixed: buttons and toggles no longer overflow the screen edge on a phone.
 
-= 1.2.13 =
-* New: the staff rota now groups by role — chefs, servers, bar and so on each get their own colour-coded band, so a busy week reads at a glance (switch back to a flat list any time).
-* New: build the rota faster — open a shift and copy its times onto any other days for that person in one go.
-* New: approve holiday right on the rota — pending time-off requests show above the grid with one-tap Approve / Decline, and an approved day immediately flags any shift that clashes with it.
-* New: contracted-hours guard — give a team member their contracted weekly hours and the rota shows each person's scheduled total, turning red when you've rota'd them over contract.
-* New: menu text size — a Compact / Normal / Large / X-large control scales your whole public menu's text for wall screens or phones.
-* New: choose how the menu filter and allergens display — filter as compact dropdowns instead of chips, and show each dish's allergens as icons, full text, or short codes.
-* Fixed: menu colours now apply consistently on every layout. The Chalkboard layout used to force its own dark palette and ignore your colour pickers (a background change did nothing); now every layout takes its colours from the chosen template plus your overrides, so the swatches always match what diners see.
+= Older versions =
+* Versions 1.0.0 to 1.2.13 are left out here to keep this list within the wordpress.org length limit.
 
-= 1.2.12 =
-* New: Take Order now opens on your live floor plan — the exact room layout you built in Floor Plan, colour-coded live (green just seated, amber nearing your table-turn time, red over it) with a timer on every occupied table, so you can see who's in, how long they've been sat and which tables are free to seat next. It scales to fit a phone, a tablet or a big screen.
-* New: Know which tables need clearing — once a bill is settled the table shows "needs bussing" on the floor; tap it when it's wiped down to mark it ready to seat again.
-* New: Tapping a table opens the order pad as a pop-up over the floor and closes straight back to it — a fast, till-like flow instead of jumping to a separate screen and back.
-* New: Live table timers on the open tab — how long it's been open, when it opened, how many rounds have gone to the kitchen and how long the current one's been cooking (or how long service took).
-* New: A table's order history — a history button shows that table's previous settled bills (date, items, how they paid, total; tap one to see the items), so you can answer "what did they have last time?" on the spot.
-* New: Live on-table timers in the booking diary too — a seated party's timer turns amber as it nears your turn time and red once it's over, so tables that need turning stand out at a glance.
-* Improved: The order pad's course tabs now filter the menu to that section (Starters, Mains, Desserts…), and a tab's timeline (opened / fired / served / time-to-serve) shows right on the order screen.
-
-= 1.2.11 =
-* New: Install DineKit as an app on any phone or tablet — it runs from a home-screen icon, separate from wp-admin, keeps loading through a dropped connection, and many tablets stay in sync automatically (an order or booking made on one appears on the others within seconds).
-* New: Kitchen Display now handles coursing properly — each round you fire is its own ticket that moves through New → Preparing → Ready on its own, so firing mains later never disturbs the starters that are already cooking, and only the new items show.
-* New: Dish costs, margins & calories — record a dish's cost to see its gross-profit margin (kept private), and show calories on the public menu for UK calorie labelling.
-* New: Allergen sub-sources (Natasha's Law) — pick "cereals containing gluten" then choose wheat/barley/rye…, or "tree nuts" → almond/hazelnut/walnut…; the menu then reads "cereals containing gluten (wheat, barley)". Add your own custom allergens too; the 14 legal allergens stay protected.
-* New: Partial refunds — refund a whole order or tick just the items that were sent back; card via Stripe, cash recorded.
-* New: Set your own service charge % right on the bill (saved as your default), and when you split, each person tips their own share.
-* New: Set-menu events — edit a guest's pre-order (name, course, company) after they've submitted.
-* Improved: One booking panel — click a reservation to mark arrived/seated, no-show or completed, move the table/time, add notes or cancel, all in one place; manage several bookings at once; walk-ins auto-seat at the best free table.
-* Improved: Mark a dish unavailable (86) from the dish editor, prices show your currency symbol as you type, the dish editor is grouped into tidy collapsible sections, and editors open as large centered pop-ups.
-* Fixed: taking a Card, Voucher or Comp payment no longer opens a stray print tab or crashes the till.
-* Fixed: orders fired from Take Order now appear on the Kitchen Display, and a table's bill stays open and payable at the till until you actually settle it (the kitchen marking it done no longer closes it).
-* Fixed: the event pre-order link no longer auto-picks a dish — each guest actively chooses per course.
-* Fixed: walk-ins respect your covers-per-hour cap, staff are archived (restorable) instead of hard-deleted, and various confirmations are now proper on-screen dialogs.
-
-= 1.2.0 to 1.2.10 =
-* Kitchen Display, a Support screen inside your dashboard, a notification bell on every screen, country and address settings with local search data, floor plan history and zone tools, a smoother setup wizard, dish archiving, and online ordering that follows your opening hours.
-
-= 1.1.0 =
-* Commission-free online ordering — takeaway, collection and delivery, with a diner-facing menu, dish customizations, and printable kitchen/bar tickets.
-* Contactless QR "order at the table".
-* Commission-free table bookings: drag-and-drop floor plan with joinable tables, a public booking form (block + [dinekit_booking] shortcode) with live availability, waitlist, covers-per-hour pacing and deposits.
-* Booking diary with statuses, email notifications, and printable reservation slips.
-* Set-menu events with per-guest pre-orders via a share link — guests choose their courses and flag allergens; the kitchen gets a consolidated prep sheet you can print.
-* Card payments with your own Stripe keys (encrypted at rest) — booking deposits and order payments, Apple Pay and Google Pay. You keep 100%.
-* Guest CRM: repeat diners with the allergies they've told you about, carried across every visit.
-* Staff logins with a role-to-permission matrix and an activity/audit log; review-request emails to win diners back.
-* Dynamic dish customizations (removable ingredients + choose-your-options with prices), six menu templates and colour theming.
-
-= 1.0.0 =
-* First public release.
-* Menu builder with menus, sections and items — photos, badges and multiple prices per item, drag-and-drop ordering, inline editing with autosave.
-* UK-14 regulated allergens pre-loaded with icons, tooltips and a printable allergen matrix (Natasha's Law friendly).
-* Dietary labels (vegan, vegetarian, gluten free, halal, spicy — and your own).
-* DineKit Menu block and [dinekit_menu] shortcode with three layouts (list, card grid, chalkboard) and 1–4 column options.
-* Design & Preview screen to choose a style and copy the shortcode.
-* Print-ready QR table cards and A4 posters that open your menu on a phone.
-* Opening hours with holiday overrides and a live open/closed status.
-* Menu, MenuItem and LocalBusiness schema.org output for SEO.
-* Works with block and classic themes. No dependencies.

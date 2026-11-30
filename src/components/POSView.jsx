@@ -24,7 +24,7 @@ import { useSyncRevision, useOnline } from '../lib/useSync';
 import { offlineQueue } from '../lib/offlineQueue';
 import { indexMenu, mirrorLine, localOrder, fold, isUnsynced } from '../lib/posOffline';
 import { printDoc, esc } from '../lib/print';
-import { printReceipt as printReceiptDoc } from '../lib/printReceipt';
+import { printReceipt as printReceiptDoc, printPaymentReceipt as printPaymentReceiptDoc } from '../lib/printReceipt';
 import { useToast } from './Toast';
 import Page from './ui/Page';
 import PageHeader from './ui/PageHeader';
@@ -1463,6 +1463,7 @@ function TableHistorySheet( { tableId, tableName, money, onClose, onChanged } ) 
 	const [ openId, setOpenId ] = useState( 0 );
 	const [ confirmAmend, setConfirmAmend ] = useState( null ); // { o, ti, t } remove tender | { o, reopen } reopen tab
 	const [ retypeFor, setRetypeFor ] = useState( '' ); // "orderId:tenderIndex" showing the swap-method chips
+	const [ retypeWhy, setRetypeWhy ] = useState( '' ); // optional reason for a method change
 	const [ amendErr, setAmendErr ] = useState( '' );
 	// Amending money is a manager action (same permission as refunds/voids).
 	const canAmend = ! window.DINEKIT || ! window.DINEKIT.caps || !! window.DINEKIT.caps.refunds;
@@ -1494,7 +1495,8 @@ function TableHistorySheet( { tableId, tableName, money, onClose, onChanged } ) 
 		setAmendErr( '' );
 		setRetypeFor( '' );
 		try {
-			await api.updateOrder( o.id, { action: 'retype_tender', tenderIndex: ti, tenderType: t.type, amount: t.amount, newType } );
+			await api.updateOrder( o.id, { action: 'retype_tender', tenderIndex: ti, tenderType: t.type, amount: t.amount, newType, reason: retypeWhy } );
+			setRetypeWhy( '' );
 			await refresh();
 		} catch ( e ) {
 			setAmendErr( e.message || __( 'Could not change the payment method.' ) );
@@ -1570,9 +1572,10 @@ function TableHistorySheet( { tableId, tableName, money, onClose, onChanged } ) 
 															{ retypeFor === `${ o.id }:${ ti }` && (
 																<Stack direction="row" spacing={ 0.75 } alignItems="center" flexWrap="wrap" useFlexGap sx={ { mt: 0.5 } }>
 																	<Typography sx={ { fontSize: 12, color: tokens.muted } }>{ __( 'Was actually…' ) }</Typography>
-																	{ [ 'cash', 'card', 'voucher', 'comp', 'account' ].filter( ( ty ) => ty !== t.type ).map( ( ty ) => (
+																	{ [ 'cash', 'card', 'voucher', 'comp', 'account' ].filter( ( ty ) => ty !== t.type && ( 'voucher' !== ty || false !== ( window.DINEKIT || {} ).vouchers ) ).map( ( ty ) => (
 																		<Chip key={ ty } label={ tenderLabel( ty ) } size="small" onClick={ () => retype( o, ti, t, ty ) } sx={ { cursor: 'pointer', fontWeight: 600, bgcolor: tokens.soft, color: tokens.ink2, '&:hover': { bgcolor: tokens.accentSoft, color: tokens.accentDark } } } />
 																	) ) }
+																	<Box component="input" data-dk="retype-reason" placeholder={ __( 'Reason (optional)' ) } value={ retypeWhy } onChange={ ( e ) => setRetypeWhy( e.target.value ) } sx={ { width: 170, px: 1, py: 0.25, border: `1px solid ${ tokens.border2 }`, borderRadius: '7px', fontFamily: 'inherit', fontSize: 12.5, boxShadow: 'none', outline: 'none' } } />
 																</Stack>
 															) }
 														</Box>
@@ -1746,14 +1749,18 @@ const round2 = ( n ) => Math.round( n * 100 ) / 100;
 // card/voucher/comp settling the balance). Auto-closes when fully paid.
 export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettled, servicePct = 12.5, onServicePct } ) {
 	const [ cash, setCash ] = useState( '' );
-	const [ tipInput, setTipInput ] = useState( order.tip && Number( order.tip ) ? String( order.tip ) : '' );
+	// The tip the guest paying now adds to their own payment (paying separately:
+	// each guest tips their own share; it is charged with that payment).
+	const [ payTip, setPayTip ] = useState( '' );
 	const [ shares, setShares ] = useState( 1 );
 	const [ sharesPaid, setSharesPaid ] = useState( 0 );
 	const [ qr, setQr ] = useState( '' ); // pay-by-QR svg
 	const [ payToken, setPayToken ] = useState( '' );
 	const [ mode, setMode ] = useState( 'even' ); // split mode: even | item
-	const [ paidIdx, setPaidIdx ] = useState( [] ); // line indexes already settled (by-item)
-	const [ sel, setSel ] = useState( [] ); // currently selected line indexes (by-item)
+	const [ paidLocal, setPaidLocal ] = useState( [] ); // older lines without a uid, paid by item on this screen
+	const [ sel, setSel ] = useState( [] ); // selected line keys (by-item)
+	const [ splitMsg, setSplitMsg ] = useState( '' );
+	const [ tableBills, setTableBills ] = useState( [] ); // other open bills on this table
 	const [ emailTo, setEmailTo ] = useState( '' );
 	const [ emailed, setEmailed ] = useState( false );
 	const [ term, setTerm ] = useState( null ); // { paired, ready }
@@ -1777,8 +1784,19 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 	useEffect( () => { api.getTerminal().then( setTerm ).catch( () => setTerm( { paired: false } ) ); }, [] );
 	// Cash rounding step (0 = off): the remembered one first, then the venue's current one.
 	const [ cashRound, setCashRound ] = useState( cashStep() );
+	// Tenders the venue offers. Vouchers show until the venue says otherwise;
+	// Pay by QR waits until we know card payments are set up.
+	const [ vouchersOn, setVouchersOn ] = useState( false !== ( window.DINEKIT || {} ).vouchers );
+	const [ payReady, setPayReady ] = useState( null );
+	const [ voucherAsk, setVoucherAsk ] = useState( 0 );
 	useEffect( () => {
 		api.getState().then( ( s ) => {
+			if ( s && s.vouchers != null ) {
+				setVouchersOn( !! s.vouchers );
+			}
+			if ( s && s.payReady != null ) {
+				setPayReady( !! s.payReady );
+			}
 			if ( s && s.cashRounding != null ) {
 				setCashStep( s.cashRounding );
 				setCashRound( cashStep() );
@@ -1792,12 +1810,21 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 	const balance = Number( order.balance );
 	const cashN = Number( cash || 0 );
 	const lines = order.items || [];
-	const selSubtotal = round2( sel.reduce( ( s, i ) => s + Number( ( lines[ i ] || {} ).lineTotal || 0 ), 0 ) );
+	// Lines are identified by uid, so a paid dish stays paid when the sheet is
+	// reopened or another dish is removed. The server keeps which dishes each
+	// payment covered.
+	const keyOf = ( l, i ) => ( l && l.uid ? String( l.uid ) : 'i' + i );
+	const paidKeys = [ ...( order.paidLines || [] ), ...paidLocal ];
+	const selSubtotal = round2( lines.reduce( ( s, l, i ) => s + ( sel.includes( keyOf( l, i ) ) ? Number( l.lineTotal || 0 ) : 0 ), 0 ) );
+	const selUids = lines.filter( ( l, i ) => l.uid && sel.includes( keyOf( l, i ) ) ).map( ( l ) => String( l.uid ) );
 	// The amount the current tender settles: selected items (by-item), an even
 	// share (even split), else the whole remaining balance.
-	const charge = 'item' === mode
+	const baseCharge = 'item' === mode
 		? round2( Math.min( sel.length ? selSubtotal : balance, balance ) )
 		: round2( Math.min( shares > 1 ? balance / Math.max( 1, shares - sharesPaid ) : balance, balance ) );
+	// What this payment charges: the share or the dishes, plus this guest's own tip.
+	const tipN = Math.max( 0, round2( Number( payTip ) || 0 ) );
+	const charge = round2( baseCharge + ( baseCharge > 0 ? tipN : 0 ) );
 	// Cash is rounded to the venue's step; card and the rest pay the exact amount.
 	const cashCharge = round2( roundCash( charge, cashRound ) );
 	const cashRounded = cashCharge !== charge;
@@ -1807,7 +1834,7 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 	// (the server enforces the same rule).
 	const unsent = 'dine_in' === order.channel ? lines.filter( ( l ) => ! l.fired && ! l.refunded ).reduce( ( n, l ) => n + Math.max( 1, Number( l.qty ) || 1 ), 0 ) : 0;
 	const settles = ( amt ) => round2( amt ) >= round2( balance );
-	const finalHeld = unsent > 0 && settles( charge );
+	const finalHeld = unsent > 0 && settles( baseCharge );
 	const sendUnsent = async () => {
 		setBusy( true );
 		try {
@@ -1828,6 +1855,31 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 	const setCharges = async ( patch ) => {
 		setBusy( true );
 		try { onUpdate( await api.updateOrder( order.id, { action: 'set_charges', ...patch } ) ); } finally { setBusy( false ); }
+	};
+	// Split dishes onto their own bill on this table (or another open bill
+	// there). Only before any payment or charge, like merging.
+	const canSplit = 'dine_in' === order.channel && online && ! ( order.tenders || [] ).length && ! Number( order.tip ) && ! Number( order.service ) && ! ( order.adjustments || [] ).length;
+	useEffect( () => {
+		if ( 'dine_in' !== order.channel || ! order.tableId ) {
+			return;
+		}
+		api.getOrders().then( ( os ) => setTableBills( ( os || [] ).filter( ( o ) => o.id !== order.id && o.tableId === order.tableId && 'dine_in' === o.channel && [ 'open', 'sent', 'preparing', 'served', 'bill' ].includes( o.status ) ) ) ).catch( () => {} );
+	}, [ order.id ] );
+	const splitTo = async ( into ) => {
+		setBusy( true );
+		setSplitMsg( '' );
+		try {
+			const res = await api.updateOrder( order.id, { action: 'split', lineUids: selUids, into } );
+			setSel( [] );
+			onUpdate( res );
+			const other = res.splitInto || {};
+			setSplitMsg( sprintf( __( 'Moved to bill #%s. Pay it from the table when that guest is ready.' ), other.number || '' ) );
+			if ( other.id && ! tableBills.some( ( b ) => b.id === other.id ) ) {
+				setTableBills( ( b ) => [ ...b, other ] );
+			}
+		} catch ( e ) {
+			setSplitMsg( ( e && e.message ) || __( 'That could not be split.' ) );
+		} finally { setBusy( false ); }
 	};
 	// Discounts and complimentary items: manager actions, online only.
 	const canAdjust = !! caps.refunds && online && ! [ 'paid', 'part_refunded', 'refunded' ].includes( order.payment );
@@ -1892,16 +1944,20 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 			setReaderMsg( __( 'Offline — only cash can be taken until the connection is back.' ) );
 			return;
 		}
-		if ( unsent > 0 && settles( amount ) ) {
+		// This guest's tip rides on their payment when the payment covers it.
+		const tipWith = tipN > 0 && amount > tipN && amount >= charge - 0.005 ? tipN : 0;
+		if ( unsent > 0 && settles( amount - tipWith ) ) {
 			setReaderMsg( __( 'Send the remaining dishes to the kitchen (or remove them) before taking the final payment.' ) );
 			return;
 		}
 		setBusy( true );
 		const ref = offlineQueue.newRef();
+		const forLines = 'item' === mode ? selUids : [];
+		const forKeys = 'item' === mode ? sel.filter( ( k ) => k.startsWith( 'i' ) && ! selUids.includes( k ) ) : [];
 		try {
 			let updated;
 			try {
-				updated = await api.updateOrder( order.id, { action: 'tender', tenderType: type, amount, ref, takenAt: new Date().toISOString() } );
+				updated = await api.updateOrder( order.id, { action: 'tender', tenderType: type, amount, ref, takenAt: new Date().toISOString(), tip: tipWith, lines: forLines } );
 			} catch ( e ) {
 				if ( ! isQueued( e ) ) {
 					throw e;
@@ -1910,6 +1966,7 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 				setReaderMsg( __( 'Cash recorded on this device — it will post to the books when you reconnect.' ) );
 			}
 			onUpdate( updated );
+			setPayTip( '' );
 			if ( isSettled( updated ) ) {
 				// Settled in full → close the tab cleanly. We deliberately do NOT
 				// auto-open a print window: popping a new browser tab to print on
@@ -1920,7 +1977,7 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 			} else {
 				setCash( '' );
 				if ( 'item' === mode ) {
-					setPaidIdx( ( p ) => [ ...p, ...sel ] );
+					setPaidLocal( ( p ) => [ ...p, ...forKeys ] );
 					setSel( [] );
 				} else if ( shares > 1 ) {
 					setSharesPaid( ( p ) => p + 1 );
@@ -1945,7 +2002,8 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 		setBusy( true );
 		setReaderMsg( __( 'Follow the prompt on the reader…' ) );
 		try {
-			await api.terminalCharge( order.id, charge );
+			await api.terminalCharge( order.id, charge, tipN > 0 && baseCharge > 0 ? tipN : 0, 'item' === mode ? selUids : [] );
+			setPayTip( '' );
 			let tries = 0;
 			const iv = window.setInterval( async () => {
 				tries++;
@@ -2017,12 +2075,18 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 	const showQr = async () => {
 		setBusy( true );
 		try {
+			if ( tipN > 0 ) {
+				onUpdate( await api.updateOrder( order.id, { action: 'set_charges', tip: round2( ( Number( order.tip ) || 0 ) + tipN ) } ) );
+				setPayTip( '' );
+			}
 			const updated = await api.updateOrder( order.id, { action: 'pay_link' } );
 			onUpdate( updated );
 			const url = updated.payUrl || '';
 			setPayToken( url ? ( new URL( url ).searchParams.get( 'dinekit_pay' ) || '' ) : '' );
 			const r = await api.getQr( url );
 			setQr( r.svg || '' );
+		} catch ( e ) {
+			setReaderMsg( e.message || __( 'Could not create the payment QR.' ) );
 		} finally { setBusy( false ); }
 	};
 	useEffect( () => {
@@ -2157,29 +2221,28 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 						<Typography sx={ { fontSize: 13, color: tokens.muted } }>{ __( '% svc' ) }</Typography>
 					</Stack>
 					{ [ 5, 10, 12.5 ].map( ( pct ) => (
-						<Chip key={ pct } label={ sprintf( __( 'Tip %s%%' ), pct ) } onClick={ busy ? undefined : () => {
-							// When splitting, tip is a % of THIS payer's share and adds to
-							// the running tip — so each person tips their own split, even
-							// with a service charge on. Otherwise it's a % of the whole bill.
-							const add = round2( ( shares > 1 ? charge : food ) * pct / 100 );
-							const nt = shares > 1 ? round2( ( Number( order.tip ) || 0 ) + add ) : add;
-							setTipInput( String( nt ) );
-							setCharges( { tip: nt } );
+						<Chip key={ pct } data-dk={ 'bill-tip-' + pct } label={ sprintf( __( 'Tip %s%%' ), pct ) } onClick={ busy ? undefined : () => {
+							// A % of what this guest is paying for: their share, their
+							// dishes, or the whole bill. It is added to their payment.
+							const base = shares > 1 || ( 'item' === mode && sel.length ) ? baseCharge : food;
+							setPayTip( String( round2( base * pct / 100 ) ) );
 						} } sx={ { cursor: 'pointer', bgcolor: tokens.soft, color: tokens.ink2 } } />
 					) ) }
 					<Box
 						component="input"
 						type="number"
 						inputMode="decimal"
-						placeholder={ __( 'Custom tip' ) }
-						value={ tipInput }
-						onChange={ ( e ) => setTipInput( e.target.value ) }
-						onBlur={ () => setCharges( { tip: round2( Number( tipInput ) || 0 ) } ) }
-						onKeyDown={ ( e ) => { if ( 'Enter' === e.key ) { setCharges( { tip: round2( Number( tipInput ) || 0 ) } ); } } }
-						sx={ { width: 100, px: 1, py: 0.5, border: `1px solid ${ tokens.border2 }`, borderRadius: '9px', fontFamily: 'inherit', fontSize: 13.5, boxShadow: 'none', outline: 'none' } }
+						data-dk="bill-tip-input"
+						placeholder={ __( 'Tip on this payment' ) }
+						value={ payTip }
+						onChange={ ( e ) => setPayTip( e.target.value ) }
+						sx={ { width: 185, px: 1, py: 0.5, border: `1px solid ${ tokens.border2 }`, borderRadius: '9px', fontFamily: 'inherit', fontSize: 13.5, boxShadow: 'none', outline: 'none' } }
 					/>
-					{ Number( order.tip ) > 0 && (
-						<Chip label={ __( 'Clear tip' ) } onClick={ busy ? undefined : () => { setTipInput( '' ); setCharges( { tip: 0 } ); } } sx={ { cursor: 'pointer', bgcolor: tokens.soft, color: tokens.muted } } />
+					{ tipN > 0 && (
+						<Chip label={ __( 'No tip' ) } onClick={ () => setPayTip( '' ) } sx={ { cursor: 'pointer', bgcolor: tokens.soft, color: tokens.muted } } />
+					) }
+					{ Number( order.tip ) > 0 && ! ( order.tenders || [] ).some( ( t ) => Number( t.tip ) > 0 ) && (
+						<Chip label={ __( 'Clear tip' ) } onClick={ busy ? undefined : () => setCharges( { tip: 0 } ) } sx={ { cursor: 'pointer', bgcolor: tokens.soft, color: tokens.muted } } />
 					) }
 					{ canAdjust && (
 						<Chip data-dk="bill-discount" label={ manualDiscount ? __( 'Change discount' ) : __( 'Discount…' ) } onClick={ busy ? undefined : () => openAdjust( { kind: 'discount' } ) } sx={ { cursor: 'pointer', fontWeight: 600, bgcolor: tokens.violetSoft, color: tokens.violet } } />
@@ -2285,15 +2348,17 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 				) : (
 					<Box sx={ { mb: 1.5, border: `1px solid ${ tokens.border }`, borderRadius: '10px', overflow: 'hidden' } }>
 						{ lines.map( ( l, i ) => {
-							const done = paidIdx.includes( i );
-							const on = sel.includes( i );
+							const k = keyOf( l, i );
+							const done = paidKeys.includes( k ) || !! l.refunded;
+							const on = sel.includes( k );
 							return (
 								<Stack
-									key={ i }
+									key={ k }
+									data-dk="bill-item"
 									direction="row"
 									justifyContent="space-between"
 									alignItems="center"
-									onClick={ done ? undefined : () => setSel( ( s ) => s.includes( i ) ? s.filter( ( x ) => x !== i ) : [ ...s, i ] ) }
+									onClick={ done ? undefined : () => setSel( ( s ) => s.includes( k ) ? s.filter( ( x ) => x !== k ) : [ ...s, k ] ) }
 									sx={ { px: 1.25, py: 0.75, borderBottom: `1px solid ${ tokens.soft }`, cursor: done ? 'default' : 'pointer', bgcolor: on ? tokens.accentSoft : 'transparent', opacity: done ? 0.5 : 1 } }
 								>
 									<Typography sx={ { fontSize: 13, color: tokens.ink, textDecoration: done ? 'line-through' : 'none' } }>{ l.qty }× { l.title }</Typography>
@@ -2304,6 +2369,16 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 						<Box sx={ { px: 1.25, py: 0.75, bgcolor: tokens.soft } }>
 							<Typography sx={ { fontSize: 12.5, color: tokens.muted } }>{ sel.length ? sprintf( __( 'Selected: %s' ), money( selSubtotal ) ) : __( 'Tap items to pay for them — or leave none to pay the remainder.' ) }</Typography>
 						</Box>
+						{ canSplit && selUids.length > 0 && (
+							<Stack direction="row" spacing={ 1 } alignItems="center" flexWrap="wrap" useFlexGap sx={ { px: 1.25, py: 0.75, borderTop: `1px solid ${ tokens.soft }` } }>
+								<Typography sx={ { fontSize: 12.5, color: tokens.muted } }>{ __( 'Guest wants their own bill?' ) }</Typography>
+								<Button size="small" variant="outlined" disabled={ busy } onClick={ () => splitTo( 0 ) } data-dk="bill-split-new">{ __( 'Move to a new bill' ) }</Button>
+								{ tableBills.map( ( b ) => (
+									<Button key={ b.id } size="small" variant="text" disabled={ busy } onClick={ () => splitTo( b.id ) }>{ sprintf( __( 'Move to bill #%s' ), b.number ) }</Button>
+								) ) }
+							</Stack>
+						) }
+						{ splitMsg && <Typography sx={ { px: 1.25, pb: 0.75, fontSize: 12.5, color: tokens.accentDark, fontWeight: 600 } } data-dk="bill-split-msg">{ splitMsg }</Typography> }
 					</Box>
 				) }
 				<Stack direction="row" spacing={ 1 } alignItems="center" sx={ { mb: 1.5 } } flexWrap="wrap" useFlexGap>
@@ -2321,16 +2396,32 @@ export function BillSheet( { order, money, tableName, onUpdate, onClose, onSettl
 				     off while we're down — deliberately disabled rather than queued. */ }
 				<Stack direction="row" spacing={ 1 } flexWrap="wrap" useFlexGap>
 					<Button variant="outlined" disabled={ busy || balance <= 0 || ! online || finalHeld } onClick={ () => tender( 'card', charge ) }>{ sprintf( __( 'Card · %s' ), money( charge ) ) }</Button>
-					<Button variant="outlined" disabled={ busy || balance <= 0 || ! online || finalHeld } onClick={ () => tender( 'voucher', charge ) }>{ __( 'Voucher' ) }</Button>
+					{ vouchersOn && (
+						<Button variant="outlined" disabled={ busy || balance <= 0 || ! online || finalHeld } onClick={ () => setVoucherAsk( charge ) } data-dk="bill-voucher">{ __( 'Voucher' ) }</Button>
+					) }
 					<Button variant="outlined" disabled={ busy || balance <= 0 || ! caps.refunds || ! online || unsent > 0 } onClick={ () => tender( 'comp', balance ) }>{ __( 'Comp' ) }</Button>
-					<Button variant="outlined" startIcon={ <QrCode2Icon /> } disabled={ busy || balance <= 0 || ! online || finalHeld } onClick={ showQr }>{ __( 'Pay by QR' ) }</Button>
+					<Button variant="outlined" startIcon={ <QrCode2Icon /> } disabled={ busy || balance <= 0 || ! online || finalHeld || ! payReady } onClick={ showQr } data-dk="bill-pay-qr">{ __( 'Pay by QR' ) }</Button>
 					{ term && term.paired && term.ready && (
 						<Button variant="outlined" startIcon={ <PointOfSaleIcon /> } disabled={ busy || balance <= 0 || ! online || finalHeld } onClick={ payReader }>{ sprintf( __( 'Card reader · %s' ), money( charge ) ) }</Button>
 					) }
 					<Box sx={ { flex: 1 } } />
 					<Button variant="text" onClick={ () => printReceipt( order, 0 ) }>{ __( 'Print receipt' ) }</Button>
+					{ ( order.tenders || [] ).length > 1 && (
+						<Button variant="text" onClick={ () => printPaymentReceiptDoc( order, ( order.tenders || [] ).length - 1, money ) } data-dk="bill-payment-receipt">{ __( 'Receipt for the last payment' ) }</Button>
+					) }
 				</Stack>
+				{ false === payReady && balance > 0 && (
+					<Typography data-dk="bill-qr-note" sx={ { mt: 1, fontSize: 12.5, color: tokens.muted } }>{ __( 'Pay by QR needs card payments. Connect Stripe in Integrations to use it.' ) }</Typography>
+				) }
 				{ readerMsg && <Typography sx={ { mt: 1, fontSize: 13, color: tokens.accentDark, fontWeight: 600 } }>{ readerMsg }</Typography> }
+				<ConfirmDialog
+					open={ voucherAsk > 0 }
+					title={ __( 'Record a voucher payment?' ) }
+					message={ sprintf( __( '%s will be recorded as paid by voucher.' ), money( voucherAsk ) ) }
+					confirmLabel={ __( 'Record voucher' ) }
+					onConfirm={ () => { const a = voucherAsk; setVoucherAsk( 0 ); tender( 'voucher', a ); } }
+					onCancel={ () => setVoucherAsk( 0 ) }
+				/>
 				<Stack direction="row" spacing={ 1 } alignItems="center" sx={ { mt: 1 } } flexWrap="wrap" useFlexGap>
 					<Box component="input" type="email" placeholder={ __( 'Email receipt to…' ) } value={ emailTo } onChange={ ( e ) => setEmailTo( e.target.value ) }
 						sx={ { width: 200, px: 1.25, py: 0.75, border: `1px solid ${ tokens.border2 }`, borderRadius: '9px', fontFamily: 'inherit', fontSize: 13.5, boxShadow: 'none', outline: 'none' } } />

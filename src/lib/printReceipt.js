@@ -30,6 +30,35 @@ export function printReceipt( o, changeGiven, money ) {
 	return withWords( receiptWords( o ), () => receipt( o, changeGiven, money ) );
 }
 
+// A slip for one payment when guests pay separately: what that guest paid
+// for, their tip, and how they paid. The bill's own receipt is unchanged.
+export function printPaymentReceipt( o, index, money ) {
+	return withWords( receiptWords( o ), () => paymentReceipt( o, index, money ) );
+}
+
+function paymentReceipt( o, index, money ) {
+	const t = ( o.tenders || [] )[ index ];
+	if ( ! t ) {
+		return Promise.resolve( false );
+	}
+	const dish = ( s ) => ( o.receiptWords && s && o.receiptWords[ s ] ) || s;
+	const uids = Array.isArray( t.lines ) ? t.lines : [];
+	const items = ( o.items || [] ).filter( ( l ) => l.uid && uids.includes( String( l.uid ) ) );
+	const rows = items.length
+		? items.map( ( l ) => `<tr><td>${ l.qty }× ${ esc( dish( l.title ) ) }</td><td class="r">${ money( l.lineTotal ) }</td></tr>` ).join( '' )
+		: `<tr><td>${ esc( __( 'Share of the bill' ) ) }</td><td class="r">${ money( Number( t.amount ) - Number( t.tip || 0 ) ) }</td></tr>`; // wording-ignore
+	const tip = Number( t.tip ) ? `<tr><td>${ esc( __( 'Tip' ) ) }</td><td class="r">${ money( t.tip ) }</td></tr>` : ''; // wording-ignore
+	return printDoc(
+		sprintf( __( 'Receipt #%s' ), o.number ),
+		'<style>body{font-family:monospace;font-size:12px;max-width:300px;margin:0 auto}h2{text-align:center;margin:4px 0}table{width:100%;border-collapse:collapse}td{padding:1px 0}.r{text-align:right}hr{border:none;border-top:1px dashed #000;margin:6px 0}.tot{font-weight:700;font-size:14px}</style>' +
+		receiptHeader( o, esc ) +
+		`<h2>${ esc( __( 'Payment receipt' ) ) }</h2>${ o.receiptNo ? `<div style="text-align:center;font-weight:700">${ esc( sprintf( __( 'Receipt no. %s' ), o.receiptNo ) ) }</div>` : '' }<div style="text-align:center">${ esc( sprintf( __( 'Order #%s' ), o.number ) ) }${ o.table ? ' · ' + esc( o.table ) : '' }</div><hr>` + // wording-ignore
+		`<table>${ rows }${ tip }<tr class="tot"><td>${ esc( __( 'Paid' ) ) } · ${ esc( tenderLabel( t.type ) ) }</td><td class="r">${ money( t.amount ) }</td></tr></table>` +
+		`<hr><div style="text-align:center">${ esc( __( 'Thank you!' ) ) }</div>`,
+		{ type: 'receipt', orderId: o.id, number: o.number, isCopy: false }
+	);
+}
+
 function receipt( o, changeGiven, money ) {
 	const dish = ( s ) => ( o.receiptWords && s && o.receiptWords[ s ] ) || s;
 	const saved = ( o.receiptLog || [] ).filter( ( e ) => e.how === 'print' ).length;

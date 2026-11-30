@@ -275,11 +275,13 @@ function money_between( $from, $to, &$refund_map ) {
 		return '' === $iso ? '' : get_date_from_gmt( str_replace( array( 'T', 'Z' ), array( ' ', '' ), $iso ), 'Y-m-d' );
 	};
 	$out   = array(
-		'taken'      => 0.0,
-		'refunds'    => 0.0,
-		'net'        => 0.0,
-		'unreceived' => 0.0,
-		'methods'    => array(),
+		'taken'         => 0.0,
+		'refunds'       => 0.0,
+		'net'           => 0.0,
+		'unreceived'    => 0.0,
+		'methods'       => array(),
+		'changed'       => 0,   // Payments whose method was changed in these dates.
+		'changedAmount' => 0.0, // Their total.
 	);
 	foreach ( $recs as $r ) {
 		$day = 'payment' === $r['kind'] ? $local( $r['taken_at'] ) : $local( $r['recorded_at'] );
@@ -295,15 +297,41 @@ function money_between( $from, $to, &$refund_map ) {
 				$out['unreceived'] += $amt;
 			}
 		} elseif ( 'void' === $r['kind'] ) {
-			// A removed payment: off the day it was removed. Its original may be
+			// A removed payment: off the day it was removed, under the method it
+			// had then (a method change may have moved it). Its original may be
 			// outside the range, so look it up.
 			$orig = $recs[ $r['links_to'] ] ?? \DineKit\Ledger\get( (int) $r['links_to'] );
-			if ( $orig && $orig['received'] ) {
-				$out['taken']                     -= $amt;
-				$out['methods'][ $orig['method'] ] = ( $out['methods'][ $orig['method'] ] ?? 0 ) - $amt;
+			$meth = '' !== (string) $r['method'] ? (string) $r['method'] : (string) ( $orig['method'] ?? '' );
+			if ( $orig && ! in_array( $meth, \DineKit\Ledger\unreceived_methods(), true ) ) {
+				$out['taken']           -= $amt;
+				$out['methods'][ $meth ] = ( $out['methods'][ $meth ] ?? 0 ) - $amt;
 			} elseif ( $orig ) {
 				$out['unreceived'] -= $amt;
 			}
+		} elseif ( 'correction' === $r['kind'] ) {
+			// A payment whose method was changed ("pressed Cash, meant Card"):
+			// the amount moves from the old method to the new one on the day of
+			// the change, so the split matches the drawer and the card terminal.
+			$was = (string) $r['from_method'];
+			$now = (string) $r['to_method'];
+			if ( '' === $was || '' === $now || $was === $now ) {
+				continue;
+			}
+			$off = \DineKit\Ledger\unreceived_methods();
+			if ( in_array( $was, $off, true ) ) {
+				$out['unreceived'] -= $amt;
+			} else {
+				$out['taken']          -= $amt;
+				$out['methods'][ $was ] = ( $out['methods'][ $was ] ?? 0 ) - $amt;
+			}
+			if ( in_array( $now, $off, true ) ) {
+				$out['unreceived'] += $amt;
+			} else {
+				$out['taken']          += $amt;
+				$out['methods'][ $now ] = ( $out['methods'][ $now ] ?? 0 ) + $amt;
+			}
+			++$out['changed'];
+			$out['changedAmount'] += $amt;
 		} elseif ( 'refund' === $r['kind'] ) {
 			$out['refunds'] += $amt;
 			if ( is_array( $r['tax'] ) ) {
@@ -312,7 +340,7 @@ function money_between( $from, $to, &$refund_map ) {
 		}
 	}
 	$out['net'] = $out['taken'] - $out['refunds'];
-	foreach ( array( 'taken', 'refunds', 'net', 'unreceived' ) as $k ) {
+	foreach ( array( 'taken', 'refunds', 'net', 'unreceived', 'changedAmount' ) as $k ) {
 		$out[ $k ] = number_format( $out[ $k ], 2, '.', '' );
 	}
 	foreach ( $out['methods'] as $m => $v ) {

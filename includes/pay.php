@@ -157,6 +157,12 @@ function rest_intent( $request ) {
 	if ( ! $id ) {
 		return new \WP_Error( 'dinekit_pay_404', __( 'This payment link is not valid.', 'dinekit' ), array( 'status' => 404 ) );
 	}
+	// The link ends with the order: paid, cancelled or completed.
+	$status  = (string) get_post_meta( $id, 'dinekit_order_status', true );
+	$payment = (string) get_post_meta( $id, 'dinekit_order_payment', true );
+	if ( in_array( $status, array( 'cancelled', 'completed' ), true ) || in_array( $payment, array( 'paid', 'refunded', 'part_refunded', 'expired' ), true ) ) {
+		return new \WP_Error( 'dinekit_pay_settled', __( 'This order no longer needs paying online.', 'dinekit' ), array( 'status' => 400 ) );
+	}
 	$st  = status_payload( $id );
 	$req = (float) $request->get_param( 'amount' );
 	$amt = $req > 0 ? min( $req, (float) $st['balance'] ) : (float) $st['balance'];

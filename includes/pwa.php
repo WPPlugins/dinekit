@@ -284,6 +284,7 @@ function serve_app() {
 	$stripe_mode = 'test';
 	if ( is_readable( DINEKIT_DIR . 'includes/integrations.php' ) ) {
 		require_once DINEKIT_DIR . 'includes/integrations.php';
+		require_once DINEKIT_DIR . 'includes/ordering/ordering.php';
 		$stripe_mode = 'live' === \DineKit\Integrations\raw()['stripe']['mode'] ? 'live' : 'test';
 	}
 
@@ -298,6 +299,7 @@ function serve_app() {
 		'stripeMode'       => $stripe_mode,
 		'standalone'       => true,
 		'caps'             => \DineKit\Access\caps_for_spa(),
+		'vouchers'         => ! empty( \DineKit\Ordering\get_settings()['vouchers'] ),
 		'currency'         => (string) $venue['currency'],
 		'currencyPosition' => (string) $venue['currencyPosition'],
 		'country'          => (string) $venue['country'],

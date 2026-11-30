@@ -222,14 +222,28 @@ function rest_charge( $request ) {
 	foreach ( (array) json_decode( (string) get_post_meta( $order_id, 'dinekit_order_tenders', true ), true ) as $t ) {
 		$paid += (float) $t['amount'];
 	}
+	// A guest paying separately may add a tip: it goes on the bill first, so
+	// the reader charges their share plus their tip.
+	$tip      = max( 0, round( (float) $request->get_param( 'tip' ), 2 ) );
+	$lines    = \DineKit\Ordering\clean_line_uids( (array) $request->get_param( 'lines' ) );
+	$tip_was  = (string) get_post_meta( $order_id, 'dinekit_order_tip', true );
+	$undo_tip = function () use ( $order_id, $tip_was ) {
+		update_post_meta( $order_id, 'dinekit_order_tip', $tip_was );
+	};
+	if ( $tip > 0 ) {
+		update_post_meta( $order_id, 'dinekit_order_tip', number_format( (float) $tip_was + $tip, 2, '.', '' ) );
+		$grand = \DineKit\Ordering\grand_total( $order_id );
+	}
 	$req = (float) $request->get_param( 'amount' );
 	$amt = $req > 0 ? min( $req, $grand - $paid ) : ( $grand - $paid );
 	if ( $amt <= 0 ) {
+		$undo_tip();
 		return new \WP_Error( 'dinekit_term_amount', __( 'Nothing left to pay.', 'dinekit' ), array( 'status' => 400 ) );
 	}
 	// Before the reader is asked to charge anything.
 	$ok = \DineKit\Ordering\can_settle( $order_id, $amt );
 	if ( is_wp_error( $ok ) ) {
+		$undo_tip();
 		return $ok;
 	}
 
@@ -241,16 +255,20 @@ function rest_charge( $request ) {
 			'metadata[order_id]'     => (string) $order_id,
 			'metadata[pos_pay]'      => '1',
 			'metadata[site]'         => home_url(),
+			'metadata[dk_tip]'       => $tip > 0 ? number_format( $tip, 2, '.', '' ) : '',
+			'metadata[dk_lines]'     => substr( implode( ',', $lines ), 0, 490 ),
 		),
 		'terminal',
 		$order_id
 	);
 	if ( is_wp_error( $params ) ) {
+		$undo_tip();
 		return $params;
 	}
 	$pence  = (int) $params['amount'];
 	$intent = \DineKit\Payments\stripe_post( 'payment_intents', $params );
 	if ( is_wp_error( $intent ) ) {
+		$undo_tip();
 		return $intent;
 	}
 	$process = \DineKit\Payments\stripe_post(
@@ -258,6 +276,7 @@ function rest_charge( $request ) {
 		array( 'payment_intent' => (string) ( $intent['id'] ?? '' ) )
 	);
 	if ( is_wp_error( $process ) ) {
+		$undo_tip();
 		return $process;
 	}
 	return rest_ensure_response(

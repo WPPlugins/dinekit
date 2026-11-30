@@ -154,6 +154,27 @@ function register_routes() {
 		)
 	);
 
+	// Public: the guest's own unpaid order, by its key: pick the payment up
+	// again after a refresh, or switch to paying on collection.
+	register_rest_route(
+		$ns,
+		'/checkout-order/(?P<id>\\d+)',
+		array(
+			'methods'             => \WP_REST_Server::READABLE,
+			'callback'            => __NAMESPACE__ . '\\checkout_order_state',
+			'permission_callback' => '__return_true',
+		)
+	);
+	register_rest_route(
+		$ns,
+		'/checkout-order/(?P<id>\\d+)/pay-later',
+		array(
+			'methods'             => \WP_REST_Server::CREATABLE,
+			'callback'            => __NAMESPACE__ . '\\checkout_order_pay_later',
+			'permission_callback' => '__return_true',
+		)
+	);
+
 	// Public: which delivery zone a postcode is in (its fee and minimum).
 	register_rest_route(
 		$ns,
@@ -288,6 +309,9 @@ function order_response( $id ) {
 		'table'          => $table_id ? (string) get_the_title( $table_id ) : '',
 		'covers'         => (int) get_post_meta( $id, 'dinekit_order_covers', true ),
 		'tenders'        => $tenders,
+		// Dishes already paid for by item (line uids), and the bill this one was split from.
+		'paidLines'      => Ordering\paid_line_uids( $id ),
+		'splitFrom'      => (int) get_post_meta( $id, 'dinekit_order_split_from', true ),
 		// Tax inside the bill, from the rates stored on the order (null when none).
 		'tax'            => \DineKit\Tax\summary( $id ),
 		// The original sale's tax, kept as it was when the bill was paid (refunds
@@ -503,7 +527,17 @@ function list_orders( $request ) {
 			),
 		)
 	);
-	$orders   = array_map(
+	// Online orders still waiting for their card payment stay off every
+	// screen (orders, kitchen, app) until paid or switched to pay on collection.
+	$posts  = array_values(
+		array_filter(
+			$posts,
+			static function ( $post ) {
+				return ! Ordering\awaiting_card_payment( $post->ID );
+			}
+		)
+	);
+	$orders = array_map(
 		static function ( $post ) {
 			return order_response( $post->ID );
 		},
@@ -1013,6 +1047,9 @@ function update_order( $request ) {
 	} elseif ( 'tender' === $action ) {
 		$ttype = sanitize_key( (string) $request->get_param( 'tenderType' ) );
 		$ttype = in_array( $ttype, array( 'cash', 'card', 'voucher', 'comp', 'account' ), true ) ? $ttype : 'cash';
+		if ( 'voucher' === $ttype && empty( Ordering\get_settings()['vouchers'] ) ) {
+			return new \WP_Error( 'dinekit_no_vouchers', __( 'Voucher payments are switched off in Orders, Settings.', 'dinekit' ), array( 'status' => 403 ) );
+		}
 		// Comping (writing off) a bill is a manager action — gate it like refunds.
 		if ( 'comp' === $ttype ) {
 			require_once DINEKIT_DIR . 'includes/access.php';
@@ -1024,9 +1061,32 @@ function update_order( $request ) {
 		// Cash the till took while offline is replayed later: that money has
 		// already changed hands, so it is always recorded.
 		$replayed = (bool) $request->get_param( 'replayed' );
+		// Paying separately: which dishes this payment is for, and the tip the
+		// guest adds to it (part of the amount, added to the bill's tip).
+		$pay_lines = Ordering\clean_line_uids( (array) $request->get_param( 'lines' ) );
+		$pay_tip   = max( 0, round( (float) $request->get_param( 'tip' ), 2 ) );
+		if ( $pay_lines && ! $replayed ) {
+			$on_bill = array();
+			foreach ( (array) json_decode( (string) get_post_meta( $id, 'dinekit_order_items', true ), true ) as $li ) {
+				if ( isset( $li['uid'] ) && empty( $li['refunded'] ) ) {
+					$on_bill[] = (string) $li['uid'];
+				}
+			}
+			if ( array_diff( $pay_lines, $on_bill ) || array_intersect( $pay_lines, Ordering\paid_line_uids( $id ) ) ) {
+				forget_action_ref( $id, $action_ref );
+				return new \WP_Error( 'dinekit_lines_paid', __( 'Some of those dishes are already paid or no longer on the bill. Refresh and try again.', 'dinekit' ), array( 'status' => 409 ) );
+			}
+		}
+		$tip_before = (string) get_post_meta( $id, 'dinekit_order_tip', true );
+		if ( $pay_tip > 0 && $pay_tip < $amt ) {
+			update_post_meta( $id, 'dinekit_order_tip', number_format( (float) $tip_before + $pay_tip, 2, '.', '' ) );
+		} else {
+			$pay_tip = 0.0;
+		}
 		if ( ! $replayed ) {
 			$ok = Ordering\can_settle( $id, $amt );
 			if ( is_wp_error( $ok ) ) {
+				update_post_meta( $id, 'dinekit_order_tip', $tip_before );
 				forget_action_ref( $id, $action_ref );
 				return $ok;
 			}
@@ -1040,10 +1100,28 @@ function update_order( $request ) {
 			$rounding = round( $amt - $due_amt, 2 );
 		}
 		require_once DINEKIT_DIR . 'includes/ledger.php';
-		$saved = Ordering\add_tender( $id, $ttype, $amt, '', sanitize_text_field( (string) $request->get_param( 'ref' ) ), \DineKit\Ledger\clean_taken_at( (string) $request->get_param( 'takenAt' ) ), $replayed, $rounding );
+		$saved = Ordering\add_tender(
+			$id,
+			$ttype,
+			$amt,
+			'',
+			sanitize_text_field( (string) $request->get_param( 'ref' ) ),
+			\DineKit\Ledger\clean_taken_at( (string) $request->get_param( 'takenAt' ) ),
+			$replayed,
+			$rounding,
+			array(
+				'lines' => $pay_lines,
+				'tip'   => $pay_tip,
+			)
+		);
 		if ( is_wp_error( $saved ) ) {
+			update_post_meta( $id, 'dinekit_order_tip', $tip_before );
 			forget_action_ref( $id, $action_ref );
 			return $saved;
+		}
+		if ( $pay_tip > 0 ) {
+			/* translators: %s: tip amount. */
+			Ordering\log_event( $id, sprintf( __( 'Tip of %s added with a payment', 'dinekit' ), number_format_i18n( $pay_tip, 2 ) ) );
 		}
 		require_once DINEKIT_DIR . 'includes/settings.php';
 		$sym = isset( \DineKit\Settings\get()['currency'] ) ? \DineKit\Settings\get()['currency'] : '£';
@@ -1105,6 +1183,9 @@ function update_order( $request ) {
 		if ( ! in_array( $new, array( 'cash', 'card', 'voucher', 'comp', 'account' ), true ) ) {
 			return new \WP_Error( 'dinekit_bad_type', __( 'Unknown payment method.', 'dinekit' ), array( 'status' => 400 ) );
 		}
+		if ( 'voucher' === $new && empty( Ordering\get_settings()['vouchers'] ) ) {
+			return new \WP_Error( 'dinekit_no_vouchers', __( 'Voucher payments are switched off in Orders, Settings.', 'dinekit' ), array( 'status' => 403 ) );
+		}
 		$done = Ordering\retype_tender( $id, (int) $request->get_param( 'tenderIndex' ), (string) $request->get_param( 'tenderType' ), (float) $request->get_param( 'amount' ), $new, (string) $request->get_param( 'reason' ) );
 		if ( is_wp_error( $done ) ) {
 			forget_action_ref( $id, $action_ref );
@@ -1122,6 +1203,11 @@ function update_order( $request ) {
 		Ordering\reopen_tab( $id );
 		Ordering\log_event( $id, __( 'Tab reopened by manager', 'dinekit' ) );
 	} elseif ( 'pay_link' === $action ) {
+		// A QR the guest cannot pay with is worse than none.
+		require_once DINEKIT_DIR . 'includes/integrations.php';
+		if ( ! \DineKit\Integrations\stripe_ready() ) {
+			return new \WP_Error( 'dinekit_pay_not_ready', __( 'Card payments are not set up yet. Connect Stripe in Integrations to use Pay by QR.', 'dinekit' ), array( 'status' => 409 ) );
+		}
 		require_once DINEKIT_DIR . 'includes/pay.php';
 		\DineKit\Pay\ensure_token( $id );
 	} elseif ( 'email_receipt' === $action ) {
@@ -1132,6 +1218,17 @@ function update_order( $request ) {
 			Ordering\log_event( $id, __( 'Receipt emailed', 'dinekit' ) );
 			\DineKit\Receipts\log_receipt( $id, 'email' );
 		}
+	} elseif ( 'split' === $action ) {
+		// Some dishes go to their own bill on the same table (or another open
+		// bill there), to be paid with their own tip and receipt.
+		$into = Ordering\split_tab( $id, (array) $request->get_param( 'lineUids' ), (int) $request->get_param( 'into' ) );
+		if ( is_wp_error( $into ) ) {
+			forget_action_ref( $id, $action_ref );
+			return $into;
+		}
+		$res              = order_response( $id );
+		$res['splitInto'] = order_response( $into );
+		return rest_ensure_response( $res );
 	} elseif ( 'transfer' === $action ) {
 		// Moving to a free table takes the booking along. Moving onto another bill
 		// only happens when the client explicitly names that bill to merge into.
@@ -1695,6 +1792,16 @@ function place_order( $request ) {
 	$pay_later = ! empty( $settings['pay_later'] ) && ! $tqr && 'collection' === $fulfilment && rest_sanitize_boolean( $request->get_param( 'payLater' ) );
 	$pay       = \DineKit\Integrations\stripe_ready() && $grand > 0 && ! $pay_later;
 	update_post_meta( $post_id, 'dinekit_order_payment', $pay ? 'pending' : 'on_collection' );
+	// Waiting for the card: kept off the orders screens, with no emails or
+	// tickets, until it is paid (Stripe webhook) or the guest chooses to pay
+	// when they collect. The key lets this guest pick the checkout up again.
+	$pay_key = '';
+	if ( $pay && ! $tqr ) {
+		$pay_key = wp_generate_password( 24, false );
+		update_post_meta( $post_id, 'dinekit_order_pay_key', $pay_key );
+		update_post_meta( $post_id, 'dinekit_order_release_pending', '1' );
+		wp_schedule_single_event( time() + 60 * max( 15, (int) $settings['unpaid_mins'] ), 'dinekit_expire_unpaid', array( (int) $post_id ) );
+	}
 	if ( $pay_later ) {
 		Ordering\log_event( $post_id, __( 'Guest chose to pay on collection', 'dinekit' ) );
 	}
@@ -1721,22 +1828,24 @@ function place_order( $request ) {
 	if ( ! $tqr && is_readable( DINEKIT_DIR . 'includes/track.php' ) ) {
 		require_once DINEKIT_DIR . 'includes/track.php';
 		$track_url = \DineKit\Track\url( $post_id );
-		if ( $auto ) {
+		if ( $auto && '' === $pay_key ) {
 			\DineKit\Track\set_ready( $post_id, \DineKit\Track\default_ready_ts( $post_id ) );
 		}
 	}
 	require_once DINEKIT_DIR . 'includes/ordering/emails.php';
-	\DineKit\Ordering\Emails\new_order( $post_id );
+	if ( '' === $pay_key ) {
+		\DineKit\Ordering\Emails\new_order( $post_id );
+	}
 	// Auto-accepted orders are confirmed on arrival — print the kitchen ticket
 	// now. Held orders print when a staff member accepts them (see update_order).
 	// Integrations get the same accept hooks as a staff accept, once per order.
 	// QR table rounds are fired, not accepted, so they are left out.
-	$auto_accept = $auto && 'dine_in' !== (string) get_post_meta( $post_id, 'dinekit_order_channel', true ) && Ordering\claim_acceptance( $post_id );
+	$auto_accept = '' === $pay_key && $auto && 'dine_in' !== (string) get_post_meta( $post_id, 'dinekit_order_channel', true ) && Ordering\claim_acceptance( $post_id );
 	if ( $auto_accept ) {
 		/** This action is documented in includes/ordering/ordering.php */
 		do_action( 'dinekit_before_accept_order', $post_id, 'auto' );
 	}
-	if ( $auto && ! $tqr ) {
+	if ( $auto && ! $tqr && '' === $pay_key ) {
 		\DineKit\Ordering\Emails\printer_ticket( $post_id );
 	}
 	if ( $auto_accept ) {
@@ -1761,6 +1870,8 @@ function place_order( $request ) {
 			'ok'      => true,
 			'id'      => $pay ? $post_id : 0,
 			'pay'     => $pay,
+			// Lets this guest come back to the payment after a refresh.
+			'key'     => $pay_key,
 			'held'    => $held,
 			'number'  => $number,
 			'total'   => number_format( $grand, 2, '.', '' ),
@@ -1771,6 +1882,121 @@ function place_order( $request ) {
 			// Where the guest can follow the order ('' for table orders).
 			'track'   => $tqr ? '' : $track_url,
 			'message' => $message,
+		)
+	);
+}
+
+
+/**
+ * The order behind a guest's checkout key, or an error.
+ *
+ * @param \WP_REST_Request $request Request (id + key).
+ * @return int|\WP_Error
+ */
+function checkout_order_from_key( $request ) {
+	$id  = (int) $request['id'];
+	$key = (string) $request->get_param( 'key' );
+	$own = 'dinekit_order' === get_post_type( $id ) ? (string) get_post_meta( $id, 'dinekit_order_pay_key', true ) : '';
+	if ( '' === $own || '' === $key || ! hash_equals( $own, $key ) ) {
+		return new \WP_Error( 'dinekit_checkout_gone', __( 'This checkout has ended. Please start a new order.', 'dinekit' ), array( 'status' => 404 ) );
+	}
+	return $id;
+}
+
+/**
+ * GET /checkout-order/:id?key= — where the guest's unpaid order stands.
+ *
+ * @param \WP_REST_Request $request Request.
+ * @return \WP_REST_Response|\WP_Error
+ */
+function checkout_order_state( $request ) {
+	$id = checkout_order_from_key( $request );
+	if ( is_wp_error( $id ) ) {
+		return $id;
+	}
+	require_once DINEKIT_DIR . 'includes/tax.php';
+	$settings = Ordering\get_settings();
+	$payment  = (string) get_post_meta( $id, 'dinekit_order_payment', true );
+	$track    = '';
+	if ( is_readable( DINEKIT_DIR . 'includes/track.php' ) ) {
+		require_once DINEKIT_DIR . 'includes/track.php';
+		$track = \DineKit\Track\url( $id );
+	}
+	return rest_ensure_response(
+		array(
+			'id'       => $id,
+			'number'   => (int) get_post_meta( $id, 'dinekit_order_number', true ),
+			'payment'  => $payment,
+			'status'   => (string) get_post_meta( $id, 'dinekit_order_status', true ),
+			'pay'      => 'pending' === $payment && Ordering\awaiting_card_payment( $id ),
+			'total'    => number_format( Ordering\grand_total( $id ), 2, '.', '' ),
+			'tax'      => number_format( \DineKit\Tax\added( $id ), 2, '.', '' ),
+			'payLater' => ! empty( $settings['pay_later'] ) && 'delivery' !== (string) get_post_meta( $id, 'dinekit_order_fulfilment', true ),
+			'held'     => Ordering\awaiting_acceptance( $id ),
+			'track'    => $track,
+		)
+	);
+}
+
+/**
+ * POST /checkout-order/:id/pay-later — the card did not go through (or the
+ * guest changed their mind): pay when collecting instead. Collection only,
+ * and only when the restaurant offers it.
+ *
+ * @param \WP_REST_Request $request Request.
+ * @return \WP_REST_Response|\WP_Error
+ */
+function checkout_order_pay_later( $request ) {
+	$id = checkout_order_from_key( $request );
+	if ( is_wp_error( $id ) ) {
+		return $id;
+	}
+	if ( empty( Ordering\get_settings()['pay_later'] ) || 'delivery' === (string) get_post_meta( $id, 'dinekit_order_fulfilment', true ) ) {
+		return new \WP_Error( 'dinekit_no_pay_later', __( 'This order has to be paid online.', 'dinekit' ), array( 'status' => 400 ) );
+	}
+	if ( 'pending' !== (string) get_post_meta( $id, 'dinekit_order_payment', true ) || ! Ordering\awaiting_card_payment( $id ) ) {
+		return new \WP_Error( 'dinekit_pay_later_late', __( 'This order is already paid or no longer open.', 'dinekit' ), array( 'status' => 409 ) );
+	}
+	// Close the card payment first, so it can never be paid twice.
+	$pi = (string) get_post_meta( $id, 'dinekit_order_pi', true );
+	if ( '' !== $pi ) {
+		require_once DINEKIT_DIR . 'includes/payments.php';
+		$cancel = \DineKit\Payments\stripe_post( 'payment_intents/' . rawurlencode( $pi ) . '/cancel', array() );
+		if ( is_wp_error( $cancel ) ) {
+			$now = \DineKit\Payments\stripe_get( 'payment_intents/' . rawurlencode( $pi ) );
+			if ( is_wp_error( $now ) || 'canceled' !== (string) ( $now['status'] ?? '' ) ) {
+				return new \WP_Error( 'dinekit_pay_later_paid', __( 'Your card payment may already have gone through. Please check your email, or ask the restaurant.', 'dinekit' ), array( 'status' => 409 ) );
+			}
+		}
+		delete_post_meta( $id, 'dinekit_order_pi' );
+	}
+	update_post_meta( $id, 'dinekit_order_payment', 'on_collection' );
+	delete_post_meta( $id, 'dinekit_order_pay_key' );
+	Ordering\log_event( $id, __( 'Card payment not completed: the guest chose to pay on collection', 'dinekit' ) );
+	Ordering\release_new_order( $id );
+	return checkout_order_state_after( $id );
+}
+
+/**
+ * The state payload for an order whose key has just been used up.
+ *
+ * @param int $id Order.
+ * @return \WP_REST_Response
+ */
+function checkout_order_state_after( $id ) {
+	$track = '';
+	if ( is_readable( DINEKIT_DIR . 'includes/track.php' ) ) {
+		require_once DINEKIT_DIR . 'includes/track.php';
+		$track = \DineKit\Track\url( $id );
+	}
+	return rest_ensure_response(
+		array(
+			'ok'      => true,
+			'id'      => (int) $id,
+			'number'  => (int) get_post_meta( $id, 'dinekit_order_number', true ),
+			'payment' => (string) get_post_meta( $id, 'dinekit_order_payment', true ),
+			'held'    => Ordering\awaiting_acceptance( $id ),
+			'track'   => $track,
 		)
 	);
 }

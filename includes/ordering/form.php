@@ -113,6 +113,8 @@ function render( $menu_id = 0, $heading = '', $layout = '' ) {
 			'badgeStyle'     => 'varied' === (string) ( $s['menu_badge_style'] ?? '' ) ? 'varied' : 'accent',
 			// Collection guests may choose to pay when they collect.
 			'payLater'       => $pay_live && ! $table_id && ! empty( $settings['pay_later'] ),
+			// After a card does not go through, offer paying on collection instead.
+			'payLaterSwitch' => $pay_live && ! $table_id && ! empty( $settings['pay_later'] ),
 			// Offer loyalty points at checkout.
 			'loyalty'        => ! $table_id && ! empty( $settings['loyalty_online'] ),
 			'delivery'       => $table_id ? false : ! empty( $settings['delivery_enabled'] ),
@@ -268,6 +270,8 @@ function strings() {
 		'payNowAmount'  => __( 'Pay now · %s', 'dinekit' ),
 		'paying'        => __( 'Processing…', 'dinekit' ),
 		'payError'      => __( 'Payment could not be completed. Please try again.', 'dinekit' ),
+		'laterSwitch'   => __( 'Pay when I collect instead', 'dinekit' ),
+		'laterDone'     => __( 'You will pay when you collect. We have emailed you a link in case you would rather pay online before then.', 'dinekit' ),
 		'paid'          => __( 'Payment received — thank you!', 'dinekit' ),
 		'held'          => __( 'Card authorised — we’ll confirm your order shortly, then take payment.', 'dinekit' ),
 		'payLoadError'  => __( 'The card form could not load, so we can’t take payment online right now. Your order has not been charged — please contact the restaurant.', 'dinekit' ),

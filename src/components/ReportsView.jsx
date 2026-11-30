@@ -102,8 +102,8 @@ export default function ReportsView( { businessType } ) {
 		const taxRows = taxTable( ( d.taxRefunds || [] ).length ? __( 'tax on sales' ) : __( 'tax by rate' ), d.tax, tt.sales );
 		const refundRows = ( d.taxRefunds || [] ).length ? [ ...taxTable( __( 'tax taken back by refunds' ), d.taxRefunds, tt.refunds ), ...taxTable( __( 'tax after refunds' ), d.taxNet, tt.net ) ] : [];
 		const moneyRows = d.money
-			? [ '', line( [ __( 'money taken' ) ] ), line( [ __( 'payments taken' ), __( 'refunds' ), __( 'taken after refunds' ), __( 'comps and on account' ), __( 'service charge' ), __( 'tips' ), __( 'discounts' ), __( 'complimentary items' ), __( 'cash rounding' ) ] ),
-				line( [ d.money.taken, d.money.refunds, d.money.net, d.money.unreceived, d.charges ? d.charges.service : '', d.charges ? d.charges.tips : '', d.charges ? d.charges.discount : '', d.charges ? ( d.charges.comps || '0.00' ) : '', d.charges ? ( d.charges.rounding || '0.00' ) : '' ] ) ]
+			? [ '', line( [ __( 'money taken' ) ] ), line( [ __( 'payments taken' ), __( 'refunds' ), __( 'taken after refunds' ), __( 'comps and on account' ), __( 'service charge' ), __( 'tips' ), __( 'discounts' ), __( 'complimentary items' ), __( 'cash rounding' ), __( 'payments with method changed' ), __( 'amount with method changed' ) ] ),
+				line( [ d.money.taken, d.money.refunds, d.money.net, d.money.unreceived, d.charges ? d.charges.service : '', d.charges ? d.charges.tips : '', d.charges ? d.charges.discount : '', d.charges ? ( d.charges.comps || '0.00' ) : '', d.charges ? ( d.charges.rounding || '0.00' ) : '', d.money.changed || 0, d.money.changedAmount || '0.00' ] ) ]
 			: [];
 		const csv = [ head, ...rows, ...dishes, ...taxRows, ...refundRows, ...moneyRows ].join( '\n' );
 		const a = document.createElement( 'a' );
@@ -221,6 +221,11 @@ export default function ReportsView( { businessType } ) {
 									{ Object.entries( d.money.methods ).map( ( [ m, v ] ) => `${ methodWord( m ) } ${ money( v ) }` ).join( ' · ' ) }
 								</Typography>
 							) }
+							{ Number( d.money.changed ) > 0 && (
+								<Typography data-dk="report-methods-changed" sx={ { fontSize: 13, color: tokens.ink2, mb: 1 } }>
+									{ sprintf( _n( '%1$d payment had its method changed in these dates (%2$s). It counts under its new method.', '%1$d payments had their method changed in these dates (%2$s). They count under their new method.', Number( d.money.changed ) ), Number( d.money.changed ), money( d.money.changedAmount ) ) }
+								</Typography>
+							) }
 							{ d.charges && (
 								<Typography sx={ { fontSize: 13, color: tokens.ink2, mb: 1 } }>
 									{ sprintf( __( 'On these orders: service charge %1$s · tips %2$s · discounts %3$s · complimentary items %4$s' ), money( d.charges.service ), money( d.charges.tips ), money( d.charges.discount ), money( d.charges.comps || 0 ) ) }
@@ -231,7 +236,7 @@ export default function ReportsView( { businessType } ) {
 									{ sprintf( __( 'Cash rounding on these orders: %s (what rounding cash payments added, less what it took off).' ), ( Number( d.charges.rounding ) < 0 ? '−' : '+' ) + money( Math.abs( Number( d.charges.rounding ) ) ) ) }
 								</Typography>
 							) }
-							<Muted>{ __( 'Payments count on the day the money was taken, refunds and removed payments on the day they were made. Comps and payments on account are not money received, so they are shown on their own. Food & drink sales above is different: it is the menu price of every order placed in these dates (not cancelled), paid yet or not, before service charge, tips, discounts, refunds and any tax added on top.' ) }</Muted>
+							<Muted>{ __( 'Payments count on the day the money was taken, refunds, removed payments and method changes on the day they were made. Comps and payments on account are not money received, so they are shown on their own. Food & drink sales above is different: it is the menu price of every order placed in these dates (not cancelled), paid yet or not, before service charge, tips, discounts, refunds and any tax added on top.' ) }</Muted>
 						</Panel>
 					) }
 

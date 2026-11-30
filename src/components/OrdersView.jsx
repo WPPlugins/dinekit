@@ -1424,6 +1424,16 @@ function OrderSettings() {
 				<SRow title={ __( 'Let guests pay when they collect' ) } desc={ __( 'Only matters when card payments are on. Off: every online order is paid by card. On: guests ordering for collection choose between paying by card now and paying when they collect. Delivery and table orders are not affected.' ) }>
 					<Switch checked={ !! cfg.pay_later } onChange={ ( e ) => patch( { pay_later: e.target.checked } ) }data-dk="order-pay-later" />
 				</SRow>
+				<SRow title={ __( 'Cancel unpaid card orders after' ) } desc={ __( 'An online order waiting for its card payment stays off your screens and sends no alerts. If it is not paid in this time, it is cancelled on its own.' ) }>
+					<Select size="small" data-dk="order-unpaid-mins" value={ String( Number( cfg.unpaid_mins ) || 30 ) } onChange={ ( e ) => patch( { unpaid_mins: Number( e.target.value ) || 30 } ) } sx={ { width: 200, fontSize: 13 } }>
+						{ [ 15, 30, 60, 120, 240 ].map( ( m ) => (
+							<MenuItem key={ m } value={ String( m ) } sx={ { fontSize: 13 } }>{ m < 60 ? sprintf( __( '%d minutes' ), m ) : sprintf( _n( '%d hour', '%d hours', m / 60 ), m / 60 ) }</MenuItem>
+						) ) }
+					</Select>
+				</SRow>
+				<SRow title={ __( 'Take vouchers at the till' ) } desc={ __( 'Shows a Voucher button when taking payment, which asks staff to confirm the amount first. Off: no Voucher button, and a payment cannot be recorded or changed to a voucher.' ) }>
+					<Switch checked={ false !== cfg.vouchers } onChange={ ( e ) => patch( { vouchers: e.target.checked } ) } data-dk="order-vouchers" />
+				</SRow>
 				<SRow title={ __( 'Round cash payments' ) } desc={ __( 'For countries where small coins are not used. Each cash payment at the till is rounded to the nearest step, for example 99.70 becomes 100.00. Card and online payments are always the exact amount.' ) } last>
 					<Select size="small" data-dk="order-cash-rounding" value={ String( Number( cfg.cash_rounding ) || 0 ) } onChange={ ( e ) => patch( { cash_rounding: Number( e.target.value ) || 0 } ) } sx={ { width: 200, fontSize: 13 } }>
 						<MenuItem value="0" sx={ { fontSize: 13 } }>{ __( 'No rounding' ) }</MenuItem>
@@ -1543,6 +1553,7 @@ function OrderDetail( { order, money, onTakePayment, onClose, onResend, onCancel
 	// Amending money is a manager action (same permission as refunds/voids).
 	const canAmendPay = ! window.DINEKIT || ! window.DINEKIT.caps || !! window.DINEKIT.caps.refunds;
 	const [ retypeIdx, setRetypeIdx ] = useState( -1 ); // payment row showing the swap-method chips
+	const [ retypeWhy, setRetypeWhy ] = useState( '' ); // optional reason for a method change
 	const pay = PAYMENT[ order.payment ];
 	const fmt = ( iso ) => { try { return new Date( iso ).toLocaleString(); } catch ( e ) { return iso; } };
 	const hasBar = ( order.items || [] ).some( ( li ) => li.station === 'bar' );
@@ -1749,9 +1760,10 @@ function OrderDetail( { order, money, onTakePayment, onClose, onResend, onCancel
 								{ retypeIdx === i && (
 									<Stack direction="row" spacing={ 0.75 } alignItems="center" flexWrap="wrap" useFlexGap sx={ { mt: 0.5 } }>
 										<Typography sx={ { fontSize: 12, color: tokens.muted } }>{ __( 'Was actually…' ) }</Typography>
-										{ [ 'cash', 'card', 'voucher', 'comp', 'account' ].filter( ( ty ) => ty !== t.type ).map( ( ty ) => (
-											<Chip key={ ty } label={ tenderLabel( ty ) } size="small" onClick={ () => { setRetypeIdx( -1 ); onAmend( { action: 'retype_tender', tenderIndex: i, tenderType: t.type, amount: t.amount, newType: ty } ); } } sx={ { cursor: 'pointer', fontWeight: 600, bgcolor: tokens.soft, color: tokens.ink2, '&:hover': { bgcolor: tokens.accentSoft, color: tokens.accentDark } } } />
+										{ [ 'cash', 'card', 'voucher', 'comp', 'account' ].filter( ( ty ) => ty !== t.type && ( 'voucher' !== ty || false !== ( window.DINEKIT || {} ).vouchers ) ).map( ( ty ) => (
+											<Chip key={ ty } label={ tenderLabel( ty ) } size="small" onClick={ () => { setRetypeIdx( -1 ); onAmend( { action: 'retype_tender', tenderIndex: i, tenderType: t.type, amount: t.amount, newType: ty, reason: retypeWhy } ); setRetypeWhy( '' ); } } sx={ { cursor: 'pointer', fontWeight: 600, bgcolor: tokens.soft, color: tokens.ink2, '&:hover': { bgcolor: tokens.accentSoft, color: tokens.accentDark } } } />
 										) ) }
+										<Box component="input" data-dk="retype-reason" placeholder={ __( 'Reason (optional)' ) } value={ retypeWhy } onChange={ ( e ) => setRetypeWhy( e.target.value ) } sx={ { width: 170, px: 1, py: 0.25, border: `1px solid ${ tokens.border2 }`, borderRadius: '7px', fontFamily: 'inherit', fontSize: 12.5, boxShadow: 'none', outline: 'none' } } />
 									</Stack>
 								) }
 							</Box>

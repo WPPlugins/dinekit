@@ -291,6 +291,28 @@ function ready_text( $id ) {
 }
 
 /**
+ * The "Pay online" link for a guest paying on collection ('' otherwise).
+ *
+ * @param int $id Order id.
+ * @return string
+ */
+function pay_online_html( $id ) {
+	// A guest paying on collection may still pay online before they come. The
+	// link stops working once the order is paid, cancelled or completed.
+	if ( 'on_collection' !== (string) get_post_meta( $id, 'dinekit_order_payment', true ) || 'dine_in' === (string) get_post_meta( $id, 'dinekit_order_channel', true ) ) {
+		return '';
+	}
+	require_once DINEKIT_DIR . 'includes/integrations.php';
+	if ( ! \DineKit\Integrations\stripe_ready() ) {
+		return '';
+	}
+	require_once DINEKIT_DIR . 'includes/pay.php';
+	$url = add_query_arg( 'dinekit_pay', \DineKit\Pay\ensure_token( $id ), home_url( '/' ) );
+	return '<p style="margin:0 0 14px;font-size:15px">' . esc_html__( 'You are paying when you collect. If you would rather pay now, you can pay online here:', 'dinekit' ) .
+		' <a href="' . esc_url( $url ) . '" style="font-weight:700">' . esc_html__( 'Pay online', 'dinekit' ) . '</a></p>';
+}
+
+/**
  * A short block for the guest's emails: the ready time (once known) and the
  * link to the page where they can follow the order. '' for table orders.
  *
@@ -388,7 +410,7 @@ function new_order( $id ) {
 			static function () use ( $id, $held ) {
 				$d = order_data( $id );
 				$t = \DineKit\Emails\template( $held ? 'order_received' : 'order_confirmation', order_vars( $d ) );
-				return \DineKit\Emails\send( $d['email'], $t['subject'], follow_html( $id ) . order_inner( $d ) . business_html(), $t['intro'] );
+				return \DineKit\Emails\send( $d['email'], $t['subject'], follow_html( $id ) . pay_online_html( $id ) . order_inner( $d ) . business_html(), $t['intro'] );
 			}
 		);
 		Ordering\log_email( $id, $d['email'], $held ? 'received' : 'confirmation', $ok );
